@@ -183,7 +183,7 @@ if (-not $frontendRunning) {
 # =============================================================================
 
 $healthUrl = "http://127.0.0.1:8000/api/v1/health"
-$maxAttempts = 30   # 30 x 2s = up to 60s
+$maxAttempts = 60   # 60 x 2s = up to 120s
 $backendHealthy = $false
 
 Write-Host ""
@@ -191,7 +191,7 @@ Write-Host "Waiting for backend to become healthy at $healthUrl ..." -Foreground
 for ($i = 1; $i -le $maxAttempts; $i++) {
     try {
         if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
-            $raw = & curl.exe -s -m 6 "$healthUrl"
+            $raw = & curl.exe --noproxy "*" -s -m 6 "$healthUrl"
             if ($raw -and $raw -match '"status"\s*:\s*"ok"') {
                 $backendHealthy = $true
                 break

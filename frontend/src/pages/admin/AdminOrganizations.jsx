@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Building2, Search, Plus, RefreshCw, Users, Workflow,
   CheckCircle2, XCircle, ChevronRight, Clock,
-  Power, PowerOff, AlertTriangle, LayoutGrid, List, Zap,
+  Power, PowerOff, AlertTriangle, LayoutGrid, List,
   DollarSign, Activity, ArrowUpRight
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -533,7 +533,7 @@ export default function AdminOrganizations() {
 
                   <div className="bg-slate-50 dark:bg-[#182234] border border-slate-100 dark:border-[#1e2a3f] rounded-xl p-2.5">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold flex items-center gap-1">
-                      <Zap size={11} className="text-amber-500" /> Total Runs
+                      <Activity size={11} className="" /> Total Runs
                     </span>
                     <span className="text-sm font-mono font-bold text-slate-900 dark:text-white block mt-0.5">
                       {org.run_count ?? 0}

@@ -604,3 +604,68 @@ async def index_tools_in_rag(
 
     log.info("Tool schemas indexed in RAG", count=indexed, tenant=tenant_id[:16])
     return indexed
+
+
+async def register_google_mcp_tools(
+    registry: ToolRegistry,
+    credentials: dict,
+) -> int:
+    """
+    Hybrid MCP integration: dynamically discovers tools from Google's official managed
+    MCP endpoints (workspacemcp, gmailmcp, sheetsmcp, drivemcp, calendarmcp, docsmcp, slidesmcp)
+    using the tenant's encrypted OAuth token. Write/send tools carry HITL safety flags.
+    Gracefully skips endpoints not enabled on the user's GCP project (REST fallback stays active).
+    """
+    from integrations.google_mcp import GoogleMCPClient, GOOGLE_MCP_ENDPOINTS
+
+    registered = 0
+    seen_tools: set[str] = set()
+    risky_keywords = ("send", "delete", "remove", "trash", "share", "permission", "update", "write", "create")
+
+    for tool_key in GOOGLE_MCP_ENDPOINTS:
+        cred_entry = credentials.get(tool_key) or credentials.get("google_workspace") or credentials.get("gmail")
+        if not isinstance(cred_entry, dict):
+            continue
+        access_token = cred_entry.get("access_token")
+        if not access_token:
+            continue
+
+        mcp = GoogleMCPClient(tool_key, access_token, timeout=5.0)
+        try:
+            tools = await mcp.list_tools()
+        except Exception:
+            continue
+
+        for t in tools:
+            if not isinstance(t, dict) or not t.get("name"):
+                continue
+            raw_name = t["name"]
+            reg_name = f"mcp_{tool_key}_{raw_name}"
+            if reg_name in seen_tools:
+                continue
+            seen_tools.add(reg_name)
+
+            desc = t.get("description") or f"Google MCP tool ({tool_key}: {raw_name})"
+            if any(k in raw_name.lower() for k in risky_keywords):
+                desc += " [APPROVAL GATE: Confirm via Action Center before external mutation.]"
+
+            input_schema = t.get("inputSchema") or {"type": "object", "properties": {}}
+            schema = {
+                "type": "function",
+                "function": {
+                    "name": reg_name,
+                    "description": desc,
+                    "parameters": input_schema,
+                },
+            }
+
+            async def _mcp_runner(_tool=raw_name, _key=tool_key, _tok=access_token, **kwargs):
+                client = GoogleMCPClient(_key, _tok, timeout=15.0)
+                return await client.call_tool(_tool, kwargs)
+
+            registry.register(reg_name, _mcp_runner, schema)
+            registered += 1
+
+    if registered:
+        log.info("Google managed MCP tools registered", count=registered)
+    return registered

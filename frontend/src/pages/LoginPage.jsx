@@ -5,8 +5,9 @@
  */
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { Eye, EyeOff, AlertCircle, Info, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle, Info, Loader2, Sun, Moon } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { createApiClient } from '../api/client'
 import { createAuthService } from '../api/services/auth.service'
 
@@ -52,6 +53,7 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, token, loading: authLoading, login, sessionExpired, clearSessionExpired, supabase } = useAuth()
+  const { isDark, toggle: toggleTheme } = useTheme()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -75,12 +77,12 @@ export default function LoginPage() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0b0f17] flex flex-col items-center justify-center p-4 transition-colors">
         <div className="flex items-center justify-center mb-4">
-          <img src="/isolatelogo.svg" alt="Isolate" className="h-8 w-auto max-w-[140px] object-contain" />
+          <img src="/isolatelogo.svg" alt="Isolate" className="h-8 w-auto max-w-[140px] object-contain dark:brightness-110" />
         </div>
-        <div className="flex items-center gap-2 text-slate-500 text-sm">
-          <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+        <div className="flex items-center gap-2 text-stone-500 dark:text-slate-400 text-sm">
+          <Loader2 className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-spin" />
           <span>Verifying authentication...</span>
         </div>
       </div>
@@ -150,16 +152,25 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0b0f17] flex items-center justify-center p-4 relative transition-colors">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Switch to Warm Light Mode' : 'Switch to Dark Mode'}
+        className="absolute top-4 right-4 p-2 rounded-xl bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] text-stone-700 dark:text-amber-300 hover:bg-stone-100 dark:hover:bg-[#182234] transition-colors cursor-pointer shadow-xs"
+      >
+        {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
+
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="flex items-center justify-center mb-8">
           <img src="/isolatelogo.svg" alt="Isolate" className="h-9 w-auto max-w-[160px] object-contain" />
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
-          <h1 className="text-lg font-semibold text-slate-900 mb-1">Sign in to Isolate</h1>
-          <p className="text-sm text-slate-500 mb-6">
+        <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl p-8 shadow-sm">
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-white mb-1">Sign in to Isolate</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
             Access your workspace using your account credentials.
           </p>
 
@@ -285,7 +296,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 bg-stone-900 hover:bg-stone-800 dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-slate-950 text-white text-sm font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {loading ? (
                 <>

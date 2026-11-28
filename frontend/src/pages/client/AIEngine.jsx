@@ -5,7 +5,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { Bot, Cpu, Wrench, Zap } from 'lucide-react'
+import { Bot, Cpu, Wrench, Activity } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
 const ENGINE_CARDS = [
@@ -27,7 +27,7 @@ const ENGINE_CARDS = [
   },
   {
     id: 'rule',
-    icon: <Zap className="w-6 h-6 text-amber-600" />,
+    icon: <Activity className="w-6 h-6 " />,
     bg: 'bg-amber-50',
     title: 'Rule Engine',
     desc: 'Deterministic business logic and policy enforcement.',

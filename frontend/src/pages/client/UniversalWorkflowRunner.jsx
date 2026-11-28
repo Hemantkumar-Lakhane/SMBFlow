@@ -12,7 +12,7 @@ import {
   X, Plus, Paperclip, FileText, ArrowRight, ArrowLeft,
   Calendar, Clock, Download, Share2, Layers, Terminal,
   ExternalLink, Mic, Square, ArrowUp, Edit3, Shield, Sliders,
-  ZoomIn, ZoomOut, Maximize2, Minimize2, Sparkles, ChevronRight,
+  ZoomIn, ZoomOut, Maximize2, Minimize2, ChevronRight,
   ChevronDown, Eye, CheckCircle, AlertCircle, MessageSquare, Link2, Lock,
   CreditCard, UserCheck, AlertTriangle, GitFork, RotateCcw, BrainCircuit,
   Image as ImageIcon, Loader2, Database, GitBranch, Activity, User, Star, TrendingUp,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import AutomaticIngestionModal from './AutomaticIngestionModal'
 import { GlowExpandButton, InteractiveRating, VerticalStepper } from '../../components/ui'
+import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 
 // ── Visual Style Presets for Prompt Enhancer ──────────────────────────────────
 const VISUAL_STYLE_OPTIONS = [
@@ -759,7 +760,7 @@ function MeetingIntelligenceInputModes({ formData, onChange, api, synthesizing, 
         <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-blue-200/50 dark:border-blue-900/40">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Activity className="w-3.5 h-3.5" />
             </div>
             <div>
               <div className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
@@ -918,7 +919,7 @@ function MeetingIntelligenceInputModes({ formData, onChange, api, synthesizing, 
           <div className="space-y-1.5 pb-2 border-b border-slate-100 dark:border-[#1a2336]">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                <Activity className="w-3.5 h-3.5 " />
                 <span>Meeting Transcript Templates:</span>
               </span>
               {charCount > 0 && (
@@ -4873,11 +4874,11 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           </div>
         </div>
 
-        {/* Interactive Node Indicator */}
+        {/* Workflow Step Indicator */}
         {!isMeetingIntelligence && (
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#233048] rounded-xl px-2.5 py-1 shadow-2xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Interactive Node View</span>
+            <span>Step-by-Step View</span>
           </div>
         )}
       </div>
@@ -5057,8 +5058,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-slate-900 dark:text-white">Autonomous Inbox Triage Pipeline</span>
                   <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                  <span className="text-[10px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                    6 Nodes Synced
+                  <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                    6 Steps Ready
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -5093,312 +5094,13 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
 
       {!isMeetingIntelligence && (!isEmailSummarizer || showEmailDag) && (
       <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5">
-        <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl shadow-xs overflow-hidden transition-all relative">
-          <div ref={canvasContainerRef} className="relative overflow-hidden bg-[#fafcff] dark:bg-[#0b0f17]/95 min-h-[220px] p-3 sm:p-4 flex items-center justify-center select-none">
-            <div
-              style={{
-                transform: `scale(${canvasScale})`,
-                transformOrigin: 'center center',
-              }}
-              className="relative transition-transform duration-100 w-[1060px] h-[210px] shrink-0 pointer-events-auto"
-            >
-              {/* SVG Connecting Bezier Wires with Dynamic Live Execution Green Glow */}
-              <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ width: '1060px', height: '210px' }}>
-                <defs>
-                  <filter id="wire-glow-green" x="-30%" y="-30%" width="160%" height="160%">
-                    <feGaussianBlur stdDeviation="3.5" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                  <linearGradient id="wire-gradient-green" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#10B981" />
-                    <stop offset="50%" stopColor="#34D399" />
-                    <stop offset="100%" stopColor="#059669" />
-                  </linearGradient>
-                  <style>{`
-                    @keyframes wireDashFlow {
-                      from { stroke-dashoffset: 24; }
-                      to { stroke-dashoffset: 0; }
-                    }
-                    .wire-flowing-green {
-                      animation: wireDashFlow 0.75s linear infinite;
-                    }
-                  `}</style>
-                </defs>
-
-                {/* Node 1 -> Node 2 */}
-                {(() => {
-                  const isRunning = pipelineNodes[1]?.status === 'running'
-                  const isDone = pipelineNodes[1]?.status === 'completed'
-                  const strokeColor = isDone || isRunning ? '#10B981' : '#3B82F6'
-                  return (
-                    <g>
-                      {/* Glow underlay if running or done */}
-                      {(isRunning || isDone) && (
-                        <path
-                          d="M 190 105 L 220 105"
-                          fill="none"
-                          stroke="#10B981"
-                          strokeWidth={isRunning ? "5" : "3"}
-                          opacity={isRunning ? "0.6" : "0.3"}
-                          filter="url(#wire-glow-green)"
-                        />
-                      )}
-                      <path
-                        d="M 190 105 L 220 105"
-                        fill="none"
-                        stroke={strokeColor}
-                        strokeWidth={isRunning || isDone ? '2.5' : '1.8'}
-                        strokeDasharray={isRunning ? '6 3' : isDone ? 'none' : '4 4'}
-                        className={isRunning ? 'wire-flowing-green' : ''}
-                      />
-                      <circle cx="190" cy="105" r="3.5" fill={pipelineNodes[0]?.status === 'completed' ? '#10B981' : '#3B82F6'} />
-                      <circle cx="220" cy="105" r="3.5" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#3B82F6'} />
-                    </g>
-                  )
-                })()}
-
-                {/* Node 2 -> Node 3 */}
-                {(() => {
-                  const isRunning = pipelineNodes[2]?.status === 'running'
-                  const isDone = pipelineNodes[2]?.status === 'completed'
-                  const strokeColor = isDone || isRunning ? '#10B981' : '#3B82F6'
-                  return (
-                    <g>
-                      {(isRunning || isDone) && (
-                        <path
-                          d="M 390 105 L 420 105"
-                          fill="none"
-                          stroke="#10B981"
-                          strokeWidth={isRunning ? "5" : "3"}
-                          opacity={isRunning ? "0.6" : "0.3"}
-                          filter="url(#wire-glow-green)"
-                        />
-                      )}
-                      <path
-                        d="M 390 105 L 420 105"
-                        fill="none"
-                        stroke={strokeColor}
-                        strokeWidth={isRunning || isDone ? '2.5' : '1.8'}
-                        strokeDasharray={isRunning ? '6 3' : isDone ? 'none' : '4 4'}
-                        className={isRunning ? 'wire-flowing-green' : ''}
-                      />
-                      <circle cx="390" cy="105" r="3.5" fill={pipelineNodes[1]?.status === 'completed' ? '#10B981' : '#3B82F6'} />
-                      <circle cx="420" cy="105" r="3.5" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#3B82F6'} />
-                    </g>
-                  )
-                })()}
-
-                {/* Node 3 -> Node 4 Switch */}
-                {(() => {
-                  const isRunning = pipelineNodes[3]?.status === 'running'
-                  const isDone = pipelineNodes[3]?.status === 'completed'
-                  const strokeColor = isDone || isRunning ? '#10B981' : '#3B82F6'
-                  return (
-                    <g>
-                      {(isRunning || isDone) && (
-                        <path
-                          d="M 590 105 L 620 105"
-                          fill="none"
-                          stroke="#10B981"
-                          strokeWidth={isRunning ? "5" : "3"}
-                          opacity={isRunning ? "0.6" : "0.3"}
-                          filter="url(#wire-glow-green)"
-                        />
-                      )}
-                      <path
-                        d="M 590 105 L 620 105"
-                        fill="none"
-                        stroke={strokeColor}
-                        strokeWidth={isRunning || isDone ? '2.5' : '1.8'}
-                        strokeDasharray={isRunning ? '6 3' : isDone ? 'none' : '4 4'}
-                        className={isRunning ? 'wire-flowing-green' : ''}
-                      />
-                      <circle cx="590" cy="105" r="3.5" fill={pipelineNodes[2]?.status === 'completed' ? '#10B981' : '#3B82F6'} />
-                      <circle cx="620" cy="105" r="3.5" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#3B82F6'} />
-                    </g>
-                  )
-                })()}
-
-                {/* Node 4 Switch -> Node 5 (Linear when 5 nodes, Branching when 6 nodes) */}
-                {pipelineNodes.length === 5 ? (
-                  (() => {
-                    const isRunning = pipelineNodes[4]?.status === 'running'
-                    const isDone = pipelineNodes[4]?.status === 'completed'
-                    const strokeColor = isDone || isRunning ? '#10B981' : '#3B82F6'
-                    return (
-                      <g>
-                        {(isRunning || isDone) && (
-                          <path
-                            d="M 790 105 L 840 105"
-                            fill="none"
-                            stroke="#10B981"
-                            strokeWidth={isRunning ? "5" : "3"}
-                            opacity={isRunning ? "0.6" : "0.3"}
-                            filter="url(#wire-glow-green)"
-                          />
-                        )}
-                        <path
-                          d="M 790 105 L 840 105"
-                          fill="none"
-                          stroke={strokeColor}
-                          strokeWidth={isRunning || isDone ? '2.5' : '1.8'}
-                          strokeDasharray={isRunning ? '6 3' : isDone ? 'none' : '4 4'}
-                          className={isRunning ? 'wire-flowing-green' : ''}
-                        />
-                        <circle cx="790" cy="105" r="3.5" fill={pipelineNodes[3]?.status === 'completed' ? '#10B981' : '#3B82F6'} />
-                        <circle cx="840" cy="105" r="3.5" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#3B82F6'} />
-                      </g>
-                    )
-                  })()
-                ) : (
-                  <>
-                    {/* Node 4 Switch -> Node 5a Top Branch */}
-                    {(() => {
-                      const isRunning = pipelineNodes[4]?.status === 'running'
-                      const isDone = pipelineNodes[4]?.status === 'completed'
-                      const strokeColor = isDone || isRunning ? '#10B981' : '#3B82F6'
-                      return (
-                        <g>
-                          {(isRunning || isDone) && (
-                            <path
-                              d="M 790 105 C 815 105, 815 50, 840 50"
-                              fill="none"
-                              stroke="#10B981"
-                              strokeWidth={isRunning ? "5" : "3"}
-                              opacity={isRunning ? "0.6" : "0.3"}
-                              filter="url(#wire-glow-green)"
-                            />
-                          )}
-                          <path
-                            d="M 790 105 C 815 105, 815 50, 840 50"
-                            fill="none"
-                            stroke={strokeColor}
-                            strokeWidth={isRunning || isDone ? '2.5' : '1.8'}
-                            strokeDasharray={isRunning ? '6 3' : isDone ? 'none' : '4 4'}
-                            className={isRunning ? 'wire-flowing-green' : ''}
-                          />
-                          <circle cx="790" cy="105" r="3.5" fill={pipelineNodes[3]?.status === 'completed' ? '#10B981' : '#3B82F6'} />
-                          <circle cx="840" cy="50" r="3.5" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#3B82F6'} />
-                          
-                          {/* Branch Label: Top Branch */}
-                          <text x="800" y="70" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#94A3B8'} fontSize="10" fontFamily="sans-serif" textAnchor="middle" fontWeight="600">
-                            {workflow.topBranchLabel || 'Social Queue'}
-                          </text>
-                        </g>
-                      )
-                    })()}
-
-                    {/* Node 4 Switch -> Node 5b Bottom Branch */}
-                    {(() => {
-                      const isRunning = pipelineNodes[5]?.status === 'running'
-                      const isDone = pipelineNodes[5]?.status === 'completed'
-                      const strokeColor = isDone || isRunning ? '#10B981' : '#3B82F6'
-                      return (
-                        <g>
-                          {(isRunning || isDone) && (
-                            <path
-                              d="M 790 105 C 815 105, 815 160, 840 160"
-                              fill="none"
-                              stroke="#10B981"
-                              strokeWidth={isRunning ? "5" : "3"}
-                              opacity={isRunning ? "0.6" : "0.3"}
-                              filter="url(#wire-glow-green)"
-                            />
-                          )}
-                          <path
-                            d="M 790 105 C 815 105, 815 160, 840 160"
-                            fill="none"
-                            stroke={strokeColor}
-                            strokeWidth={isRunning || isDone ? '2.5' : '1.8'}
-                            strokeDasharray={isRunning ? '6 3' : isDone ? 'none' : '4 4'}
-                            className={isRunning ? 'wire-flowing-green' : ''}
-                          />
-                          <circle cx="840" cy="160" r="3.5" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#3B82F6'} />
-
-                          {/* Branch Label: Bottom Branch */}
-                          <text x="800" y="152" fill={isDone ? '#10B981' : isRunning ? '#34D399' : '#94A3B8'} fontSize="10" fontFamily="sans-serif" textAnchor="middle" fontWeight="600">
-                            {workflow.bottomBranchLabel || 'Launch Ops'}
-                          </text>
-                        </g>
-                      )
-                    })()}
-                  </>
-                )}
-              </svg>
-
-              {/* Render Nodes at Exact Coordinates */}
-              {pipelineNodes.map((node) => {
-                const isSelected = selectedNodeId === node.id
-                const isRunning = node.status === 'running'
-                const isCompleted = node.status === 'completed'
-                const isPartial = node.status === 'partial' || node.status === 'PARTIAL'
-
-                return (
-                  <div
-                    key={node.id}
-                    data-node-id={node.id}
-                    onClick={() => setSelectedNodeId(node.id)}
-                    style={{
-                      left: `${node.x}px`,
-                      top: `${node.y}px`,
-                      width: '170px',
-                      height: '70px',
-                    }}
-                    className={`absolute rounded-xl bg-white dark:bg-[#121826] border p-2.5 flex items-center justify-between cursor-pointer transition-all duration-300 shadow-xs select-text ${
-                      isRunning
-                        ? 'ring-2 ring-emerald-500 border-emerald-500 shadow-[0_0_16px_rgba(16,185,129,0.5)] bg-emerald-50/20 dark:bg-emerald-950/20'
-                        : isCompleted
-                        ? 'border-emerald-300 dark:border-emerald-800 ring-1 ring-emerald-400/30'
-                        : isPartial
-                        ? 'border-amber-400 dark:border-amber-600 ring-1 ring-amber-400/40 bg-amber-50/15 dark:bg-amber-950/20'
-                        : isSelected
-                        ? 'ring-2 ring-blue-500 border-blue-400 shadow-[0_0_12px_rgba(59,130,246,0.3)]'
-                        : 'border-slate-200 dark:border-[#233048] hover:border-slate-300 dark:hover:border-[#2e3e5b]'
-                    }`}
-                  >
-                    {/* Left Accent Color Strip */}
-                    <div
-                      style={{ backgroundColor: isCompleted ? '#10B981' : isRunning ? '#3B82F6' : isPartial ? '#F59E0B' : node.color }}
-                      className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl transition-colors"
-                    />
-
-                    {/* Left App Icon & Content */}
-                    <div className="flex items-center gap-2 pl-1.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-[#182234] border border-slate-100 dark:border-[#233048] flex items-center justify-center shrink-0 shadow-2xs">
-                        <ToolLogo name={node.tool} className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0 pr-1">
-                        <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {node.title}
-                        </h4>
-                        <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                          {node.subtitle}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Top-Right Status Indicator */}
-                    <div className="absolute top-2 right-2 shrink-0">
-                      {isRunning ? (
-                        <RefreshCw className="w-3 h-3 text-emerald-500 animate-spin" />
-                      ) : isCompleted ? (
-                        <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                      ) : isPartial ? (
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500 block ring-2 ring-amber-300 dark:ring-amber-700" title="Partial" />
-                      ) : node.status === 'active' ? (
-                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500 block ring-2 ring-blue-300 dark:ring-blue-700 animate-pulse" title="Configuring / Selected" />
-                      ) : (
-                        <span className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600 block" title="Pending execution" />
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
+        <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl shadow-xs overflow-hidden transition-all relative">
+          <div ref={canvasContainerRef} className="relative bg-[#faf8f5]/40 dark:bg-[#0b0f17]/60 py-2 px-2 sm:px-4 select-none">
+            <WorkflowStepTimeline
+              steps={pipelineNodes}
+              selectedStepId={selectedNodeId}
+              onSelectStep={(node) => setSelectedNodeId(node.id)}
+            />
           </div>
         </div>
       </div>
@@ -5423,14 +5125,14 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   <RefreshCw className="w-4 h-4 animate-spin text-emerald-500" />
                 </div>
                 <div>
-                  <h3 className="text-sm md:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>Autonomous Pipeline Execution Live</span>
-                    <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/40">
-                      Live Telemetry Feed
+                  <h3 className="text-sm md:text-base font-bold text-stone-900 dark:text-white flex items-center gap-2">
+                    <span>Workflow Progress</span>
+                    <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/40">
+                      Running Live
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Executing DAG node-by-node with real-time green line data flow across active tools and AI models.
+                  <p className="text-xs text-stone-500 dark:text-slate-400">
+                    Running each step in sequence across your connected apps and AI assistants.
                   </p>
                 </div>
               </div>
@@ -5724,7 +5426,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                               : 'bg-white dark:bg-[#182234] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-200'
                           }`}
                         >
-                          <Sparkles className="w-3.5 h-3.5" />
+                          <Activity className="w-3.5 h-3.5" />
                           <span>Generate assets with AI</span>
                         </button>
                       </div>
@@ -5753,7 +5455,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
 
             {synthesizing && (
               <div className="flex items-center gap-2 text-xs text-blue-500 pt-2 animate-pulse font-mono">
-                <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                <Activity className="w-3.5 h-3.5 animate-spin" />
                 <span>Executing DAG across all {workflow.nodes.length} nodes...</span>
               </div>
             )}
@@ -5873,61 +5575,17 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </span>
             </div>
 
-            {/* Nodes visual progress horizontal bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 pt-4">
-              {pipelineNodes.map((node, i) => {
-                const isActive = node.status === 'active' || node.status === 'running'
-                const isDone = node.status === 'completed'
-                const isFailed = node.status === 'failed'
+            {/* Clean Step-by-Step Horizontal Timeline */}
+            <WorkflowStepTimeline
+              steps={pipelineNodes}
+              selectedStepId={selectedNodeId}
+              onSelectStep={(node) => setSelectedNodeId(node.id)}
+            />
 
-                return (
-                  <div
-                    key={node.id || i}
-                    className={`p-3 rounded-xl border transition-all ${
-                      isActive
-                        ? 'bg-blue-950/60 border-blue-500 ring-1 ring-blue-500/50 shadow-md shadow-blue-500/10'
-                        : isDone
-                        ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-300'
-                        : isFailed
-                        ? 'bg-red-950/40 border-red-500/50 text-red-300'
-                        : 'bg-slate-800/40 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        Node {i + 1}
-                      </span>
-                      {isActive ? (
-                        <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin" />
-                      ) : isDone ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                      ) : isFailed ? (
-                        <AlertCircle className="w-3.5 h-3.5 text-red-400" />
-                      ) : (
-                        <span className="w-2 h-2 rounded-full bg-slate-700" />
-                      )}
-                    </div>
-                    <div className="text-xs font-bold text-white truncate">
-                      {node.title}
-                    </div>
-                    <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
-                      {isActive ? (
-                        <span className="text-blue-300 font-medium animate-pulse">{node.subtitle || 'Executing node...'}</span>
-                      ) : isDone ? (
-                        <span className="text-emerald-400/90 font-medium">Completed</span>
-                      ) : (
-                        node.subtitle || 'Pending'
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div className="mt-4 p-3 bg-slate-950/70 rounded-xl border border-slate-800/80 font-mono text-xs text-blue-300 flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 animate-spin" />
+            <div className="mt-4 p-3 bg-[#faf8f5] dark:bg-[#0b0f17] rounded-xl border border-[#e6dfd5] dark:border-[#233048] font-mono text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <Activity className="w-3.5 h-3.5 shrink-0 animate-spin text-amber-600 dark:text-amber-400" />
               <span className="truncate">
-                {activePrompt?.content?.replace(/\*\*/g, '')?.split('\n')[0] || 'Executing active pipeline agents with multi-provider fallbacks...'}
+                {activePrompt?.content?.replace(/\*\*/g, '')?.split('\n')[0] || 'Running active workflow steps across your connected tools...'}
               </span>
             </div>
           </div>
@@ -5991,7 +5649,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                     disabled={connectingTool !== null}
                     className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 transition-all"
                   >
-                    {connectingTool === 'all' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    {connectingTool === 'all' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
                     <span>Connect All</span>
                   </button>
                 )}
@@ -6016,7 +5674,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 ))}
                 {toolConnectionStatus.filter(t => !t.isBuiltin).length === 0 && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-[#121824] px-2 py-0.5 rounded-lg border border-slate-200 dark:border-[#233048]">
-                    <Sparkles className="w-3 h-3 text-blue-500 shrink-0" />
+                    <Activity className="w-3 h-3 shrink-0" />
                     <span>Internal AI Pipeline</span>
                   </span>
                 )}
@@ -6476,7 +6134,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                               : 'bg-white dark:bg-[#0b0f17] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 hover:border-slate-400'
                           }`}
                         >
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <Activity className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate">Generate with AI</span>
                         </button>
                       </div>
@@ -6604,7 +6262,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-[#182234] hover:bg-slate-200 dark:hover:bg-[#233048] text-slate-700 dark:text-slate-300 rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 >
                   <Sliders className="w-3.5 h-3.5" />
-                  <span>Edit Parameters & Re-run</span>
+                  <span>Update & Run Again</span>
                 </button>
                 <GlowExpandButton
                   onClick={() => executeActivePipeline()}
@@ -6946,7 +6604,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   {/* Section Title */}
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-500" />
+                      <Activity className="w-4 h-4 " />
                       <h5 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                         Structured Conversation Extraction
                       </h5>
@@ -7080,7 +6738,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                     <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border-2 border-indigo-300 dark:border-indigo-700/60 space-y-3 shadow-2xs">
                       <div className="flex items-center justify-between pb-2 border-b border-indigo-200/80 dark:border-indigo-900/60">
                         <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                          <Activity className="w-4 h-4 " />
                           <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-300 uppercase tracking-wider">
                             AI Suggested Actions ({executionResult.extraction.suggested_actions?.length || 0})
                           </span>
@@ -7228,7 +6886,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   {/* Memory Snapshot Categories */}
                   <div className="space-y-3 pt-2">
                     <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-teal-500" />
+                      <Activity className="w-3.5 h-3.5 " />
                       <span>Memory Snapshot (Aggregated Across Conversations)</span>
                     </div>
 
@@ -8103,7 +7761,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               <div className="p-4 rounded-xl bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-slate-50 dark:from-[#0f172a] dark:via-[#111c33] dark:to-[#0b0f17] border border-blue-200 dark:border-blue-900/60 space-y-2">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-blue-500 shrink-0" />
+                    <Activity className="w-4 h-4 shrink-0" />
                     <span>Executive Morning Briefing & Triage Summary</span>
                   </span>
                   {(executionResult.emails || []).some(e => !!e.draftReply && !approvedEmailIds.has(e.id)) && (
@@ -8297,7 +7955,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                         {/* AI Key Insight */}
                         <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 rounded-xl space-y-1">
                           <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-900 dark:text-blue-300">
-                            <Sparkles className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                            <Activity className="w-3.5 h-3.5 shrink-0" />
                             <span>AI Key Takeaway & Triage Reasoning</span>
                           </div>
                           <p className="text-xs text-blue-950 dark:text-blue-200 leading-relaxed font-medium">
@@ -8467,7 +8125,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                    <Activity className="w-3.5 h-3.5 " />
                     <span>Autonomous Pipeline Synthesis</span>
                   </span>
                   <button
@@ -8489,7 +8147,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                      <Activity className="w-3.5 h-3.5 " />
                       <span>Scouted Club Squad Matches & Tactical Fit Engine</span>
                     </span>
                     <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 font-semibold">
@@ -8560,7 +8218,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                      <Activity className="w-3.5 h-3.5 " />
                       <span>Itemized Special Damages & Settlement Demand Ledger</span>
                     </span>
                     <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800 font-semibold">
@@ -8938,7 +8596,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-[#1a2336]">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <Activity className="w-3.5 h-3.5 " />
                     <span>Staged Campaign Visual Assets (ImageRouter)</span>
                   </span>
                   <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
@@ -8978,7 +8636,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                               />
                             ) : (
                               <div className="w-full h-40 flex flex-col items-center justify-center bg-slate-800/80 text-slate-300 p-4 text-center">
-                                <Sparkles className="w-5 h-5 text-amber-400 mb-1.5 animate-pulse" />
+                                <Activity className="w-5 h-5 mb-1.5 animate-pulse" />
                                 <span className="text-xs font-semibold text-slate-200">{vis.role || vis.visual_role || 'Visual Asset'}</span>
                                 <span className="text-[10px] text-slate-400 mt-1">Ready for high-res rendering</span>
                               </div>
@@ -9006,7 +8664,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                           <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-[#121926] border border-slate-200/70 dark:border-[#1e2a3f] text-[11px] space-y-1.5">
                             <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                               <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300 font-semibold">
-                                <Sparkles className="w-3 h-3 text-amber-500" />
+                                <Activity className="w-3 h-3 " />
                                 <span>Visual Generation Prompt</span>
                               </span>
                               <button
@@ -9229,21 +8887,6 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   )
                 })}
               </div>
-            </div>
-
-            {/* Live Terminal Audit Events - Real 6-Node Pipeline Telemetry */}
-            <div className="p-3.5 bg-slate-900 text-emerald-400 rounded-xl font-mono text-[11px] leading-relaxed overflow-x-auto space-y-1.5 border border-slate-800 shadow-inner">
-              <div className="flex items-center justify-between pb-1.5 border-b border-slate-800 text-slate-400 text-[10px]">
-                <span>RUN TELEMETRY: {executionResult.runId}</span>
-                <span className="text-emerald-400 font-bold">STATUS: 200 COMPLETED</span>
-              </div>
-              <div><span className="text-slate-500">[0.00s]</span> <span className="text-blue-400">[NODE 1 | PRODUCT BRIEF]</span> Ingested launch spec for <span className="text-white">"{formData.name || 'Product Launch'}"</span> (Channels: {(formData.channels || 'LinkedIn, X / Twitter, Instagram').split(',').map(s=>s.trim()).join(', ')})</div>
-              <div><span className="text-slate-500">[0.32s]</span> <span className="text-blue-400">[NODE 2 | Market & Intel]</span> ResearchAgent synthesized audience positioning, market hooks & value triggers</div>
-              <div><span className="text-slate-500">[0.85s]</span> <span className="text-blue-400">[NODE 3 | Synthesize Copy]</span> DraftingAgent generated {executionResult.posts?.length || 0} tailored post variants (Model: <span className="text-amber-300">{executionResult.model_used || 'Claude 3.5 Sonnet'}</span> | Ingest tokens: {executionResult.tokens_in || 340}, Output: {executionResult.tokens_out || 680})</div>
-              <div><span className="text-slate-500">[1.12s]</span> <span className="text-blue-400">[NODE 4 | Visual Generator]</span> ImageRouter dispatched {executionResult.visuals?.length || 3} visual assets (Product Hero, Workflow UI, Context Editorial)</div>
-              <div><span className="text-slate-500">[1.35s]</span> <span className="text-blue-400">[NODE 5 | Social Broadcast]</span> Staged multi-channel dispatch payloads for 1-Click native publishing</div>
-              <div><span className="text-slate-500">[1.42s]</span> <span className="text-blue-400">[NODE 6 | Calendar & Ops]</span> ExecutionAgent verified Google Calendar event queue with direct 1-click scheduling links</div>
-              <div className="pt-1 text-slate-400 text-[10px] border-t border-slate-800/80">[AUDIT] EvidenceRecord #{executionResult.runId?.slice(0, 8)} committed to ledger. Usage & billing synced ($ {executionResult.cost_usd ? Number(executionResult.cost_usd).toFixed(4) : '0.0018'}).</div>
             </div>
           </div>
         )

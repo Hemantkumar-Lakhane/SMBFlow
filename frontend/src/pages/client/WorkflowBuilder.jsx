@@ -13,12 +13,12 @@ import {
 import '@xyflow/react/dist/style.css'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Save, Trash2, Plus, GitBranch, Zap, Settings2, X,
+  Save, Trash2, Plus, GitBranch, Settings2, X,
   ChevronRight, Play, AlignLeft, LayoutGrid, Code2,
   Map, Eye, RotateCcw, Download, Upload, Layers,
   Search, FlipHorizontal, GripVertical, CheckCircle2,
   AlertTriangle, ShieldCheck, Database, Mail, Globe,
-  Terminal, Sparkles, Building2, CreditCard, ArrowRight,
+  Terminal, Building2, CreditCard, ArrowRight,
   HelpCircle, Sliders, Send, Clock, Check, ChevronDown,
   Maximize2, Minimize2, Activity, PlayCircle, Loader2, Copy,
   Sun, Moon, BrainCircuit, PenTool, UserCheck, Calendar,
@@ -134,7 +134,7 @@ const PALETTE_ITEMS = [
     description: 'Dispatches tool actions and external integrations',
     color: '#EF4444',
     light: '#7f1d1d',
-    icon: Zap,
+    icon: Activity,
   },
 
   // Logic & Code
@@ -629,7 +629,7 @@ function resolveNodeVisual(data = {}) {
   if (t.includes('exec') || n.includes('exec') || n.includes('dispatch') || n.includes('action')) {
     return {
       kind: 'lucide',
-      Icon: Zap,
+      Icon: Activity,
       iconBg: 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-500/40 text-rose-600 dark:text-rose-400',
       accentColor: '#EF4444',
       defaultSubtitle: 'Action Dispatcher',
@@ -670,10 +670,10 @@ function resolveNodeVisual(data = {}) {
     }
   }
 
-  // Default clean agent fallback (Sparkles) — NEVER default to OpenAI / ChatGPT icon
+  // Default clean agent fallback (Activity) — NEVER default to OpenAI / ChatGPT icon
   return {
     kind: 'lucide',
-    Icon: Sparkles,
+    Icon: Activity,
     iconBg: 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-400',
     accentColor: '#6366F1',
     defaultSubtitle: 'AI Agent',
@@ -705,10 +705,10 @@ function NodeDisplayIcon({ data, type, provider, className = "w-4 h-4", fallback
   if (visual.kind === 'code') {
     return <span className="font-mono font-bold text-amber-500 text-xs leading-none">{`{ }`}</span>
   }
-  if (fallback && visual.kind === 'lucide' && visual.Icon === Sparkles) {
+  if (fallback && visual.kind === 'lucide' && visual.Icon === Activity) {
     return fallback
   }
-  const IconComp = visual.Icon || Sparkles
+  const IconComp = visual.Icon || Activity
   return <IconComp className={className} />
 }
 
@@ -744,7 +744,7 @@ function N8nTriggerNode({ data, selected }) {
 
       {/* Left Lightning Trigger Badge */}
       <div className="absolute -left-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white dark:bg-[#0d1422] border border-amber-400 flex items-center justify-center text-amber-500 shadow-sm z-10">
-        <Zap className="w-3.5 h-3.5 fill-amber-400" />
+        <Activity className="w-3.5 h-3.5 fill-amber-400" />
       </div>
 
       <div className="p-3 pl-4 pr-3.5 flex items-center gap-3">
@@ -1384,7 +1384,7 @@ function N8nCanvasToolbar({ onOpenPalette, onZoomIn, onZoomOut, onFitView, onTog
         className="w-8 h-8 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/80 text-indigo-500 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 flex items-center justify-center transition-colors cursor-pointer"
         title="AI Copilot Assistant"
       >
-        <Sparkles className="w-3.5 h-3.5" />
+        <Activity className="w-3.5 h-3.5" />
       </button>
     </div>
   )
@@ -2081,8 +2081,7 @@ function FlowCanvas({
             <button
               type="button"
               onClick={onToggleZenMode}
-              className={cn(
-                "px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
+              className={cn("px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
                 zenMode
                   ? "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 border-indigo-300 dark:border-indigo-800"
                   : "bg-slate-100 dark:bg-[#1b2538] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white border-slate-200 dark:border-[#2a3850]"
@@ -2268,7 +2267,7 @@ function FlowCanvas({
 
           <div className="bg-white/95 dark:bg-[#121826]/95 backdrop-blur-md border border-slate-200 dark:border-[#233048] rounded-2xl p-2 shadow-2xl flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-600/20 border border-blue-300 dark:border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Sparkles size={16} />
+              <Activity size={16} />
             </div>
             <input
               type="text"
@@ -2569,7 +2568,7 @@ function TestRunDrawer({ open, onClose, workflowKey, api }) {
               onClick={() => applyPreset('lead')}
               className="px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold text-[11px] flex items-center gap-1.5 cursor-pointer hover:bg-blue-100"
             >
-              <Sparkles className="w-3 h-3 text-blue-600" />
+              <Activity className="w-3 h-3 " />
               <span>Enterprise Lead Intake</span>
             </button>
           </div>
@@ -2579,8 +2578,7 @@ function TestRunDrawer({ open, onClose, workflowKey, api }) {
             <button
               type="button"
               onClick={() => setTestMode('prompt')}
-              className={cn(
-                "py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5",
+              className={cn("py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5",
                 testMode === 'prompt' ? "bg-white dark:bg-[#1a2436] text-blue-600 dark:text-white shadow-xs font-bold" : "text-slate-500 hover:text-slate-800 dark:hover:text-white"
               )}
             >
@@ -2590,8 +2588,7 @@ function TestRunDrawer({ open, onClose, workflowKey, api }) {
             <button
               type="button"
               onClick={() => setTestMode('image')}
-              className={cn(
-                "py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5",
+              className={cn("py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5",
                 testMode === 'image' ? "bg-white dark:bg-[#1a2436] text-blue-600 dark:text-white shadow-xs font-bold" : "text-slate-500 hover:text-slate-800 dark:hover:text-white"
               )}
             >
@@ -2601,8 +2598,7 @@ function TestRunDrawer({ open, onClose, workflowKey, api }) {
             <button
               type="button"
               onClick={() => setTestMode('meet')}
-              className={cn(
-                "py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5",
+              className={cn("py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5",
                 testMode === 'meet' ? "bg-white dark:bg-[#1a2436] text-emerald-600 dark:text-emerald-400 shadow-xs font-bold" : "text-slate-500 hover:text-slate-800 dark:hover:text-white"
               )}
             >
@@ -3013,7 +3009,7 @@ function AICopilotModal({ open, onClose, api, onWorkflowGenerated }) {
         <div className="px-5 py-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center backdrop-blur-xs">
-              <Sparkles className="w-5 h-5 text-white" />
+              <Activity className="w-5 h-5 text-white" />
             </div>
             <div>
               <h3 className="text-sm font-bold tracking-tight">Isolate AI Workflow Copilot</h3>
@@ -3097,7 +3093,7 @@ function AICopilotModal({ open, onClose, api, onWorkflowGenerated }) {
               size="sm"
               type="submit"
               loading={generating}
-              icon={<Sparkles size={13} />}
+              icon={<Activity size={13} />}
               className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold"
             >
               Synthesize &amp; Load to Canvas
@@ -3470,7 +3466,7 @@ export default function WorkflowBuilder() {
             <div className="h-full flex items-center justify-center p-8 bg-white dark:bg-[#0d1117]">
               <div className="text-center max-w-sm">
                 <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-[#162030] border border-slate-200 dark:border-[#2a3850] text-blue-500 flex items-center justify-center mx-auto mb-3 shadow-md">
-                  <Sparkles size={24} />
+                  <Activity size={24} />
                 </div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">Select Workflow or Generate with AI Copilot</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
@@ -3481,7 +3477,7 @@ export default function WorkflowBuilder() {
                     variant="primary"
                     size="sm"
                     onClick={() => setAiCopilotOpen(true)}
-                    icon={<Sparkles size={14} />}
+                    icon={<Activity size={14} />}
                     className="bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold cursor-pointer"
                   >
                     AI Copilot

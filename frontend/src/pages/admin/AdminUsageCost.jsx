@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BarChart3, RefreshCw, XCircle, Search,
-  DollarSign, Zap, Cpu, Image, ChevronRight, Activity,
+  DollarSign, Cpu, Image, ChevronRight, Activity,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { EmptyState } from '../../components/ui'
@@ -317,7 +317,7 @@ export default function AdminUsageCost() {
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <MetricCard label="Workflow Runs" value={loading ? '…' : fmt(summary.wf_runs)}
-          icon={Zap} accent="blue" note={`Last ${days} days`} />
+          icon={Activity} accent="blue" note={`Last ${days} days`} />
         <MetricCard label="AI Tokens In" value={loading ? '…' : fmtTokens(summary.tokens_in)}
           icon={Cpu} accent="purple" note="Prompt tokens" />
         <MetricCard label="AI Tokens Out" value={loading ? '…' : fmtTokens(summary.tokens_out)}

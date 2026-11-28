@@ -46,7 +46,7 @@ function Toggle({ checked, onChange }) {
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 cursor-pointer ${checked ? 'bg-blue-600' : 'bg-slate-300'
+      className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 cursor-pointer ${checked ? 'bg-amber-600' : 'bg-stone-300 dark:bg-slate-700'
         }`}
     >
       <div
@@ -59,16 +59,16 @@ function Toggle({ checked, onChange }) {
 
 function SectionCard({ title, subtitle, icon: Icon, children }) {
   return (
-    <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
-      <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+    <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-3xl p-6 sm:p-7 shadow-xs space-y-5 transition-colors">
+      <div className="flex items-center gap-3 border-b border-[#e6dfd5]/70 dark:border-[#233048] pb-4">
         {Icon && (
-          <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center border border-amber-200/80 dark:border-amber-800/50">
             <Icon className="w-4 h-4" />
           </div>
         )}
         <div>
-          <h2 className="text-base font-bold text-slate-900 tracking-tight">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          <h2 className="text-base font-bold text-stone-900 dark:text-white tracking-tight">{title}</h2>
+          {subtitle && <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
         </div>
       </div>
       {children}
@@ -309,23 +309,23 @@ export default function GeneralSettings() {
   }
 
   return (
-    <div className="p-6 sm:p-8 bg-slate-50/50 dark:bg-[#0b0f17] bg-dot-pattern min-h-full font-sans antialiased text-slate-800 dark:text-slate-100 max-w-5xl mx-auto space-y-6 transition-colors">
+    <div className="p-6 sm:p-8 bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern min-h-full font-sans antialiased text-stone-800 dark:text-slate-100 max-w-5xl mx-auto space-y-6 transition-colors">
 
       {/* ── Top Header ─────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 dark:text-white tracking-tight">
             Profile & Workspace Settings
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Manage your personal identity, company profile, and agent operational preferences
+          <p className="text-xs sm:text-sm text-stone-500 dark:text-slate-400 mt-1">
+            Manage your personal identity, company profile, and operational preferences
           </p>
         </div>
 
         <GlowExpandButton
           onClick={handleSaveAll}
           disabled={saving}
-          accentColor="bg-blue-600"
+          accentColor="bg-amber-600"
           className="rounded-full px-6 py-2.5 text-xs sm:text-sm font-semibold"
         >
           {saving ? (
@@ -344,15 +344,15 @@ export default function GeneralSettings() {
 
       {/* ── Status Banners ────────────────────────────────────────────── */}
       {success && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs sm:text-sm flex items-center gap-2.5 shadow-xs">
-          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300 rounded-2xl text-xs sm:text-sm flex items-center gap-2.5 shadow-xs">
+          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span className="font-semibold">{success}</span>
         </div>
       )}
 
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs sm:text-sm flex items-center gap-2.5 shadow-xs">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-800 dark:text-rose-300 rounded-2xl text-xs sm:text-sm flex items-center gap-2.5 shadow-xs">
+          <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           <span className="font-semibold">{error}</span>
         </div>
       )}
@@ -381,7 +381,7 @@ export default function GeneralSettings() {
 
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="w-20 h-20 rounded-2xl border-2 border-slate-200 overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center font-bold text-xl shadow-sm cursor-pointer group-hover:border-blue-500 transition-all relative"
+                className="w-20 h-20 rounded-2xl border-2 border-[#e6dfd5] dark:border-[#233048] overflow-hidden bg-gradient-to-br from-amber-500 to-amber-700 text-white flex items-center justify-center font-bold text-xl shadow-sm cursor-pointer group-hover:border-amber-500 transition-all relative"
                 title="Click to upload/change photo"
               >
                 {form.avatarUrl || user?.avatar_url || (user?.id ? localStorage.getItem(`avatar_${user.id}`) : null) || localStorage.getItem('smbflow_avatar') ? (
@@ -407,7 +407,7 @@ export default function GeneralSettings() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded-full bg-[#faf8f5] dark:bg-[#182234] hover:bg-stone-200 dark:hover:bg-[#233048] border border-[#e6dfd5] dark:border-[#233048] text-stone-800 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>Upload Photo</span>
@@ -416,20 +416,20 @@ export default function GeneralSettings() {
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
-                    className="px-3 py-1.5 rounded-full text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-full text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Remove</span>
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400">Recommended: Square JPG or PNG, max 3MB.</p>
+              <p className="text-[11px] text-stone-400 dark:text-slate-500">Recommended: Square JPG or PNG, max 3MB.</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Full Name
               </label>
               <input
@@ -437,12 +437,12 @@ export default function GeneralSettings() {
                 value={form.fullName}
                 onChange={e => set('fullName', e.target.value)}
                 placeholder="Your full name"
-                className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white font-medium outline-none transition-all"
+                className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium outline-none transition-all"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Work Email Address
               </label>
               <div className="relative">
@@ -451,9 +451,9 @@ export default function GeneralSettings() {
                   value={form.email}
                   readOnly
                   disabled
-                  className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-600 bg-slate-50 font-medium cursor-not-allowed"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] rounded-xl px-3.5 py-2.5 text-sm text-stone-500 dark:text-slate-400 bg-[#faf8f5] dark:bg-[#0b0f17]/70 font-medium cursor-not-allowed"
                 />
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/50">
                   <ShieldCheck className="w-3 h-3" />
                   <span>Verified</span>
                 </div>
@@ -486,7 +486,7 @@ export default function GeneralSettings() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 {isPlatformAdmin ? "Administrative Workspace Name" : "Organization / Company Name"}
               </label>
               {isPlatformAdmin ? (
@@ -507,33 +507,33 @@ export default function GeneralSettings() {
                   value={form.orgName}
                   onChange={e => set('orgName', e.target.value)}
                   placeholder="e.g. Edupluscampus, Acme Corp"
-                  className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white font-medium outline-none transition-all"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium outline-none transition-all"
                 />
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Industry
               </label>
               <div className="relative">
                 <select
                   value={form.industry}
                   onChange={e => set('industry', e.target.value)}
-                  className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white font-medium appearance-none pr-10 cursor-pointer outline-none"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium appearance-none pr-10 cursor-pointer outline-none"
                 >
                   {INDUSTRIES.map(i => (
                     <option key={i.value} value={i.value}>{i.label}</option>
                   ))}
                 </select>
-                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">▾</div>
+                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-slate-400">▾</div>
               </div>
             </div>
           </div>
 
           {form.industry === 'other' && (
             <div className="animate-in fade-in slide-in-from-top-1 duration-150">
-              <label className="block text-xs font-semibold text-blue-700 mb-1.5">
+              <label className="block text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1.5">
                 Custom Industry Tag
               </label>
               <input
@@ -541,14 +541,14 @@ export default function GeneralSettings() {
                 value={form.customIndustry}
                 onChange={e => set('customIndustry', e.target.value)}
                 placeholder="e.g. Clean Energy, Robotics, BioTech..."
-                className="w-full border border-blue-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-blue-50/20 font-medium outline-none"
+                className="w-full border border-amber-300 dark:border-amber-700 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-amber-50/30 dark:bg-[#0b0f17] font-medium outline-none"
               />
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Company Website
               </label>
               <div className="relative">
@@ -557,40 +557,40 @@ export default function GeneralSettings() {
                   value={form.website}
                   onChange={e => set('website', e.target.value)}
                   placeholder="https://example.com"
-                  className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white font-medium outline-none transition-all pl-9"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium outline-none transition-all pl-9"
                 />
-                <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Globe className="w-4 h-4 text-stone-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Company Size
               </label>
               <div className="relative">
                 <select
                   value={form.companySize}
                   onChange={e => set('companySize', e.target.value)}
-                  className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white font-medium appearance-none pr-10 cursor-pointer outline-none"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium appearance-none pr-10 cursor-pointer outline-none"
                 >
                   {COMPANY_SIZES.map(s => (
                     <option key={s} value={s}>{s} employees</option>
                   ))}
                 </select>
-                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">▾</div>
+                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-slate-400">▾</div>
               </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
               Operating Timezone
             </label>
             <div className="relative max-w-xs">
               <select
                 value={form.timezone}
                 onChange={e => set('timezone', e.target.value)}
-                className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 bg-white font-medium appearance-none pr-10 cursor-pointer outline-none"
+                className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium appearance-none pr-10 cursor-pointer outline-none"
               >
                 {TIMEZONES.map(tz => {
                   const val = typeof tz === 'string' ? tz : tz.value
@@ -600,7 +600,7 @@ export default function GeneralSettings() {
                   )
                 })}
               </select>
-              <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">▾</div>
+              <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-slate-400">▾</div>
             </div>
           </div>
         </SectionCard>
@@ -613,16 +613,16 @@ export default function GeneralSettings() {
           subtitle="Configure how Isolate alerts your team for human reviews and system events"
           icon={Bell}
         >
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#e6dfd5]/60 dark:divide-[#233048]">
             {[
               { key: 'emailNotif', label: 'Email notifications', desc: 'Receive email alerts for approvals and workflow completion events' },
-              { key: 'slackNotif', label: 'Slack dispatch alerts', desc: 'Post workflow escalations and real-time updates directly to a connected Slack channel' },
-              { key: 'approvalAlerts', label: 'Urgent human-in-the-loop approvals', desc: 'Immediately notify administrators when an agent requests sign-off' },
+              { key: 'slackNotif', label: 'Slack dispatch alerts', desc: 'Post workflow updates directly to a connected Slack channel' },
+              { key: 'approvalAlerts', label: 'Urgent human-in-the-loop approvals', desc: 'Immediately notify administrators when sign-off is requested' },
             ].map(({ key, label, desc }) => (
               <div key={key} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0 gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">{label}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
+                  <p className="text-sm font-semibold text-stone-900 dark:text-white">{label}</p>
+                  <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">{desc}</p>
                 </div>
                 <Toggle checked={form[key]} onChange={v => set(key, v)} />
               </div>
@@ -640,34 +640,34 @@ export default function GeneralSettings() {
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Run Logs Retention
               </label>
               <div className="relative">
                 <select
                   value={form.runLogsRetention}
                   onChange={e => set('runLogsRetention', e.target.value)}
-                  className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm font-medium appearance-none pr-10 bg-white cursor-pointer outline-none"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white font-medium appearance-none pr-10 bg-white dark:bg-[#0b0f17] cursor-pointer outline-none"
                 >
                   {RETENTION_OPTS.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
-                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">▾</div>
+                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-slate-400">▾</div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">
                 Evidence Artifacts Retention
               </label>
               <div className="relative">
                 <select
                   value={form.evidenceRetention}
                   onChange={e => set('evidenceRetention', e.target.value)}
-                  className="w-full border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl px-3.5 py-2.5 text-sm font-medium appearance-none pr-10 bg-white cursor-pointer outline-none"
+                  className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white font-medium appearance-none pr-10 bg-white dark:bg-[#0b0f17] cursor-pointer outline-none"
                 >
                   {RETENTION_OPTS.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
-                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500">▾</div>
+                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-slate-400">▾</div>
               </div>
             </div>
           </div>

@@ -8,8 +8,16 @@ Enforces multi-tenant isolation and secure MultiFernet credential vault encrypti
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import hmac
+import ipaddress
+import os
+import re
+import socket
+import urllib.parse
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 import structlog
@@ -19,10 +27,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps.auth import TokenData, require_authenticated_user
 from api.dependencies import get_db
+from core.database import get_raw_session
 from core.redis_cache import cache as redis_cache
+from core.redis_pubsub import pubsub as redis_pubsub
 from integrations.key_vault import encrypt_credentials, decrypt_credentials, mask_credentials
+from integrations.google_mcp import GoogleMCPClient, GOOGLE_MCP_ENDPOINTS
 from integrations.connectors import (
     GmailConnector, GoogleWorkspaceConnector, HubSpotConnector, SlackConnector, StripeConnector, GenericRESTConnector
+)
+from integrations.connection_previews import (
+    build_gmail_preview,
+    build_calendar_preview,
+    build_drive_family_preview,
+    build_meet_preview,
+    build_tasks_preview,
+    build_contacts_preview,
+    build_youtube_preview,
+    build_analytics_preview,
+    build_workspace_preview,
+    verify_api_key_with_preview,
 )
 
 log = structlog.get_logger()
@@ -30,6 +53,42 @@ router = APIRouter(prefix="/api/v1/connections", tags=["Tool Connections"])
 
 AVAILABLE_CONNECTORS = [
     # ── Google Workspace ──────────────────────────────────────────────────────
+    {
+        "tool_name": "google_workspace",
+        "display_name": "Google Workspace (All Apps)",
+        "category": "Google Workspace",
+        "description": "Connect Gmail, Calendar, Drive, Docs, Sheets, Slides, Meet, Tasks, Contacts, and Forms in one click.",
+        "auth_type": "oauth2",
+        "oauth_provider": "google",
+        "domains": ["gmail.googleapis.com", "docs.googleapis.com", "sheets.googleapis.com", "slides.googleapis.com", "www.googleapis.com"],
+        "oauth_scopes": [
+            "https://www.googleapis.com/auth/gmail.readonly",
+            "https://www.googleapis.com/auth/gmail.send",
+            "https://www.googleapis.com/auth/gmail.modify",
+            "https://www.googleapis.com/auth/calendar.events",
+            "https://www.googleapis.com/auth/calendar.readonly",
+            "https://www.googleapis.com/auth/drive.file",
+            "https://www.googleapis.com/auth/drive.readonly",
+            "https://www.googleapis.com/auth/documents",
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/presentations",
+            "https://www.googleapis.com/auth/meetings.space.readonly",
+            "https://www.googleapis.com/auth/tasks",
+            "https://www.googleapis.com/auth/contacts.readonly",
+            "https://www.googleapis.com/auth/forms.responses.readonly",
+            "https://www.googleapis.com/auth/userinfo.email",
+        ],
+        "examples": [
+            "Authorize all Google Workspace tools in a single sign-in",
+            "Read Gmail, schedule Calendar events, and update Docs/Sheets automatically",
+            "Keep one permanent Google session across all workflows",
+        ],
+        "required_fields": [],
+        "config_fields": ["default_folder_id", "default_calendar_id"],
+        "capabilities": [
+            {"id": "google.workspace_all", "name": "Full Google Workspace Access", "desc": "Connects Gmail, Calendar, Drive, Docs, Sheets, Slides, Meet, Tasks, Contacts, and Forms", "risk": "medium"},
+        ],
+    },
     {
         "tool_name": "gmail",
         "display_name": "Gmail",
@@ -284,18 +343,19 @@ AVAILABLE_CONNECTORS = [
         "tool_name": "youtube",
         "display_name": "YouTube",
         "category": "Google Workspace",
-        "description": "Access channel videos, analytics, and content metadata.",
+        "description": "Access channel videos and stats (connect separately from Workspace).",
         "auth_type": "oauth2",
         "oauth_provider": "google",
         "domains": ["www.googleapis.com"],
         "oauth_scopes": [
             "https://www.googleapis.com/auth/youtube.readonly",
+            "https://www.googleapis.com/auth/yt-analytics.readonly",
             "https://www.googleapis.com/auth/userinfo.email",
         ],
         "examples": [
             "Repurpose YouTube videos into social and blog campaigns",
             "Monitor channel growth metrics for weekly founder briefs",
-            "Fetch video metadata and descriptions for content ops",
+            "Note: Google restricts combining YouTube and Drive scopes in one sign-in",
         ],
         "required_fields": [],
         "config_fields": [],
@@ -307,7 +367,7 @@ AVAILABLE_CONNECTORS = [
         "tool_name": "google_analytics",
         "display_name": "Google Analytics",
         "category": "Google Workspace",
-        "description": "Pull website traffic, conversions, and growth metrics (GA4).",
+        "description": "Pull GA4 website traffic and conversions (connect separately).",
         "auth_type": "oauth2",
         "oauth_provider": "google",
         "domains": ["analyticsadmin.googleapis.com", "analyticsdata.googleapis.com", "www.googleapis.com"],
@@ -583,6 +643,7 @@ GOOGLE_TOOL_SCOPES = {
     ],
     "youtube": [
         "https://www.googleapis.com/auth/youtube.readonly",
+        "https://www.googleapis.com/auth/yt-analytics.readonly",
     ],
     "google_analytics": [
         "https://www.googleapis.com/auth/analytics.readonly",
@@ -590,10 +651,18 @@ GOOGLE_TOOL_SCOPES = {
     "google_workspace": [
         "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/gmail.send",
+        "https://www.googleapis.com/auth/gmail.modify",
         "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/calendar.readonly",
         "https://www.googleapis.com/auth/drive.file",
         "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/documents",
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/presentations",
+        "https://www.googleapis.com/auth/meetings.space.readonly",
+        "https://www.googleapis.com/auth/tasks",
+        "https://www.googleapis.com/auth/contacts.readonly",
+        "https://www.googleapis.com/auth/forms.responses.readonly",
     ],
 }
 
@@ -612,318 +681,430 @@ class UpdateToolRequest(BaseModel):
 
 
 class GoogleOAuthExchangeRequest(BaseModel):
-    code: str
-    redirect_uri: str
+    code: str = Field(..., min_length=4, max_length=2048)
+    redirect_uri: str = Field(..., min_length=8, max_length=512)
     tool_name: Optional[str] = None
     state: Optional[str] = None
-    client_id: Optional[str] = None
-    client_secret: Optional[str] = None
 
 
-async def _verify_google_tool(tool_name: str, access_token: str) -> tuple[bool, str, dict]:
+WORKSPACE_SUBTOOLS: dict[str, str] = {
+    "gmail": "gmail",
+    "google_calendar": "calendar",
+    "google_drive": "drive",
+    "google_docs": "documents",
+    "google_sheets": "spreadsheets",
+    "google_slides": "presentations",
+    "google_meet": "meetings",
+    "google_tasks": "tasks",
+    "google_contacts": "contacts",
+    "google_forms": "forms",
+}
+
+GOOGLE_REQUIRED_SCOPE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "gmail": ("auth/gmail.", "mail.google.com"),
+    "google_calendar": ("auth/calendar",),
+    "google_drive": ("auth/drive",),
+    "google_docs": ("auth/documents",),
+    "google_sheets": ("auth/spreadsheets",),
+    "google_slides": ("auth/presentations",),
+    "google_meet": ("auth/meetings", "auth/calendar"),
+    "google_tasks": ("auth/tasks",),
+    "google_contacts": ("auth/contacts",),
+    "google_forms": ("auth/forms",),
+    "youtube": ("auth/youtube",),
+    "google_analytics": ("auth/analytics",),
+}
+
+
+def _normalize_google_scopes(raw_scopes: Any) -> list[str]:
+    if isinstance(raw_scopes, (list, tuple, set)):
+        return [str(s).strip() for s in raw_scopes if str(s).strip()]
+    return [s.strip() for s in str(raw_scopes or "").split() if s.strip()]
+
+
+def _matched_workspace_apps(raw_scopes: Any) -> list[str]:
+    scopes_str = " ".join(_normalize_google_scopes(raw_scopes)).lower()
+    if not scopes_str:
+        return []
+    return [wt for wt, kw in WORKSPACE_SUBTOOLS.items() if kw in scopes_str]
+
+
+def _has_required_google_scopes(tool_name: str, raw_scopes: Any) -> bool:
+    t = (tool_name or "").lower().strip()
+    scopes = _normalize_google_scopes(raw_scopes)
+    if t == "google_workspace":
+        return len(_matched_workspace_apps(scopes)) > 0
+    keywords = GOOGLE_REQUIRED_SCOPE_KEYWORDS.get(t)
+    if not keywords:
+        return True
+    if not scopes:
+        # Legacy Google token stored without saved scope string; rely on live API verification
+        return True
+    scopes_str = " ".join(scopes).lower()
+    return any(k in scopes_str for k in keywords)
+
+
+CONNECTIONS_CACHE_PREFIX = "cache:connections:v5:"
+CONNECTIONS_CACHE_TTL = 300        # 5 minutes in Redis; updated write-through by WS sweep
+HEALTH_FRESH_TTL_SECONDS = 300     # Treat live checks < 5 min old as fresh (SWR)
+_active_org_sweeps: dict[str, asyncio.Task] = {}
+
+
+async def _invalidate_connections_cache(org_id: str) -> None:
+    for prefix in (
+        "cache:connections:",
+        "cache:connections:v2:",
+        "cache:connections:v3:",
+        "cache:connections:v4:",
+        CONNECTIONS_CACHE_PREFIX,
+    ):
+        await redis_cache.delete(f"{prefix}{org_id}")
+
+
+def _format_exc(exc: Exception) -> str:
+    msg = str(exc).strip()
+    return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
+
+
+def _is_permanent_auth_failure(msg: str) -> bool:
+    low = (msg or "").lower()
+    permanent_markers = (
+        "expired or revoked",
+        "invalid",
+        "rejected",
+        "missing required google permissions",
+        "no google workspace app permissions",
+        "permission denied",
+        "insufficient",
+        "disabled in your google cloud project",
+        "unauthorized",
+        "forbidden",
+        "failed to decrypt",
+        "missing ",
+    )
+    return any(m in low for m in permanent_markers)
+
+
+def _is_health_fresh(conn: Any, ttl_seconds: int = HEALTH_FRESH_TTL_SECONDS) -> bool:
+    ts = getattr(conn, "last_tested_at", None)
+    if not ts:
+        return False
+    aware_ts = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.astimezone(timezone.utc)
+    age = (datetime.now(timezone.utc) - aware_ts).total_seconds()
+    return age < ttl_seconds
+
+
+def _serialize_connection_item(
+    conn: Any,
+    auth_info: dict[str, Any],
+    checking: bool = False,
+    effective_status: Optional[str] = None,
+) -> dict[str, Any]:
+    catalog_item = next((item for item in AVAILABLE_CONNECTORS if item["tool_name"] == conn.tool_name), None)
+    capabilities = catalog_item.get("capabilities", []) if catalog_item else []
+    safe_config = {
+        k: v for k, v in (conn.config or {}).items()
+        if k not in ("connected_email", "sender_alias") or v != "workspace@isolate.ai"
+    }
+    if auth_info.get("account_email"):
+        safe_config["connected_email"] = auth_info["account_email"]
+
+    st = effective_status or auth_info.get("effective_status") or conn.status or "connected"
+    if checking and st != "error":
+        health_state = "checking"
+    elif st == "connected":
+        health_state = "verified"
+    else:
+        health_state = st
+
+    return {
+        "id": str(conn.id),
+        "tool_name": conn.tool_name,
+        "display_name": conn.display_name or conn.tool_name.title(),
+        "status": st,
+        "health_state": "checking" if checking else health_state,
+        "checking": bool(checking),
+        "auth_verified": st == "connected" and not checking,
+        "account_email": auth_info.get("account_email"),
+        "has_refresh_token": auth_info.get("has_refresh_token", False),
+        "granted_scopes": auth_info.get("granted_scopes", []),
+        "config": safe_config,
+        "capabilities": capabilities,
+        "last_tested_at": conn.last_tested_at.isoformat() if conn.last_tested_at else None,
+        "created_at": conn.created_at.isoformat() if conn.created_at else None,
+    }
+
+ALLOWED_RECALL_REGIONS = {"us-west-2", "us-east-1", "eu-central-1", "ap-northeast-1"}
+OAUTH_STATE_TTL_SECONDS = 900
+
+
+def _get_oauth_hmac_key() -> bytes:
+    key = os.getenv("SECRET_KEY") or os.getenv("VAULT_ENCRYPTION_KEY")
+    if not key:
+        raise HTTPException(status_code=500, detail="Server OAuth signing key is not configured.")
+    return key.encode("utf-8")
+
+
+def _sign_oauth_state(org_id: str, user_id: str, tool_name: str) -> str:
+    import base64
+    import json
+    import time
+
+    payload = {
+        "org_id": org_id,
+        "user_id": user_id,
+        "tool_name": tool_name,
+        "ts": int(time.time()),
+        "nonce": uuid.uuid4().hex[:16],
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("utf-8")
+    sig = hmac.new(_get_oauth_hmac_key(), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+async def _verify_oauth_state(state: str, expected_org_id: str, expected_user_id: str) -> dict[str, Any]:
+    import base64
+    import json
+    import time
+
+    if not state or "." not in state:
+        raise HTTPException(status_code=400, detail="Invalid or missing OAuth state parameter.")
+
+    b64, sig = state.rsplit(".", 1)
+    expected_sig = hmac.new(_get_oauth_hmac_key(), b64.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        log.warning("OAuth state HMAC verification failed")
+        raise HTTPException(status_code=400, detail="OAuth state signature mismatch.")
+
+    try:
+        padded = b64 + "=" * (-len(b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Malformed OAuth state payload.")
+
+    ts = int(payload.get("ts") or 0)
+    if time.time() - ts > OAUTH_STATE_TTL_SECONDS:
+        raise HTTPException(status_code=400, detail="OAuth session expired. Please try connecting again.")
+
+    if str(payload.get("org_id") or "") != str(expected_org_id or ""):
+        raise HTTPException(status_code=403, detail="OAuth state organization mismatch.")
+
+    if expected_user_id and payload.get("user_id") and str(payload.get("user_id")) != str(expected_user_id):
+        raise HTTPException(status_code=403, detail="OAuth state user mismatch.")
+
+    # Replay protection: reject reused nonces
+    nonce = payload.get("nonce")
+    if not nonce:
+        raise HTTPException(status_code=400, detail="Missing OAuth state nonce.")
+    nonce_key = f"oauth:used_nonce:{nonce}"
+    if await redis_cache.get(nonce_key):
+        raise HTTPException(status_code=400, detail="OAuth state has already been used.")
+    await redis_cache.set(nonce_key, "1", ttl=OAUTH_STATE_TTL_SECONDS)
+
+    return payload
+
+
+def _validate_redirect_uri(redirect_uri: str) -> str:
+    """Ensure redirect_uri points strictly to an allowlisted frontend origin and integration path."""
+    parsed = urllib.parse.urlparse(redirect_uri or "")
+    origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+    allowed_origins = {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    }
+    extra = os.getenv("ALLOWED_OAUTH_REDIRECT_ORIGINS", "")
+    for item in extra.split(","):
+        if item.strip():
+            allowed_origins.add(item.strip().rstrip("/").lower())
+
+    allowed_paths = {"/integrations", "/setup/connections", "/settings/integrations"}
+    if origin not in allowed_origins or parsed.path.rstrip("/") not in allowed_paths:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Disallowed OAuth redirect_uri '{redirect_uri}'. Must target an authorized app origin.",
+        )
+    return redirect_uri
+
+
+def _validate_safe_external_url(url: str) -> str:
+    """Block SSRF attempts targeting loopback, link-local (169.254.x.x), or RFC1918 private networks."""
+    parsed = urllib.parse.urlparse((url or "").strip())
+    if parsed.scheme != "https":
+        raise HTTPException(status_code=400, detail="Custom REST endpoints must use HTTPS.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in {"localhost", "metadata.google.internal"}:
+        raise HTTPException(status_code=400, detail="Private or loopback hostnames are not allowed.")
+
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        raise HTTPException(status_code=400, detail=f"Could not resolve external hostname '{host}'.")
+
+    for info in infos:
+        ip_str = info[4][0]
+        ip_obj = ipaddress.ip_address(ip_str)
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Access to private, loopback, or link-local IP addresses is blocked.",
+            )
+    return url.rstrip("/")
+
+
+def _sanitize_google_error(service_label: str, status_code: int, body_text: str) -> str:
+    """Convert raw Google API errors into clean, safe messages without leaking internal payloads."""
+    low = (body_text or "").lower()
+    if status_code == 401 or "invalid_token" in low:
+        return f"{service_label} token expired or revoked. Please reconnect."
+    if status_code == 403 and ("has not been used in project" in low or "is disabled" in low):
+        return f"{service_label} service is unavailable. Please verify account access or reconnect."
+    if status_code == 403 and ("insufficient" in low or "scope" in low):
+        return f"Missing permissions for {service_label}. Reconnect to grant access."
+    if status_code == 403:
+        return f"{service_label} access denied (403)."
+    return f"{service_label} check failed (HTTP {status_code})."
+
+
+async def _verify_google_tool(tool_name: str, access_token: str, include_preview: bool = True) -> tuple[bool, str, dict]:
     """Run a live API verification call + structured read preview for a specific Google Workspace tool."""
-    import asyncio
     import httpx
-    from datetime import timezone
 
     headers = {"Authorization": f"Bearer {access_token}"}
     async with httpx.AsyncClient(timeout=15) as client:
         if tool_name == "gmail":
             r = await client.get("https://gmail.googleapis.com/gmail/v1/users/me/profile", headers=headers)
             if r.status_code != 200:
-                return False, f"Gmail API returned {r.status_code}: {r.text[:160]}", {}
+                return False, _sanitize_google_error("Gmail", r.status_code, r.text), {}
             data = r.json()
-            preview_items = []
-            preview_rows = []
-            try:
-                msg_list = await client.get(
-                    "https://gmail.googleapis.com/gmail/v1/users/me/messages",
-                    params={"maxResults": 5, "q": "in:inbox"},
-                    headers=headers,
-                )
-                if msg_list.status_code == 200:
-                    ids = [m["id"] for m in msg_list.json().get("messages", [])[:5]]
-                    meta_resps = await asyncio.gather(*[
-                        client.get(
-                            f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{mid}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date",
-                            headers=headers,
-                        )
-                        for mid in ids
-                    ], return_exceptions=True)
-                    for mr in meta_resps:
-                        if not isinstance(mr, Exception) and mr.status_code == 200:
-                            mjson = mr.json()
-                            hdrs = {h["name"]: h["value"] for h in mjson.get("payload", {}).get("headers", [])}
-                            subj = hdrs.get("Subject") or "(No Subject)"
-                            frm_raw = hdrs.get("From") or ""
-                            frm = frm_raw.split("<")[0].strip().strip('"') or frm_raw
-                            date_raw = hdrs.get("Date") or ""
-                            date_short = " ".join(date_raw.split()[:3]) if date_raw else ""
-                            snippet = mjson.get("snippet", "")
-                            tid = mjson.get("threadId") or mjson.get("id")
-                            preview_items.append(f"{subj} — {frm}" if frm else subj)
-                            preview_rows.append({
-                                "title": subj,
-                                "subtitle": frm,
-                                "snippet": snippet,
-                                "meta": date_short,
-                                "url": f"https://mail.google.com/mail/u/0/#inbox/{tid}" if tid else "https://mail.google.com",
-                            })
-            except Exception:
-                pass
-            return True, f"Verified Gmail ({data.get('emailAddress', 'connected')})", {
-                "email": data.get("emailAddress"),
-                "messages_total": data.get("messagesTotal"),
-                "external_url": "https://mail.google.com",
-                "external_label": "Open Gmail",
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
-            }
+            details = await build_gmail_preview(client, headers, data, include_preview=include_preview)
+            return True, f"Verified Gmail ({data.get('emailAddress', 'connected')})", details
 
         elif tool_name == "google_calendar":
             r = await client.get("https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=5", headers=headers)
             if r.status_code != 200:
-                return False, f"Calendar API returned {r.status_code}: {r.text[:160]}", {}
+                return False, _sanitize_google_error("Google Calendar", r.status_code, r.text), {}
             items = r.json().get("items", [])
-            preview_items = []
-            preview_rows = []
-            try:
-                now_iso = datetime.now(timezone.utc).isoformat()
-                ev_resp = await client.get(
-                    "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-                    params={"maxResults": 5, "singleEvents": "true", "orderBy": "startTime", "timeMin": now_iso},
-                    headers=headers,
-                )
-                if ev_resp.status_code == 200:
-                    for ev in ev_resp.json().get("items", [])[:5]:
-                        start = ev.get("start", {}).get("dateTime") or ev.get("start", {}).get("date") or ""
-                        title = ev.get("summary") or "(Untitled event)"
-                        when = start[:16].replace("T", " ") if start else ""
-                        preview_items.append(f"{title} ({when})" if when else title)
-                        preview_rows.append({
-                            "title": title,
-                            "subtitle": ev.get("organizer", {}).get("email", "Primary Calendar"),
-                            "snippet": ev.get("location") or "",
-                            "meta": when,
-                            "url": ev.get("htmlLink") or "https://calendar.google.com",
-                        })
-            except Exception:
-                pass
-            return True, f"Verified Google Calendar ({len(items)} calendar(s) accessible)", {
-                "calendars_count": len(items),
-                "external_url": "https://calendar.google.com",
-                "external_label": "Open Calendar",
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
-            }
+            details = await build_calendar_preview(client, headers, items, include_preview=include_preview)
+            return True, f"Verified Google Calendar ({len(items)} calendar(s) accessible)", details
 
         elif tool_name in ("google_drive", "google_docs", "google_sheets", "google_slides", "google_forms"):
-            r = await client.get("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)", headers=headers)
+            r = await client.get("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName),storageQuota", headers=headers)
             if r.status_code != 200:
-                return False, f"Google Drive/Docs API returned {r.status_code}: {r.text[:160]}", {}
-            u = r.json().get("user", {})
-            mime_map = {
-                "google_docs": "mimeType='application/vnd.google-apps.document' and trashed=false",
-                "google_sheets": "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false",
-                "google_slides": "mimeType='application/vnd.google-apps.presentation' and trashed=false",
-                "google_forms": "mimeType='application/vnd.google-apps.form' and trashed=false",
-                "google_drive": "trashed=false",
-            }
-            ext_urls = {
-                "google_docs": ("https://docs.google.com", "Open Docs"),
-                "google_sheets": ("https://sheets.google.com", "Open Sheets"),
-                "google_slides": ("https://slides.google.com", "Open Slides"),
-                "google_forms": ("https://docs.google.com/forms", "Open Forms"),
-                "google_drive": ("https://drive.google.com", "Open Drive"),
-            }
-            preview_items = []
-            preview_rows = []
-            try:
-                f_resp = await client.get(
-                    "https://www.googleapis.com/drive/v3/files",
-                    params={
-                        "q": mime_map[tool_name],
-                        "pageSize": 5,
-                        "orderBy": "modifiedTime desc",
-                        "fields": "files(id,name,mimeType,modifiedTime,webViewLink)",
-                    },
-                    headers=headers,
-                )
-                if f_resp.status_code == 200:
-                    for f in f_resp.json().get("files", [])[:5]:
-                        name = f.get("name", "Untitled")
-                        mod = (f.get("modifiedTime") or "")[:10]
-                        preview_items.append(name)
-                        preview_rows.append({
-                            "title": name,
-                            "subtitle": f.get("mimeType", "").split(".")[-1].replace("google-apps.", ""),
-                            "snippet": "",
-                            "meta": mod,
-                            "url": f.get("webViewLink") or ext_urls[tool_name][0],
-                        })
-            except Exception:
-                pass
-            return True, f"Verified {tool_name.replace('_', ' ').title()} ({u.get('emailAddress', 'connected')})", {
-                "email": u.get("emailAddress"),
-                "external_url": ext_urls[tool_name][0],
-                "external_label": ext_urls[tool_name][1],
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
-            }
+                return False, _sanitize_google_error(tool_name.replace("_", " ").title(), r.status_code, r.text), {}
+            about_data = r.json()
+            u = about_data.get("user", {})
+            details = await build_drive_family_preview(client, headers, tool_name, about_data, include_preview=include_preview)
+            return True, f"Verified {tool_name.replace('_', ' ').title()} ({u.get('emailAddress', 'connected')})", details
 
         elif tool_name == "google_meet":
             r = await client.get("https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1", headers=headers)
             if r.status_code == 200:
-                preview_items = []
-                preview_rows = []
-                try:
-                    now_iso = datetime.now(timezone.utc).isoformat()
-                    ev_resp = await client.get(
-                        "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-                        params={"maxResults": 8, "singleEvents": "true", "orderBy": "startTime", "timeMin": now_iso},
-                        headers=headers,
-                    )
-                    if ev_resp.status_code == 200:
-                        for ev in ev_resp.json().get("items", []):
-                            if ev.get("hangoutLink") or ev.get("conferenceData"):
-                                title = ev.get("summary", "Google Meet")
-                                start = ev.get("start", {}).get("dateTime") or ev.get("start", {}).get("date") or ""
-                                when = start[:16].replace("T", " ") if start else ""
-                                preview_items.append(title)
-                                preview_rows.append({
-                                    "title": title,
-                                    "subtitle": "Google Meet",
-                                    "snippet": ev.get("hangoutLink") or "",
-                                    "meta": when,
-                                    "url": ev.get("hangoutLink") or "https://meet.google.com",
-                                })
-                            if len(preview_rows) >= 5:
-                                break
-                except Exception:
-                    pass
-                return True, "Verified Google Meet & Calendar access", {
-                    "external_url": "https://meet.google.com",
-                    "external_label": "Open Meet",
-                    "preview_items": preview_items,
-                    "preview_rows": preview_rows,
-                }
-            r2 = await client.get("https://www.googleapis.com/oauth2/v2/userinfo", headers=headers)
-            if r2.status_code == 200:
-                return True, f"Verified Google Meet OAuth ({r2.json().get('email', '')})", {"external_url": "https://meet.google.com", "external_label": "Open Meet"}
-            return False, f"Google Meet verification returned {r.status_code}", {}
+                details = await build_meet_preview(client, headers, include_preview=include_preview)
+                return True, "Verified Google Meet & Calendar access", details
+            ti = await client.get(f"https://oauth2.googleapis.com/tokeninfo?access_token={access_token}")
+            if ti.status_code == 200:
+                ti_scopes = _normalize_google_scopes(ti.json().get("scope", ""))
+                if _has_required_google_scopes("google_meet", ti_scopes):
+                    return True, "Verified Google Meet OAuth", {
+                        "external_url": "https://meet.google.com",
+                        "external_label": "Open Meet",
+                        "preview": {"view_type": "meet", "metrics": [{"label": "Video Provider", "value": "Google Meet"}], "items": []},
+                    }
+                return False, "Google Meet permissions were not granted on this token. Click Reconnect to authorize Google Meet.", {}
+            return False, _sanitize_google_error("Google Meet", r.status_code, r.text), {}
 
         elif tool_name == "google_tasks":
             r = await client.get("https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=5", headers=headers)
             if r.status_code != 200:
-                return False, f"Google Tasks API returned {r.status_code}: {r.text[:160]}", {}
+                return False, _sanitize_google_error("Google Tasks", r.status_code, r.text), {}
             lists = r.json().get("items", [])
-            preview_items = []
-            preview_rows = []
-            if lists:
-                try:
-                    t_resp = await client.get(f"https://tasks.googleapis.com/tasks/v1/lists/{lists[0]['id']}/tasks?maxResults=5", headers=headers)
-                    if t_resp.status_code == 200:
-                        for t in t_resp.json().get("items", [])[:5]:
-                            title = t.get("title") or "(Untitled task)"
-                            preview_items.append(title)
-                            preview_rows.append({
-                                "title": title,
-                                "subtitle": lists[0].get("title", "My Tasks"),
-                                "snippet": t.get("notes", ""),
-                                "meta": (t.get("due") or "")[:10] or t.get("status", ""),
-                                "url": "https://tasks.google.com",
-                            })
-                except Exception:
-                    pass
-            return True, f"Verified Google Tasks ({len(lists)} list(s))", {
-                "external_url": "https://tasks.google.com",
-                "external_label": "Open Tasks",
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
-            }
+            details = await build_tasks_preview(client, headers, lists, include_preview=include_preview)
+            return True, f"Verified Google Tasks ({len(lists)} list(s))", details
 
         elif tool_name == "google_contacts":
             r = await client.get(
                 "https://people.googleapis.com/v1/people/me/connections",
-                params={"personFields": "names,emailAddresses", "pageSize": 5},
+                params={"personFields": "names,emailAddresses,phoneNumbers,organizations", "pageSize": 5},
                 headers=headers,
             )
             if r.status_code != 200:
-                return False, f"Google Contacts API returned {r.status_code}: {r.text[:160]}", {}
+                return False, _sanitize_google_error("Google Contacts", r.status_code, r.text), {}
             conns = r.json().get("connections", [])
-            preview_items = []
-            preview_rows = []
-            for p in conns[:5]:
-                name = (p.get("names") or [{}])[0].get("displayName") or "Unnamed Contact"
-                email = (p.get("emailAddresses") or [{}])[0].get("value") or ""
-                preview_items.append(f"{name} ({email})" if email else name)
-                preview_rows.append({
-                    "title": name,
-                    "subtitle": email,
-                    "snippet": "",
-                    "meta": "",
-                    "url": "https://contacts.google.com",
-                })
-            return True, f"Verified Google Contacts ({len(conns)} contact(s) loaded)", {
-                "external_url": "https://contacts.google.com",
-                "external_label": "Open Contacts",
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
-            }
+            details = await build_contacts_preview(conns)
+            return True, f"Verified Google Contacts ({len(conns)} contact(s) loaded)", details
 
         elif tool_name == "youtube":
             r = await client.get(
                 "https://www.googleapis.com/youtube/v3/channels",
-                params={"part": "snippet,statistics", "mine": "true"},
+                params={"part": "snippet,statistics,contentDetails", "mine": "true"},
                 headers=headers,
             )
             if r.status_code != 200:
-                return False, f"YouTube API returned {r.status_code}: {r.text[:160]}", {}
+                return False, _sanitize_google_error("YouTube", r.status_code, r.text), {}
             items = r.json().get("items", [])
-            preview_items = []
-            preview_rows = []
-            for ch in items[:3]:
-                title = ch.get("snippet", {}).get("title", "YouTube Channel")
-                subs = ch.get("statistics", {}).get("subscriberCount", "0")
-                vids = ch.get("statistics", {}).get("videoCount", "0")
-                preview_items.append(f"{title} ({subs} subscribers)")
-                preview_rows.append({
-                    "title": title,
-                    "subtitle": f"{subs} subscribers · {vids} videos",
-                    "snippet": "",
-                    "meta": "Channel",
-                    "url": f"https://www.youtube.com/channel/{ch.get('id', '')}",
-                })
-            return True, f"Verified YouTube ({len(items)} channel(s))", {
-                "external_url": "https://studio.youtube.com",
-                "external_label": "Open YouTube Studio",
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
-            }
+            details = await build_youtube_preview(client, headers, items, include_preview=include_preview)
+            return True, f"Verified YouTube ({len(items)} channel(s))", details
 
         elif tool_name == "google_analytics":
             r = await client.get("https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=5", headers=headers)
             if r.status_code != 200:
-                return False, f"Google Analytics API returned {r.status_code}: {r.text[:160]}", {}
+                return False, _sanitize_google_error("Google Analytics", r.status_code, r.text), {}
             summaries = r.json().get("accountSummaries", [])
-            preview_items = []
-            preview_rows = []
-            for acc in summaries[:5]:
-                acc_name = acc.get("displayName", "GA4 Account")
-                props = acc.get("propertySummaries", [])
-                preview_items.append(f"{acc_name} ({len(props)} properties)")
-                preview_rows.append({
-                    "title": acc_name,
-                    "subtitle": ", ".join(p.get("displayName", "") for p in props[:2]) or "GA4",
-                    "snippet": "",
-                    "meta": f"{len(props)} props",
-                    "url": "https://analytics.google.com",
-                })
-            return True, f"Verified Google Analytics ({len(summaries)} account(s))", {
-                "external_url": "https://analytics.google.com",
-                "external_label": "Open Analytics",
-                "preview_items": preview_items,
-                "preview_rows": preview_rows,
+            details = await build_analytics_preview(client, headers, summaries, include_preview=include_preview)
+            return True, f"Verified Google Analytics ({len(summaries)} account(s))", details
+
+        elif tool_name == "google_workspace":
+            # Verify actual granted Google Workspace API scopes on Google's tokeninfo endpoint
+            # (never treat login-only openid/userinfo tokens as connected Google Workspace).
+            ti = await client.get(f"https://oauth2.googleapis.com/tokeninfo?access_token={access_token}")
+            if ti.status_code != 200:
+                return False, "Google Workspace OAuth session expired or invalid. Please reconnect.", {}
+            ti_data = ti.json()
+            granted = _normalize_google_scopes(ti_data.get("scope", ""))
+            matched_apps = _matched_workspace_apps(granted)
+            if not matched_apps:
+                return (
+                    False,
+                    "No Google Workspace app permissions granted (login-only session). Click Reconnect to authorize Gmail, Calendar, Drive, Docs, Sheets & Meet.",
+                    {"email": ti_data.get("email"), "matched_apps": []},
+                )
+
+            email = ti_data.get("email")
+            if not email:
+                ui = await client.get("https://www.googleapis.com/oauth2/v2/userinfo", headers=headers)
+                if ui.status_code == 200:
+                    email = ui.json().get("email")
+
+            subtool_labels = [
+                (item["tool_name"], item["display_name"])
+                for item in AVAILABLE_CONNECTORS
+                if item["tool_name"] in WORKSPACE_SUBTOOLS
+            ]
+            details = await build_workspace_preview(
+                client, headers, email, matched_apps, subtool_labels, include_preview=include_preview
+            )
+            app_count = len(matched_apps)
+            total_apps = len(WORKSPACE_SUBTOOLS)
+            summary = f"Verified Google Workspace ({app_count}/{total_apps} apps"
+            if email:
+                summary += f" · {email}"
+            summary += ")"
+            return True, summary, {
+                "email": email,
+                "matched_apps": matched_apps,
+                "matched_count": app_count,
+                "total_apps": total_apps,
+                **details,
             }
 
         else:
@@ -935,109 +1116,21 @@ async def _verify_google_tool(tool_name: str, access_token: str) -> tuple[bool, 
 
 async def _verify_api_key_tool(tool_name: str, creds: dict, config: dict) -> tuple[bool, str, dict]:
     """Run a live API verification call for API-key and bot-token tools."""
-    import httpx
     t = (tool_name or "").lower()
-    async with httpx.AsyncClient(timeout=15) as client:
-        if t == "gemini":
-            key = (creds.get("api_key") or "").strip()
-            if not key:
-                return False, "Missing Gemini API key", {}
-            r = await client.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}")
-            if r.status_code == 200:
-                models = r.json().get("models", [])
-                names = [m.get("name", "").replace("models/", "") for m in models[:3]]
-                return True, f"Verified Gemini API ({len(models)} models available)", {"models_count": len(models), "preview_items": names}
-            return False, f"Gemini API rejected key ({r.status_code})", {}
+    if t == "recall_ai":
+        key = (creds.get("api_key") or "").strip()
+        if not key:
+            return False, "Missing Recall.ai API key", {}
+        region = (config.get("region") or "us-west-2").strip().lower()
+        if region not in ALLOWED_RECALL_REGIONS:
+            return False, f"Invalid Recall.ai region '{region}'. Allowed: {', '.join(sorted(ALLOWED_RECALL_REGIONS))}", {}
 
-        if t == "openai":
-            key = (creds.get("api_key") or "").strip()
-            if not key:
-                return False, "Missing OpenAI API key", {}
-            r = await client.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {key}"})
-            if r.status_code == 200:
-                models = r.json().get("data", [])
-                return True, f"Verified OpenAI API ({len(models)} models accessible)", {"models_count": len(models)}
-            return False, f"OpenAI API rejected key ({r.status_code})", {}
+    safe_url = None
+    if t not in ("gemini", "openai", "anthropic", "groq", "telegram", "serper", "recall_ai", "slack", "hubspot", "stripe"):
+        base_url = (creds.get("base_url") or config.get("base_url") or "").strip()
+        safe_url = _validate_safe_external_url(base_url)
 
-        if t == "anthropic":
-            key = (creds.get("api_key") or "").strip()
-            if not key:
-                return False, "Missing Anthropic API key", {}
-            r = await client.get(
-                "https://api.anthropic.com/v1/models",
-                headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
-            )
-            if r.status_code == 200:
-                models = r.json().get("data", [])
-                return True, f"Verified Anthropic API ({len(models)} models accessible)", {"models_count": len(models)}
-            return False, f"Anthropic API rejected key ({r.status_code})", {}
-
-        if t == "groq":
-            key = (creds.get("api_key") or "").strip()
-            if not key:
-                return False, "Missing Groq API key", {}
-            r = await client.get("https://api.groq.com/openai/v1/models", headers={"Authorization": f"Bearer {key}"})
-            if r.status_code == 200:
-                models = r.json().get("data", [])
-                return True, f"Verified Groq API ({len(models)} models available)", {"models_count": len(models)}
-            return False, f"Groq API rejected key ({r.status_code})", {}
-
-        if t == "telegram":
-            token = (creds.get("bot_token") or "").strip()
-            if not token:
-                return False, "Missing Telegram bot token", {}
-            r = await client.get(f"https://api.telegram.org/bot{token}/getMe")
-            data = r.json() if r.status_code == 200 else {}
-            if r.status_code == 200 and data.get("ok"):
-                bot_user = data.get("result", {}).get("username", "bot")
-                return True, f"Verified Telegram bot (@{bot_user})", {"username": bot_user}
-            return False, f"Telegram rejected bot token ({r.status_code})", {}
-
-        if t == "serper":
-            key = (creds.get("api_key") or "").strip()
-            if not key:
-                return False, "Missing Serper API key", {}
-            r = await client.post(
-                "https://google.serper.dev/search",
-                headers={"X-API-KEY": key, "Content-Type": "application/json"},
-                json={"q": "SMBFlow health check", "num": 1},
-            )
-            if r.status_code == 200:
-                return True, "Verified Serper Search API", {}
-            return False, f"Serper API rejected key ({r.status_code})", {}
-
-        if t == "recall_ai":
-            key = (creds.get("api_key") or "").strip()
-            if not key:
-                return False, "Missing Recall.ai API key", {}
-            region = (config.get("region") or "us-west-2").strip()
-            r = await client.get(f"https://{region}.recall.ai/api/v1/bot/?limit=1", headers={"Authorization": f"Token {key}"})
-            if r.status_code == 200:
-                return True, f"Verified Recall.ai ({region})", {"region": region}
-            return False, f"Recall.ai rejected key ({r.status_code})", {}
-
-        if t == "slack":
-            connector = SlackConnector(credentials=creds, config=config)
-            ok = await connector.health_check()
-            await connector.close()
-            return (True, "Verified Slack bot token", {}) if ok else (False, "Slack auth.test failed", {})
-
-        if t == "hubspot":
-            connector = HubSpotConnector(credentials=creds, config=config)
-            ok = await connector.health_check()
-            await connector.close()
-            return (True, "Verified HubSpot CRM token", {}) if ok else (False, "HubSpot API rejected token", {})
-
-        if t == "stripe":
-            connector = StripeConnector(credentials=creds, config=config)
-            ok = await connector.health_check()
-            await connector.close()
-            return (True, "Verified Stripe secret key", {}) if ok else (False, "Stripe API rejected secret key", {})
-
-        connector = GenericRESTConnector(credentials=creds, config=config)
-        ok = await connector.health_check()
-        await connector.close()
-        return (True, "Verified REST endpoint", {}) if ok else (False, "REST endpoint unreachable or returned error", {})
+    return await verify_api_key_with_preview(t, creds, config, safe_external_url=safe_url)
 
 
 @router.get("/oauth/google/authorize")
@@ -1047,11 +1140,7 @@ async def get_google_oauth_authorize_url(
     scopes: Optional[str] = None,
     current_user: TokenData = Depends(require_authenticated_user),
 ):
-    """Generate Google OAuth authorization URL for a specific Google Workspace tool with exact scopes."""
-    import os
-    import json
-    import base64
-    import urllib.parse
+    """Generate Google OAuth authorization URL with HMAC-signed CSRF state and strict redirect allowlist."""
     from dotenv import load_dotenv
 
     load_dotenv(override=True)
@@ -1062,6 +1151,7 @@ async def get_google_oauth_authorize_url(
             detail="GOOGLE_CLIENT_ID is not configured on the server. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to SMBFlow/.env."
         )
 
+    validated_redirect = _validate_redirect_uri(redirect_uri or "http://localhost:5173/integrations")
     target_tool = (tool_name or "gmail").lower().strip()
     scope_mapping = {
         "email": GOOGLE_TOOL_SCOPES["gmail"],
@@ -1090,6 +1180,9 @@ async def get_google_oauth_authorize_url(
         "google_workspace": GOOGLE_TOOL_SCOPES["google_workspace"],
     }
 
+    if target_tool not in scope_mapping:
+        raise HTTPException(status_code=400, detail=f"Unsupported Google integration '{target_tool}'.")
+
     resolved_scopes = {
         "https://www.googleapis.com/auth/userinfo.email",
         "https://www.googleapis.com/auth/userinfo.profile",
@@ -1102,29 +1195,26 @@ async def get_google_oauth_authorize_url(
             low = req.lower()
             if low in scope_mapping:
                 resolved_scopes.update(scope_mapping[low])
-            elif req.startswith("https://"):
+            elif req.startswith("https://www.googleapis.com/auth/"):
                 resolved_scopes.add(req)
     else:
-        resolved_scopes.update(scope_mapping.get(target_tool, GOOGLE_TOOL_SCOPES["gmail"]))
+        resolved_scopes.update(scope_mapping[target_tool])
 
-    state_payload = {
-        "org_id": str(current_user.organization_id or current_user.tenant_id or ""),
-        "tool_name": target_tool,
-    }
-    state_data = base64.urlsafe_b64encode(json.dumps(state_payload).encode("utf-8")).decode("utf-8")
+    org_id = str(current_user.organization_id or current_user.tenant_id or "")
+    user_id = str(current_user.user_id or "")
+    state_data = _sign_oauth_state(org_id=org_id, user_id=user_id, tool_name=target_tool)
 
     params = {
         "client_id": client_id,
-        "redirect_uri": redirect_uri,
+        "redirect_uri": validated_redirect,
         "response_type": "code",
         "scope": " ".join(sorted(resolved_scopes)),
         "access_type": "offline",
         "prompt": "consent",
-        "include_granted_scopes": "true",
         "state": state_data,
     }
     url = f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(params)}"
-    return {"url": url, "redirect_uri": redirect_uri, "tool_name": target_tool, "scopes": sorted(resolved_scopes)}
+    return {"url": url, "redirect_uri": validated_redirect, "tool_name": target_tool, "scopes": sorted(resolved_scopes)}
 
 
 @router.post("/oauth/google/exchange")
@@ -1133,11 +1223,9 @@ async def exchange_google_oauth_code(
     db: AsyncSession = Depends(get_db),
     current_user: TokenData = Depends(require_authenticated_user),
 ):
-    """Securely exchange Google OAuth authorization code for tokens and store encrypted credentials for the target tool."""
-    import os
+    """Verify HMAC state, exchange Google OAuth code using server-only secrets, and encrypt tokens in vault."""
+    import asyncio
     import time
-    import json
-    import base64
     import httpx
     from sqlalchemy import select
     from db.models.core import ToolConnection
@@ -1147,30 +1235,28 @@ async def exchange_google_oauth_code(
         raise HTTPException(status_code=400, detail="Missing organization context")
     org_uuid = uuid.UUID(org_id)
 
-    # Resolve target tool_name from body or encoded state
-    target_tool = (body.tool_name or "").lower().strip()
-    if not target_tool and body.state:
-        try:
-            padded = body.state + "=" * (-len(body.state) % 4)
-            decoded = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
-            target_tool = (decoded.get("tool_name") or "").lower().strip()
-        except Exception:
-            pass
-    if not target_tool:
+    validated_redirect = _validate_redirect_uri(body.redirect_uri)
+    state_payload = await _verify_oauth_state(
+        state=body.state or "",
+        expected_org_id=str(org_id),
+        expected_user_id=str(current_user.user_id or ""),
+    )
+    target_tool = (state_payload.get("tool_name") or body.tool_name or "gmail").lower().strip()
+    if target_tool not in GOOGLE_TOOL_SCOPES:
         target_tool = "gmail"
 
     from dotenv import load_dotenv
     load_dotenv(override=True)
-    client_id = body.client_id or os.getenv("GOOGLE_CLIENT_ID")
-    client_secret = body.client_secret or os.getenv("GOOGLE_CLIENT_SECRET")
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
 
     if not client_id or not client_secret:
         raise HTTPException(
             status_code=400,
-            detail="Google Client ID and Client Secret are required for token exchange."
+            detail="Google Client ID and Client Secret are required on the server."
         )
 
-    # 1. Exchange code with Google
+    # 1. Exchange code with Google using strictly server-side credentials
     try:
         async with httpx.AsyncClient(timeout=30) as client:
             token_resp = await client.post(
@@ -1179,7 +1265,7 @@ async def exchange_google_oauth_code(
                     "code": body.code,
                     "client_id": client_id,
                     "client_secret": client_secret,
-                    "redirect_uri": body.redirect_uri,
+                    "redirect_uri": validated_redirect,
                     "grant_type": "authorization_code",
                 }
             )
@@ -1231,7 +1317,22 @@ async def exchange_google_oauth_code(
         log.error("Google token exchange exception", error=str(e))
         raise HTTPException(status_code=500, detail=f"Failed to connect to Google OAuth service: {str(e)}")
 
-    # 3. Construct credentials
+    # 3. Preserve existing refresh_token if Google omitted it on re-consent
+    if not refresh_token:
+        prev_stmt = select(ToolConnection).where(
+            ToolConnection.organization_id == org_uuid,
+            ToolConnection.tool_name == target_tool,
+        )
+        prev_res = await db.execute(prev_stmt)
+        prev_conn = prev_res.scalar_one_or_none()
+        if prev_conn and prev_conn.encrypted_credentials:
+            try:
+                prev_creds = decrypt_credentials(prev_conn.encrypted_credentials)
+                refresh_token = prev_creds.get("refresh_token")
+            except Exception:
+                pass
+
+    # Construct credentials (secrets stay encrypted in MultiFernet Vault, never returned in response)
     creds = {
         "access_token": access_token,
         "refresh_token": refresh_token,
@@ -1257,7 +1358,7 @@ async def exchange_google_oauth_code(
     catalog_meta = next((item for item in AVAILABLE_CONNECTORS if item["tool_name"] == target_tool), None)
     display_name = catalog_meta["display_name"] if catalog_meta else target_tool.replace("_", " ").title()
 
-    async def _upsert_conn(t_name: str, d_name: str):
+    async def _upsert_conn(t_name: str, d_name: str, sub_healthy: bool, sub_msg: str):
         stmt = select(ToolConnection).where(
             ToolConnection.organization_id == org_uuid,
             ToolConnection.tool_name == t_name,
@@ -1265,36 +1366,58 @@ async def exchange_google_oauth_code(
         res = await db.execute(stmt)
         existing = res.scalar_one_or_none()
         if existing:
-            existing.status = "connected" if is_healthy else "error"
+            existing.status = "connected" if sub_healthy else "error"
             existing.display_name = d_name
             existing.encrypted_credentials = encrypted
             existing.last_tested_at = datetime.utcnow()
-            existing.config = {**(existing.config or {}), **config_data, "last_verify_message": verify_msg}
+            existing.config = {**(existing.config or {}), **config_data, "last_verify_message": sub_msg}
             return existing
         obj = ToolConnection(
             id=uuid.uuid4(),
             organization_id=org_uuid,
             tool_name=t_name,
             display_name=d_name,
-            status="connected" if is_healthy else "error",
+            status="connected" if sub_healthy else "error",
             encrypted_credentials=encrypted,
-            config={**config_data, "last_verify_message": verify_msg},
+            config={**config_data, "last_verify_message": sub_msg},
             last_tested_at=datetime.utcnow(),
         )
         db.add(obj)
         return obj
 
-    conn_obj = await _upsert_conn(target_tool, display_name)
+    conn_obj = await _upsert_conn(target_tool, display_name, is_healthy, verify_msg)
 
-    # Also keep google_workspace synced for legacy workflow compatibility
-    if target_tool != "google_workspace" and any(s in granted_scopes for s in ("calendar", "drive", "documents", "spreadsheets", "presentations", "meetings")):
-        await _upsert_conn("google_workspace", "Google Workspace & Drive")
+    # Sync all granted Workspace sub-tools with real per-tool API verification
+    if target_tool == "google_workspace":
+        config_data["revoked_subtools"] = []
+        if conn_obj.config is not None:
+            conn_obj.config = {**(conn_obj.config or {}), "revoked_subtools": []}
+        granted_tools = _matched_workspace_apps(granted_scopes)
+        if not granted_tools:
+            is_healthy = False
+            verify_msg = "No Google Workspace app permissions were approved. Please check all requested Google Workspace boxes when signing in."
+            conn_obj.status = "error"
+            conn_obj.config = {**(conn_obj.config or {}), "last_verify_message": verify_msg}
+        else:
+            sub_results = await asyncio.gather(
+                *[_verify_google_tool(wt, access_token, include_preview=False) for wt in granted_tools],
+                return_exceptions=True,
+            )
+            for wt, s_res in zip(granted_tools, sub_results):
+                wt_meta = next((item for item in AVAILABLE_CONNECTORS if item["tool_name"] == wt), None)
+                d_name = wt_meta["display_name"] if wt_meta else wt.replace("_", " ").title()
+                if isinstance(s_res, Exception):
+                    await _upsert_conn(wt, d_name, False, f"{d_name} verification error.")
+                else:
+                    s_ok, s_msg, _ = s_res
+                    await _upsert_conn(wt, d_name, s_ok, s_msg)
+    elif target_tool not in ("youtube", "google_analytics") and len(_matched_workspace_apps(granted_scopes)) >= 6:
+        await _upsert_conn("google_workspace", "Google Workspace (All Apps)", is_healthy, verify_msg)
 
     await db.commit()
     await db.refresh(conn_obj)
-    await redis_cache.delete(f"cache:connections:{org_id}")
-    await redis_cache.delete(f"cache:connections:v2:{org_id}")
-    await redis_cache.delete(f"cache:connections:v3:{org_id}")
+    await _invalidate_connections_cache(org_id)
+    await redis_pubsub.publish("connection_status_changed", {"tenant_id": org_id, "organization_id": org_id, "tool_name": target_tool, "status": conn_obj.status})
 
     return {
         "id": str(conn_obj.id),
@@ -1379,16 +1502,23 @@ def _inspect_connection_auth(conn: Any) -> dict[str, Any]:
         expires_at = float(creds.get("expires_at") or 0)
         is_expired_no_refresh = expires_at > 0 and time.time() >= expires_at and not has_refresh
         raw_scopes = creds.get("scope") or cfg.get("granted_scopes") or ""
-        scopes_list = [s for s in str(raw_scopes).split() if s]
+        scopes_list = _normalize_google_scopes(raw_scopes)
         raw_email = cfg.get("connected_email")
         # Never surface seeded placeholder email
         account_email = raw_email if (raw_email and raw_email != "workspace@isolate.ai") else None
-        effective = "reauth_required" if is_expired_no_refresh else (conn.status if conn.status in ("connected", "error") else "connected")
+        has_req_scopes = _has_required_google_scopes(tool_name, scopes_list)
+        if not has_req_scopes:
+            effective = "error"
+        elif is_expired_no_refresh:
+            effective = "reauth_required"
+        else:
+            effective = conn.status if conn.status in ("connected", "error") else "connected"
         return {
             "is_real": True,
             "effective_status": effective,
             "account_email": account_email,
             "has_refresh_token": has_refresh,
+            "has_required_scopes": has_req_scopes,
             "granted_scopes": scopes_list,
         }
 
@@ -1412,57 +1542,290 @@ def _inspect_connection_auth(conn: Any) -> dict[str, Any]:
     }
 
 
-async def _run_live_health_check(conn: Any) -> tuple[bool, str, dict[str, Any], Optional[dict]]:
+async def _run_live_health_check(
+    conn: Any,
+    token_cache: Optional[dict[str, tuple[bool, dict]]] = None,
+    email_cache: Optional[dict[str, str]] = None,
+) -> tuple[bool, str, dict[str, Any], Optional[dict], bool]:
     """
-    Execute a live health check for a ToolConnection row.
-    Returns: (is_healthy, message, details, updated_credentials_or_none)
+    Execute a resilient health check for a ToolConnection row with token/userinfo coalescing
+    and 1-shot retry for transient network glitches.
+    Returns: (is_healthy, message, details, updated_credentials_or_none, is_transient)
     """
-    import asyncio
     import httpx
 
     try:
         creds = decrypt_credentials(conn.encrypted_credentials) if conn.encrypted_credentials else {}
     except Exception:
-        return False, "Failed to decrypt stored credentials.", {}, None
+        return False, "Failed to decrypt stored credentials.", {}, None, False
 
     tool_name = (conn.tool_name or "").lower()
     updated_creds = None
 
     try:
         if tool_name in GOOGLE_TOOL_SCOPES:
-            gw = GoogleWorkspaceConnector(credentials=creds, config=conn.config or {})
-            try:
-                token_ok = await asyncio.wait_for(gw._ensure_valid_token(), timeout=6.0)
-                if not token_ok:
-                    return False, "Google OAuth token expired or revoked. Please reconnect.", {}, None
-                if gw.credentials != creds:
-                    updated_creds = gw.credentials
-                    creds = gw.credentials
-                ok, msg, details = await asyncio.wait_for(
-                    _verify_google_tool(tool_name, creds.get("access_token", "")),
-                    timeout=6.0,
+            stored_scopes = _normalize_google_scopes(creds.get("scope") or (conn.config or {}).get("granted_scopes"))
+            if stored_scopes and not _has_required_google_scopes(tool_name, stored_scopes):
+                return (
+                    False,
+                    f"Missing required Google permissions for {conn.display_name or tool_name}. Click Reconnect to authorize.",
+                    {},
+                    None,
+                    False,
                 )
-                if ok:
-                    async with httpx.AsyncClient(timeout=5) as client:
-                        ui = await client.get(
-                            "https://www.googleapis.com/oauth2/v2/userinfo",
-                            headers={"Authorization": f"Bearer {creds.get('access_token', '')}"},
-                        )
-                        if ui.status_code == 200 and ui.json().get("email"):
-                            details["email"] = ui.json()["email"]
-                return ok, msg, details, updated_creds
-            finally:
-                await gw.close()
+
+            token_sig = hashlib.sha256(
+                (creds.get("refresh_token") or creds.get("access_token") or str(conn.id)).encode("utf-8")
+            ).hexdigest()[:16]
+
+            # Token Coalescing: refresh shared Workspace OAuth token at most ONCE per org sweep
+            if token_cache is not None and token_sig in token_cache:
+                token_ok, cached_creds = token_cache[token_sig]
+                if not token_ok:
+                    return False, "Google OAuth token expired or revoked. Please reconnect.", {}, None, False
+                if cached_creds != creds:
+                    creds = cached_creds
+                    updated_creds = cached_creds
+            else:
+                gw = GoogleWorkspaceConnector(credentials=creds, config=conn.config or {})
+                try:
+                    token_ok = await asyncio.wait_for(gw._ensure_valid_token(), timeout=12.0)
+                    if token_cache is not None:
+                        token_cache[token_sig] = (bool(token_ok), dict(gw.credentials))
+                    if not token_ok:
+                        return False, "Google OAuth token expired or revoked. Please reconnect.", {}, None, False
+                    if gw.credentials != creds:
+                        updated_creds = gw.credentials
+                        creds = gw.credentials
+                finally:
+                    await gw.close()
+
+            access_tok = creds.get("access_token", "")
+            ok, msg, details = False, "", {}
+            for attempt in range(2):
+                try:
+                    ok, msg, details = await asyncio.wait_for(
+                        _verify_google_tool(tool_name, access_tok, include_preview=False),
+                        timeout=10.0,
+                    )
+                    if ok or _is_permanent_auth_failure(msg):
+                        break
+                except (asyncio.TimeoutError, httpx.TimeoutException, httpx.ConnectError) as net_err:
+                    msg = f"Connection check timed out ({_format_exc(net_err)})."
+                if attempt == 0:
+                    await asyncio.sleep(0.4)
+
+            if ok:
+                tok_key = hashlib.sha256(access_tok.encode("utf-8")).hexdigest()[:16]
+                if details.get("email"):
+                    if email_cache is not None:
+                        email_cache[tok_key] = details["email"]
+                elif email_cache is not None and tok_key in email_cache:
+                    details["email"] = email_cache[tok_key]
+                else:
+                    try:
+                        async with httpx.AsyncClient(timeout=5) as client:
+                            ui = await client.get(
+                                "https://www.googleapis.com/oauth2/v2/userinfo",
+                                headers={"Authorization": f"Bearer {access_tok}"},
+                            )
+                            if ui.status_code == 200 and ui.json().get("email"):
+                                details["email"] = ui.json()["email"]
+                                if email_cache is not None:
+                                    email_cache[tok_key] = details["email"]
+                    except Exception:
+                        pass
+            is_transient = not ok and not _is_permanent_auth_failure(msg)
+            return ok, msg, details, updated_creds, is_transient
         else:
             ok, msg, details = await asyncio.wait_for(
                 _verify_api_key_tool(tool_name, creds, conn.config or {}),
-                timeout=6.0,
+                timeout=8.0,
             )
-            return ok, msg, details, None
-    except asyncio.TimeoutError:
-        return False, f"Health check timed out for {conn.tool_name}.", {}, updated_creds
+            is_transient = not ok and not _is_permanent_auth_failure(msg)
+            return ok, msg, details, None, is_transient
+    except (asyncio.TimeoutError, httpx.TimeoutException, httpx.ConnectError) as net_err:
+        return False, f"Health check timed out for {conn.tool_name} ({type(net_err).__name__}).", {}, updated_creds, True
     except Exception as e:
-        return False, f"Health check error: {str(e)}", {}, updated_creds
+        err_str = _format_exc(e)
+        return False, f"Health check error: {err_str}", {}, updated_creds, not _is_permanent_auth_failure(err_str)
+
+
+def _materialize_workspace_subtools(
+    db: AsyncSession,
+    org_id: str,
+    connections: list[Any],
+) -> tuple[list[tuple[Any, dict[str, Any]]], bool]:
+    """Inspect real credentials locally and sync any unrevoked Workspace sub-tools."""
+    real_items: list[tuple[Any, dict[str, Any]]] = []
+    real_by_tool: dict[str, tuple[Any, dict[str, Any]]] = {}
+    for conn in connections:
+        auth_info = _inspect_connection_auth(conn)
+        if auth_info["is_real"]:
+            real_items.append((conn, auth_info))
+            real_by_tool[conn.tool_name] = (conn, auth_info)
+
+    dirty = False
+    gw_entry = real_by_tool.get("google_workspace")
+    if gw_entry:
+        gw_conn, gw_info = gw_entry
+        gw_matched = _matched_workspace_apps(gw_info.get("granted_scopes") or [])
+        revoked = set((gw_conn.config or {}).get("revoked_subtools") or [])
+        if gw_matched and gw_info.get("has_required_scopes", True):
+            for wt in gw_matched:
+                if wt in revoked:
+                    continue
+                if wt not in real_by_tool:
+                    wt_meta = next((item for item in AVAILABLE_CONNECTORS if item["tool_name"] == wt), None)
+                    d_name = wt_meta["display_name"] if wt_meta else wt.replace("_", " ").title()
+                    new_conn = ToolConnection(
+                        id=uuid.uuid4(),
+                        organization_id=uuid.UUID(org_id),
+                        tool_name=wt,
+                        display_name=d_name,
+                        status="connected",
+                        encrypted_credentials=gw_conn.encrypted_credentials,
+                        config=dict(gw_conn.config or {}),
+                        last_tested_at=gw_conn.last_tested_at or datetime.utcnow(),
+                    )
+                    db.add(new_conn)
+                    new_info = _inspect_connection_auth(new_conn)
+                    real_items.append((new_conn, new_info))
+                    real_by_tool[wt] = (new_conn, new_info)
+                    dirty = True
+                else:
+                    ex_conn, ex_info = real_by_tool[wt]
+                    if not ex_info.get("has_refresh_token") or ex_info.get("effective_status") != "connected":
+                        ex_conn.encrypted_credentials = gw_conn.encrypted_credentials
+                        ex_conn.config = {**(ex_conn.config or {}), **(gw_conn.config or {})}
+                        real_by_tool[wt] = (ex_conn, _inspect_connection_auth(ex_conn))
+                        dirty = True
+
+    return real_items, dirty
+
+
+async def _run_org_health_sweep(org_id: str, force: bool = False) -> None:
+    """
+    Singleflight background health check worker with bounded concurrency,
+    token coalescing, transient failure resilience, write-through Redis cache,
+    and real-time WebSocket push (`connections_synced`).
+    """
+    from sqlalchemy import select
+    from db.models.core import ToolConnection
+
+    lock_key = f"lock:conn_sweep:{org_id}"
+    got_lock = False
+    r_client = getattr(redis_cache, "_redis", None)
+    try:
+        if r_client and getattr(redis_cache, "available", False):
+            got_lock = bool(await r_client.set(lock_key, "1", ex=45, nx=True))
+    except Exception:
+        pass
+
+    try:
+        session = await get_raw_session()
+        async with session:
+            stmt = select(ToolConnection).where(ToolConnection.organization_id == uuid.UUID(org_id))
+            connections = (await session.execute(stmt)).scalars().all()
+            real_items, dirty = _materialize_workspace_subtools(session, org_id, connections)
+
+            to_probe: list[tuple[Any, dict[str, Any]]] = []
+            for conn, auth_info in real_items:
+                if force or not _is_health_fresh(conn):
+                    to_probe.append((conn, auth_info))
+
+            sem = asyncio.Semaphore(4)
+            token_cache: dict[str, tuple[bool, dict]] = {}
+            email_cache: dict[str, str] = {}
+
+            async def _bounded_probe(c: Any):
+                async with sem:
+                    return await _run_live_health_check(c, token_cache=token_cache, email_cache=email_cache)
+
+            if to_probe:
+                results = await asyncio.gather(
+                    *[_bounded_probe(c) for c, _ in to_probe],
+                    return_exceptions=True,
+                )
+                for (conn, auth_info), res in zip(to_probe, results):
+                    if isinstance(res, Exception):
+                        ok, msg, details, updated_creds, is_transient = (
+                            False,
+                            f"Health check error: {_format_exc(res)}",
+                            {},
+                            None,
+                            True,
+                        )
+                    else:
+                        ok, msg, details, updated_creds, is_transient = res
+
+                    cfg = dict(conn.config or {})
+                    if ok:
+                        new_status = "connected"
+                        cfg["transient_fail_count"] = 0
+                    elif is_transient and conn.status == "connected" and auth_info.get("has_refresh_token"):
+                        # Transient network blip: do not flap an active connected integration to Reconnect
+                        streak = int(cfg.get("transient_fail_count") or 0) + 1
+                        cfg["transient_fail_count"] = streak
+                        new_status = "error" if streak >= 3 else "connected"
+                    else:
+                        new_status = "error"
+
+                    cfg["last_verify_message"] = msg
+                    if details.get("email"):
+                        cfg["connected_email"] = details["email"]
+                        cfg["sender_alias"] = details["email"]
+                        auth_info["account_email"] = details["email"]
+
+                    conn.status = new_status
+                    conn.last_tested_at = datetime.utcnow()
+                    conn.config = cfg
+                    if updated_creds is not None:
+                        conn.encrypted_credentials = encrypt_credentials(updated_creds)
+                    dirty = True
+
+            if dirty:
+                await session.commit()
+
+            output = [
+                _serialize_connection_item(
+                    conn,
+                    auth_info,
+                    checking=False,
+                    effective_status="connected" if conn.status == "connected" else "error",
+                )
+                for conn, auth_info in real_items
+            ]
+
+            await redis_cache.set(f"{CONNECTIONS_CACHE_PREFIX}{org_id}", output, ttl=CONNECTIONS_CACHE_TTL)
+            await redis_pubsub.publish(
+                "connections_synced",
+                {
+                    "tenant_id": org_id,
+                    "organization_id": org_id,
+                    "connections": output,
+                    "checked_at": datetime.utcnow().isoformat(),
+                },
+            )
+    except Exception as sweep_err:
+        log.warning("Background connection sweep failed", org_id=org_id, error=_format_exc(sweep_err))
+    finally:
+        _active_org_sweeps.pop(org_id, None)
+        if got_lock and r_client:
+            try:
+                await r_client.delete(lock_key)
+            except Exception:
+                pass
+
+
+def _schedule_org_health_sweep(org_id: str, force: bool = False) -> bool:
+    """Coalesce concurrent refresh requests per org into one background health sweep."""
+    existing = _active_org_sweeps.get(org_id)
+    if existing and not existing.done():
+        return False
+    task = asyncio.create_task(_run_org_health_sweep(org_id, force=force))
+    _active_org_sweeps[org_id] = task
+    return True
 
 
 @router.get("")
@@ -1471,8 +1834,12 @@ async def list_organization_connections(
     db: AsyncSession = Depends(get_db),
     current_user: TokenData = Depends(require_authenticated_user),
 ):
-    """List tool connections for the current organization after verifying live health."""
-    import asyncio
+    """
+    Return organization tool connections immediately (Stale-While-Revalidate + Singleflight):
+    - Fast Redis / DB read with zero blocking external API calls on page load.
+    - Stale integrations show `checking: true` while one coalesced background sweep verifies them
+      and pushes updates over WebSocket (`connections_synced`).
+    """
     from sqlalchemy import select
     from db.models.core import ToolConnection
 
@@ -1480,76 +1847,46 @@ async def list_organization_connections(
     if not org_id:
         return []
 
-    cache_key = f"cache:connections:v3:{org_id}"
+    cache_key = f"{CONNECTIONS_CACHE_PREFIX}{org_id}"
     if not refresh:
         cached = await redis_cache.get(cache_key)
         if cached is not None:
             return cached
 
     stmt = select(ToolConnection).where(ToolConnection.organization_id == uuid.UUID(org_id))
-    result = await db.execute(stmt)
-    connections = result.scalars().all()
-
-    real_items: list[tuple[Any, dict[str, Any]]] = []
-    for conn in connections:
-        auth_info = _inspect_connection_auth(conn)
-        if auth_info["is_real"]:
-            real_items.append((conn, auth_info))
-
-    # Run live health checks in parallel so status is always accurate before rendering
-    health_results = await asyncio.gather(
-        *[_run_live_health_check(conn) for conn, _ in real_items],
-        return_exceptions=True,
-    )
-
-    output = []
-    dirty = False
-    for (conn, auth_info), h_res in zip(real_items, health_results):
-        if isinstance(h_res, Exception):
-            is_healthy, verify_msg, details, updated_creds = False, f"Health check failed: {h_res}", {}, None
-        else:
-            is_healthy, verify_msg, details, updated_creds = h_res
-
-        new_status = "connected" if is_healthy else "error"
-        if conn.status != new_status or updated_creds is not None or details.get("email"):
-            conn.status = new_status
-            conn.last_tested_at = datetime.utcnow()
-            cfg = dict(conn.config or {})
-            cfg["last_verify_message"] = verify_msg
-            if details.get("email"):
-                cfg["connected_email"] = details["email"]
-                cfg["sender_alias"] = details["email"]
-                auth_info["account_email"] = details["email"]
-            conn.config = cfg
-            if updated_creds is not None:
-                conn.encrypted_credentials = encrypt_credentials(updated_creds)
-            dirty = True
-
-        catalog_item = next((item for item in AVAILABLE_CONNECTORS if item["tool_name"] == conn.tool_name), None)
-        capabilities = catalog_item.get("capabilities", []) if catalog_item else []
-        safe_config = {k: v for k, v in (conn.config or {}).items() if k not in ("connected_email", "sender_alias") or v != "workspace@isolate.ai"}
-        if auth_info["account_email"]:
-            safe_config["connected_email"] = auth_info["account_email"]
-
-        output.append({
-            "id": str(conn.id),
-            "tool_name": conn.tool_name,
-            "display_name": conn.display_name or conn.tool_name.title(),
-            "status": new_status,
-            "auth_verified": is_healthy,
-            "account_email": auth_info["account_email"],
-            "has_refresh_token": auth_info["has_refresh_token"],
-            "granted_scopes": auth_info["granted_scopes"],
-            "config": safe_config,
-            "capabilities": capabilities,
-            "last_tested_at": conn.last_tested_at.isoformat() if conn.last_tested_at else None,
-            "created_at": conn.created_at.isoformat() if conn.created_at else None,
-        })
-
+    connections = (await db.execute(stmt)).scalars().all()
+    real_items, dirty = _materialize_workspace_subtools(db, org_id, connections)
     if dirty:
         await db.commit()
 
-    await redis_cache.set(cache_key, output, ttl=60)
+    needs_sweep = False
+    output = []
+    for conn, auth_info in real_items:
+        has_req_scopes = auth_info.get("has_required_scopes", True)
+        if not has_req_scopes:
+            eff_status = "error"
+            is_checking = False
+        elif auth_info.get("effective_status") == "reauth_required":
+            eff_status = "error"
+            is_checking = False
+        else:
+            eff_status = conn.status if conn.status in ("connected", "error") else "connected"
+            is_stale = refresh or not _is_health_fresh(conn)
+            is_checking = bool(is_stale)
+            if is_stale:
+                needs_sweep = True
+
+        output.append(_serialize_connection_item(conn, auth_info, checking=is_checking, effective_status=eff_status))
+
+    if needs_sweep:
+        _schedule_org_health_sweep(org_id, force=refresh)
+        await redis_pubsub.publish(
+            "connections_checking",
+            {"tenant_id": org_id, "organization_id": org_id, "checking": True},
+        )
+    else:
+        await redis_cache.set(cache_key, output, ttl=CONNECTIONS_CACHE_TTL)
+
     return output
 
 
@@ -1617,6 +1954,10 @@ async def connect_tool(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid Organization ID format")
 
+    # Validate tool_name against catalog allowlist
+    if not any(item["tool_name"] == body.tool_name for item in AVAILABLE_CONNECTORS):
+        raise HTTPException(status_code=400, detail=f"Unsupported integration '{body.tool_name}'.")
+
     # Reject sandbox / empty credentials — require real authentication
     if not body.credentials or body.credentials.get("sandbox") or body.credentials.get("type") == "sandbox":
         raise HTTPException(
@@ -1625,6 +1966,9 @@ async def connect_tool(
         )
 
     config_data = dict(body.config or {})
+    if body.tool_name == "rest_api":
+        raw_base = (body.credentials.get("base_url") or config_data.get("base_url") or "").strip()
+        config_data["base_url"] = _validate_safe_external_url(raw_base)
     encrypted = encrypt_credentials(body.credentials)
 
     # Determine initial connection health status via live verification
@@ -1675,6 +2019,7 @@ async def connect_tool(
     await redis_cache.delete(f"cache:connections:{org_id}")
     await redis_cache.delete(f"cache:connections:v2:{org_id}")
     await redis_cache.delete(f"cache:connections:v3:{org_id}")
+    await redis_cache.delete(f"cache:connections:v4:{org_id}")
 
     return {
         "id": str(conn_obj.id),
@@ -1729,6 +2074,7 @@ async def update_tool_connection(
     await redis_cache.delete(f"cache:connections:{org_id}")
     await redis_cache.delete(f"cache:connections:v2:{org_id}")
     await redis_cache.delete(f"cache:connections:v3:{org_id}")
+    await redis_cache.delete(f"cache:connections:v4:{org_id}")
 
     return {
         "id": str(conn.id),
@@ -1822,6 +2168,10 @@ async def test_tool_connection(
                 is_healthy, verify_msg, verify_details = await _verify_google_tool(
                     tool_name, creds.get("access_token", "")
                 )
+                # Probe Google's official managed MCP server for this tool
+                if is_healthy and tool_name in GOOGLE_MCP_ENDPOINTS:
+                    mcp_info = await GoogleMCPClient(tool_name, creds.get("access_token", "")).probe()
+                    verify_details = {**verify_details, **mcp_info}
                 # Ensure real Google account email is populated from userinfo
                 if is_healthy:
                     import httpx
@@ -1842,19 +2192,17 @@ async def test_tool_connection(
                 tool_name, creds, conn.config or {}
             )
     except Exception as e:
-        log.warning("Health check execution error", tool_name=conn.tool_name, error=str(e))
+        err_msg = _format_exc(e)
+        log.warning("Health check execution error", tool_name=conn.tool_name, error=err_msg)
         is_healthy = False
-        verify_msg = f"Health check error: {str(e)}"
+        verify_msg = f"Health check error: {err_msg}"
 
     conn.status = "connected" if is_healthy else "error"
     conn.last_tested_at = datetime.utcnow()
-    conn.config = {**(conn.config or {}), "last_verify_message": verify_msg}
+    conn.config = {**(conn.config or {}), "last_verify_message": verify_msg, "transient_fail_count": 0 if is_healthy else (conn.config or {}).get("transient_fail_count", 0)}
     await db.commit()
-    await redis_cache.delete(f"cache:connections:{org_id}")
-    await redis_cache.delete(f"cache:connections:v2:{org_id}")
-    await redis_cache.delete(f"cache:connections:v3:{org_id}")
-    await redis_cache.delete(f"cache:connections:v2:{org_id}")
-    await redis_cache.delete(f"cache:connections:v3:{org_id}")
+    await _invalidate_connections_cache(org_id)
+    await redis_pubsub.publish("connection_status_changed", {"tenant_id": org_id, "organization_id": org_id, "tool_name": conn.tool_name, "status": conn.status})
 
     return {
         "id": str(conn.id),
@@ -1897,13 +2245,94 @@ async def disconnect_tool(
     if not conn:
         raise HTTPException(status_code=404, detail="Tool connection not found")
 
+    tool_name = conn.tool_name
     del_stmt = delete(ToolConnection).where(ToolConnection.id == conn_uuid)
     await db.execute(del_stmt)
+
+    # Record explicit disconnect of a Workspace sub-tool so list consistency sync won't auto-recreate it
+    if tool_name in WORKSPACE_SUBTOOLS:
+        gw_stmt = select(ToolConnection).where(
+            ToolConnection.organization_id == org_uuid,
+            ToolConnection.tool_name == "google_workspace",
+        )
+        gw_conn = (await db.execute(gw_stmt)).scalar_one_or_none()
+        if gw_conn:
+            cfg = dict(gw_conn.config or {})
+            revoked = set(cfg.get("revoked_subtools") or [])
+            revoked.add(tool_name)
+            cfg["revoked_subtools"] = sorted(revoked)
+            gw_conn.config = cfg
+
     await db.commit()
-    await redis_cache.delete(f"cache:connections:{org_id}")
-    await redis_cache.delete(f"cache:connections:v2:{org_id}")
-    await redis_cache.delete(f"cache:connections:v3:{org_id}")
+    await _invalidate_connections_cache(org_id)
+    await redis_pubsub.publish("connection_status_changed", {"tenant_id": org_id, "organization_id": org_id, "tool_name": tool_name, "status": "disconnected"})
 
     return {"message": "Tool disconnected successfully", "id": connection_id}
+
+
+class MCPCallRequest(BaseModel):
+    method: str = Field(default="tools/list", pattern="^(tools/list|tools/call)$")
+    tool: Optional[str] = None
+    arguments: dict = Field(default_factory=dict)
+
+
+@router.post("/{connection_id}/mcp-call")
+async def call_google_mcp_endpoint(
+    connection_id: str,
+    body: MCPCallRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_authenticated_user),
+):
+    """Execute or discover tools via Google's official managed remote MCP server for an authorized connection."""
+    from sqlalchemy import select
+    from db.models.core import ToolConnection
+
+    org_id = current_user.organization_id or current_user.tenant_id
+    if not org_id:
+        raise HTTPException(status_code=400, detail="Missing organization context")
+
+    try:
+        conn_uuid = uuid.UUID(connection_id)
+        org_uuid = uuid.UUID(org_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid ID format")
+
+    stmt = select(ToolConnection).where(
+        ToolConnection.id == conn_uuid,
+        ToolConnection.organization_id == org_uuid,
+    )
+    conn = (await db.execute(stmt)).scalar_one_or_none()
+    if not conn:
+        raise HTTPException(status_code=404, detail="Tool connection not found")
+
+    tool_name = (conn.tool_name or "").lower()
+    if tool_name not in GOOGLE_MCP_ENDPOINTS:
+        raise HTTPException(status_code=400, detail=f"No Google MCP server registered for '{tool_name}'.")
+
+    creds = decrypt_credentials(conn.encrypted_credentials)
+    gw = GoogleWorkspaceConnector(credentials=creds, config=conn.config or {})
+    try:
+        if not await gw._ensure_valid_token():
+            raise HTTPException(status_code=401, detail="Google OAuth token expired or revoked. Please reconnect.")
+        if gw.credentials != creds:
+            conn.encrypted_credentials = encrypt_credentials(gw.credentials)
+            await db.commit()
+            creds = gw.credentials
+    finally:
+        await gw.close()
+
+    mcp = GoogleMCPClient(tool_name, creds.get("access_token", ""))
+    try:
+        if body.method == "tools/list":
+            tools = await mcp.list_tools()
+            return {"tool_name": tool_name, "endpoint": mcp.endpoint, "tools": tools}
+        if not body.tool:
+            raise HTTPException(status_code=400, detail="Missing 'tool' name for tools/call.")
+        result = await mcp.call_tool(body.tool, body.arguments)
+        return {"tool_name": tool_name, "endpoint": mcp.endpoint, "result": result}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Google MCP call failed: {str(e)[:180]}")
 
 

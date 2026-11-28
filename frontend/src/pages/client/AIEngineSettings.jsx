@@ -6,7 +6,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
-import { AlertCircle, Cpu, Bot, Zap, Wrench } from 'lucide-react'
+import { AlertCircle, Cpu, Bot, Activity, Wrench } from 'lucide-react'
 
 const CAPABILITIES = [
   {
@@ -27,7 +27,7 @@ const CAPABILITIES = [
   },
   {
     id: 'rule',
-    icon: <Zap className="w-5 h-5 text-amber-500" />,
+    icon: <Activity className="w-5 h-5 " />,
     bg: 'bg-amber-50',
     name: 'Rule Engine',
     desc: 'Define business rules and policies for deterministic routing.',

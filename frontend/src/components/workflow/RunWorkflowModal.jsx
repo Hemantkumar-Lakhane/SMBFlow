@@ -5,7 +5,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Play, X, Mail, Sparkles, CheckCircle2, AlertCircle, RefreshCw, Sliders, Layers, Settings, Save } from 'lucide-react'
+import { Play, X, Mail, Activity, CheckCircle2, AlertCircle, RefreshCw, Sliders, Layers, Settings, Save } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { Modal, Button, Badge, Spinner, Alert } from '../ui'
 

@@ -136,6 +136,8 @@ function AppRoutes() {
       {/* ── Public Landing Page & Auth ────────────────────────────────────── */}
       <Route path="/landing"              element={<LandingPage />} />
       <Route path="/auth"                 element={<LoginPage />} />
+      <Route path="/auth/login"           element={<LoginPage />} />
+      <Route path="/login"                element={<LoginPage />} />
       <Route path="/auth/signup"          element={<SignupPage />} />
       <Route path="/auth/callback"        element={<AuthCallbackPage />} />
       <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />

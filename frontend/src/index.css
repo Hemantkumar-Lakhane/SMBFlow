@@ -8,36 +8,36 @@
    DESIGN TOKENS
    ============================================= */
 :root {
-  /* Brand */
-  --c-primary:  108 99 255;
-  --c-accent:   0 212 255;
-  --c-success:  16 229 128;
-  --c-warning:  255 184 0;
-  --c-danger:   255 71 87;
+  /* Brand (Warm Amber Gold) */
+  --c-primary:  180 83 9;
+  --c-accent:   217 119 6;
+  --c-success:  16 185 129;
+  --c-warning:  245 158 11;
+  --c-danger:   239 68 68;
 
-  /* Light Mode Surfaces */
-  --bg-base:     241 245 254;
+  /* Light Mode Surfaces (Warm Cream & Stone) */
+  --bg-base:     250 248 245;
   --bg-surface:  255 255 255;
   --bg-elevated: 255 255 255;
   --bg-card:     255 255 255;
-  --bg-input:    248 250 255;
-  --bg-hover:    237 241 255;
+  --bg-input:    246 242 235;
+  --bg-hover:    244 239 232;
 
   /* Light Mode Borders */
-  --border:        214 221 250;
-  --border-subtle: 232 236 255;
+  --border:        230 223 213;
+  --border-subtle: 240 234 224;
 
   /* Light Mode Text */
-  --text-primary:   15 23 42;
-  --text-secondary: 71 85 105;
-  --text-muted:     148 163 184;
+  --text-primary:   28 25 23;
+  --text-secondary: 87 83 78;
+  --text-muted:     168 162 158;
   --text-inverse:   255 255 255;
 
   /* Shadows */
-  --shadow-sm: 0 1px 3px rgba(99,120,200,0.08), 0 1px 2px rgba(99,120,200,0.04);
-  --shadow-md: 0 4px 16px rgba(99,120,200,0.1), 0 2px 6px rgba(99,120,200,0.06);
-  --shadow-lg: 0 8px 32px rgba(99,120,200,0.14), 0 4px 12px rgba(99,120,200,0.08);
-  --shadow-glow: 0 0 24px rgba(108,99,255,0.2);
+  --shadow-sm: 0 1px 3px rgba(120, 90, 50, 0.06), 0 1px 2px rgba(120, 90, 50, 0.04);
+  --shadow-md: 0 4px 16px rgba(120, 90, 50, 0.09), 0 2px 6px rgba(120, 90, 50, 0.05);
+  --shadow-lg: 0 8px 32px rgba(120, 90, 50, 0.12), 0 4px 12px rgba(120, 90, 50, 0.06);
+  --shadow-glow: 0 0 24px rgba(217, 119, 6, 0.18);
 
   --nav-height: 62px;
 }
@@ -128,12 +128,24 @@
 @layer utilities {
   /* Dot Grid Canvas Background */
   .bg-dot-pattern {
-    background-image: radial-gradient(rgba(148, 163, 184, 0.28) 1.2px, transparent 1.2px);
+    background-image: radial-gradient(rgba(168, 162, 158, 0.28) 1.15px, transparent 1.15px);
     background-size: 24px 24px;
   }
   .dark .bg-dot-pattern {
-    background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1.2px, transparent 1.2px);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1.15px, transparent 1.15px);
     background-size: 24px 24px;
+  }
+
+  /* Smooth Micro-Animations */
+  .hover-lift {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+  }
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+  .animate-fade-up {
+    animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* Glass morphism */
@@ -984,4 +996,23 @@
   --night-rider: #2c2727;
   --eer-black: #1f1b1b;
   --ch-white: #e1e1e1;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Harmonize internal light surfaces with the warm-cream Landing Page palette */
+html.light .bg-slate-50 {
+  background-color: #faf8f5;
+}
+html.light .border-slate-200 {
+  border-color: #e6dfd5;
 }

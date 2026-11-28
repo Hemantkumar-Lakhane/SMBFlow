@@ -15,7 +15,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Sparkles, Calendar, Clock, CheckCircle2, AlertTriangle, RefreshCw,
+  Activity, Calendar, Clock, CheckCircle2, AlertTriangle, RefreshCw,
   Settings, ExternalLink, ArrowRight, User, Users, Briefcase,
   FileText, ShieldCheck, Mail, Check, X, AlertCircle, ChevronRight
 } from 'lucide-react'
@@ -169,7 +169,7 @@ export default function DailyBriefingCard() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-[#1e293b]">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-            <Sparkles size={20} />
+            <Activity size={20} />
           </div>
           <div>
             <div className="flex items-center gap-2">

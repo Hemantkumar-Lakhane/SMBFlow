@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Search, Plus, Play, Mail, Zap, CheckCircle2, Clock,
+  Search, Plus, Play, Mail, CheckCircle2, Clock,
   AlertTriangle, RefreshCw, Layers, ArrowRight, Activity,
   Sliders, ArrowUpRight, Database, Calendar, Server, Terminal,
   X, Filter, Check, Shield, FileText, ChevronRight
@@ -19,6 +19,7 @@ import { Modal } from '../../components/ui'
 import RunWorkflowModal from '../../components/workflow/RunWorkflowModal'
 
 import ToolLogo from '../../components/common/ToolLogo'
+import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 
 // ── App Ecosystem Registry ───────────────────────────────────────────────────
 const TECH_STACK_APPS = [
@@ -334,66 +335,51 @@ function NodePreviewModal({ workflow, onClose, onRun }) {
           {activeModalTab === 'pipeline' ? (
             <div>
               <div className="flex items-center justify-between mb-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Interactive Workflow Steps ({workflow.nodes?.length || 0} Steps)
+                <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                  Step-by-Step View ({workflow.nodes?.length || 0} Steps)
                 </h4>
-                <span className="text-[11px] text-slate-400 font-mono">Click a node to inspect payload</span>
+                <span className="text-[11px] text-stone-400 dark:text-slate-400">Click any step to inspect details</span>
               </div>
 
-              {/* Node Sequence Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 mb-4">
-                {(workflow.nodes || []).map((node, i) => {
-                  const isSelected = selectedNodeIdx === i
-                  return (
-                    <div
-                      key={i}
-                      onClick={() => setSelectedNodeIdx(i)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                        isSelected
-                          ? 'border-blue-500 bg-blue-50/60 dark:bg-blue-950/40 ring-1 ring-blue-400/50 shadow-2xs'
-                          : 'bg-slate-50 dark:bg-[#182234] border-slate-200 dark:border-[#233048] hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="w-7 h-7 rounded-md bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] flex items-center justify-center shadow-2xs">
-                          <ToolLogo name={node.tool} className="w-4 h-4" />
-                        </div>
-                        <span className="text-[10px] font-mono text-slate-400">Step {i + 1}</span>
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">{node.name}</p>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 capitalize">{(node.type || '').replace('_', ' ')}</span>
-                      </div>
-                    </div>
-                  )
-                })}
+              {/* Landing-Page Style Horizontal Circular Bead Timeline */}
+              <div className="mb-4 rounded-2xl border border-[#e6dfd5] dark:border-[#233048] bg-[#faf8f5]/60 dark:bg-[#0b0f17]/70 px-2 py-2 select-none">
+                <WorkflowStepTimeline
+                  steps={(workflow.nodes || []).map((n, i) => ({
+                    ...n,
+                    id: n.id || `wf_step_${i}`,
+                    title: n.name || n.title || n.label,
+                    subtitle: (n.type || '').replace('_', ' ') || 'Ready',
+                  }))}
+                  selectedStepId={selectedNode?.id || `wf_step_${selectedNodeIdx}`}
+                  onSelectStep={(_, idx) => setSelectedNodeIdx(idx)}
+                />
               </div>
 
-              {/* Selected Node Inspector Drawer */}
+              {/* Selected Step Details Drawer */}
               {selectedNode && (
-                <div className="p-4 bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] rounded-xl text-xs space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-[#1a2336]">
+                <div className="p-4 bg-[#faf8f5] dark:bg-[#0b0f17] border border-[#e6dfd5] dark:border-[#233048] rounded-xl text-xs space-y-3">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#e6dfd5] dark:border-[#1a2336]">
                     <div className="flex items-center gap-2">
                       <ToolLogo name={selectedNode.tool} className="w-4 h-4" />
-                      <span className="font-bold text-slate-900 dark:text-white">{selectedNode.name}</span>
-                      <span className="text-[10px] font-mono bg-white dark:bg-[#182234] px-1.5 py-0.5 rounded border border-slate-200 dark:border-[#233048] text-slate-600 dark:text-slate-300">
-                        {selectedNode.type}
+                      <span className="font-bold text-stone-900 dark:text-white">{selectedNode.name}</span>
+                      <span className="text-[10px] font-mono bg-white dark:bg-[#182234] px-1.5 py-0.5 rounded border border-[#e6dfd5] dark:border-[#233048] text-stone-600 dark:text-slate-300">
+                        {(selectedNode.type || '').replace('_', ' ')}
                       </span>
                     </div>
                     <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
-                      State: Connected & Verified
+                      State: Ready & Verified
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="p-3 bg-white dark:bg-[#121826] rounded-xl border border-slate-200 dark:border-[#233048]">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 mb-1 block">Expected Input Schema</span>
-                      <pre className="text-[10px] font-mono text-slate-700 dark:text-slate-300 overflow-x-auto leading-relaxed">
+                    <div className="p-3 bg-white dark:bg-[#121826] rounded-xl border border-[#e6dfd5] dark:border-[#233048]">
+                      <span className="text-[10px] font-bold uppercase text-stone-400 mb-1 block">Expected Input</span>
+                      <pre className="text-[10px] font-mono text-stone-700 dark:text-slate-300 overflow-x-auto leading-relaxed">
                         {JSON.stringify(selectedNode.sampleInput || { event: 'trigger_tick', payload: 'active', tenant: 'org_main' }, null, 2)}
                       </pre>
                     </div>
-                    <div className="p-3 bg-white dark:bg-[#121826] rounded-xl border border-slate-200 dark:border-[#233048]">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 mb-1 block">Synthesized Output Stream</span>
+                    <div className="p-3 bg-white dark:bg-[#121826] rounded-xl border border-[#e6dfd5] dark:border-[#233048]">
+                      <span className="text-[10px] font-bold uppercase text-stone-400 mb-1 block">Expected Output</span>
                       <pre className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 overflow-x-auto leading-relaxed">
                         {JSON.stringify(selectedNode.sampleOutput || { status: 'success', confidence: 0.99, output_synced: true }, null, 2)}
                       </pre>
@@ -930,21 +916,17 @@ export default function WorkflowsPage() {
                           {wf.description}
                         </p>
 
-                        {/* Pipeline Node Pills Breakdown */}
-                        <div className="my-4 pt-3 border-t border-slate-100 dark:border-[#1a2336]">
-                          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                            {(wf.nodes || []).map((node, nIdx) => (
-                              <React.Fragment key={nIdx}>
-                                <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#233048] text-[11px] text-slate-700 dark:text-slate-300 shrink-0 font-medium">
-                                  <ToolLogo name={node.tool} className="w-3.5 h-3.5" />
-                                  <span className="truncate max-w-[90px]">{node.name}</span>
-                                </div>
-                                {nIdx < (wf.nodes || []).length - 1 && (
-                                  <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
-                                )}
-                              </React.Fragment>
-                            ))}
-                          </div>
+                        {/* Compact Horizontal Bead Timeline */}
+                        <div className="my-3 pt-2 border-t border-[#e6dfd5]/70 dark:border-[#1a2336]">
+                          <WorkflowStepTimeline
+                            steps={(wf.nodes || []).map((n, i) => ({
+                              ...n,
+                              id: n.id || `card_step_${i}`,
+                              title: n.name || n.title || n.label,
+                            }))}
+                            compact={true}
+                            showOutcome={true}
+                          />
                         </div>
                       </div>
 

@@ -5,7 +5,7 @@
  */
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
-  Zap, Search, RefreshCw, Building2, XCircle,
+  Search, RefreshCw, Building2, XCircle,
   CheckCircle2, AlertTriangle, Clock, ChevronDown, ChevronUp,
   ArrowLeft, Cpu, DollarSign, Eye, ShieldCheck, Activity, Terminal,
   Copy, Check
@@ -283,7 +283,7 @@ export default function AdminWorkflowRuns() {
               value: counts.running,
               sub: counts.running > 0 ? 'Active in flight' : 'No active runs',
               cls: 'text-blue-600 dark:text-blue-400',
-              icon: Zap,
+              icon: Activity,
               accent: 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400',
             },
             {
@@ -380,7 +380,7 @@ export default function AdminWorkflowRuns() {
       {loading ? (
         <div className="flex items-center justify-center h-48 text-slate-400 text-xs">Loading execution stream…</div>
       ) : filtered.length === 0 ? (
-        <EmptyState icon={Zap} title="No runs found"
+        <EmptyState icon={Activity} title="No runs found"
           description={search || statusFilter !== 'all' || orgFilter !== 'all' ? 'Try adjusting your search criteria.' : 'No workflow runs recorded yet.'} />
       ) : (
         <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl overflow-hidden shadow-2xs">

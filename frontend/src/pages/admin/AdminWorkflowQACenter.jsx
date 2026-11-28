@@ -4,7 +4,7 @@ import {
   ShieldCheck, CheckCircle2, AlertTriangle, Bug, RefreshCw, Search,
   Play, Filter, Layers, Plug, FileText, CheckCircle, XCircle, ArrowRight,
   ExternalLink, Eye, Sliders, PlayCircle, Loader2, UserCheck, ShieldAlert,
-  ChevronRight, ArrowUpRight, RotateCcw, AlertCircle, Clock, Send, Sparkles,
+  ChevronRight, ArrowUpRight, RotateCcw, AlertCircle, Clock, Send, Activity,
   GitBranch, Archive, Trash2, Cpu
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'

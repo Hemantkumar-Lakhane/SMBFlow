@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   AlertTriangle, RefreshCw, XCircle, Search,
-  Zap, ShieldAlert, ChevronDown, ChevronUp,
+  Activity, ShieldAlert, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useNavigate } from 'react-router-dom'
@@ -42,7 +42,7 @@ function FailureRow({ item }) {
     <div className="border border-slate-200 dark:border-[#233048] rounded-2xl bg-white dark:bg-[#121826] overflow-hidden shadow-2xs">
       <div className="flex items-start gap-3.5 p-4">
         <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0 mt-0.5">
-          <Zap size={16} className="text-rose-500" />
+          <Activity size={16} className="" />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2 flex-wrap">

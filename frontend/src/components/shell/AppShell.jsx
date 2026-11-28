@@ -78,7 +78,7 @@ export function AppShell({ children }) {
   }, [loadCounts, subscribe, incEscalations, decEscalations, incA2A, decA2A])
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 overflow-hidden transition-colors">
+    <div className="flex h-screen bg-[#faf8f5] dark:bg-[#0b0f17] text-stone-900 dark:text-slate-100 overflow-hidden transition-colors">
       <Sidebar
         isAdmin={isAdmin}
         getBadge={getBadge}
@@ -91,7 +91,7 @@ export function AppShell({ children }) {
           onMenuToggle={() => setMobileMenuOpen(prev => !prev)}
           mobileMenuOpen={mobileMenuOpen}
         />
-        <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-[#0b0f17] bg-dot-pattern transition-colors">{children}</main>
+        <main className="flex-1 overflow-y-auto bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern transition-colors">{children}</main>
       </div>
     </div>
   )

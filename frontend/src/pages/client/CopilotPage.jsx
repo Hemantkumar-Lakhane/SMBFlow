@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Send, Zap, Bot, ArrowRight, Play, CheckCircle2,
+  Send, Activity, Bot, ArrowRight, Play, CheckCircle2,
   Clock, ChevronDown, ChevronRight, Inbox, ShieldAlert,
   BarChart3, Rocket, RefreshCw, Cpu, Layers, HelpCircle,
   ArrowUpRight, Check, Copy, Plus, Mic, ArrowUp, FileText,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import ToolLogo from '../../components/common/ToolLogo'
+import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 import { formatISTTime } from '../../utils/helpers'
 
 // ── Workflow Templates ────────────────────────────────────────────────────────
@@ -539,192 +540,37 @@ function CanvasPreview({ template }) {
   return (
     <div className={`w-full transition-all flex flex-col ${isFullScreen
       ? 'fixed inset-0 z-50 p-4 md:p-8 bg-slate-950/85 backdrop-blur-md flex items-center justify-center'
-      : 'max-w-4xl mx-auto mt-6 bg-white dark:bg-[#121826] rounded-2xl border border-slate-200 dark:border-[#233048] shadow-md overflow-hidden relative'
+      : 'max-w-4xl mx-auto mt-6 bg-white dark:bg-[#121826] rounded-2xl border border-[#e6dfd5] dark:border-[#233048] shadow-md overflow-hidden relative'
       }`}>
-      <div className={`w-full flex flex-col ${isFullScreen ? 'max-w-6xl max-h-[92vh] bg-white dark:bg-[#121826] rounded-2xl border border-slate-200 dark:border-[#233048] shadow-2xl overflow-hidden' : ''}`}>
+      <div className={`w-full flex flex-col ${isFullScreen ? 'max-w-6xl max-h-[92vh] bg-white dark:bg-[#121826] rounded-2xl border border-[#e6dfd5] dark:border-[#233048] shadow-2xl overflow-hidden' : ''}`}>
         {/* Canvas Top Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-[#233048] bg-slate-50 dark:bg-[#0b0f17]/90 z-10 relative">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#e6dfd5] dark:border-[#233048] bg-[#faf8f5] dark:bg-[#0b0f17]/90 z-10 relative">
           <div className="flex items-center gap-2">
             <span className="flex h-2 w-2 relative">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            <span className="text-[11px] font-mono text-slate-700 dark:text-slate-300 font-medium">
-              Active Workflow: <span className="text-blue-600 dark:text-blue-400 font-semibold">{template.label}</span>
+            <span className="text-xs text-stone-700 dark:text-slate-300 font-medium">
+              {template.label}
             </span>
           </div>
 
-          {/* Canvas Node Count Indicator */}
-          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+          <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-slate-400 font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span className="text-slate-600 dark:text-slate-300 font-semibold">{template.nodes?.length || 0} Nodes Configured</span>
+            <span className="text-stone-600 dark:text-slate-300 font-semibold">{template.nodes?.length || 0} Steps</span>
           </div>
         </div>
 
-        {/* SVG Canvas Graph Auto-Centered & Fitted */}
+        {/* Clean Horizontal Step-by-Step Bead Timeline */}
         <div
           ref={containerRef}
-          className="p-4 sm:p-6 overflow-x-auto overflow-y-hidden flex items-center justify-start sm:justify-center relative bg-slate-50/50 dark:bg-[#0b0f17]/40 select-none"
+          className="py-4 px-2 sm:px-4 relative bg-[#faf8f5]/40 dark:bg-[#0b0f17]/40 select-none"
         >
-          <div
-            style={{ transform: 'scale(0.85)', transformOrigin: 'top center' }}
-            className="shrink-0"
-          >
-            <svg className="w-[980px] h-[240px] overflow-visible">
-              {/* Edge Connectors */}
-              {template.edges.map((edge, idx) => {
-                const fromNode = template.nodes.find(n => n.id === edge.from)
-                const toNode = template.nodes.find(n => n.id === edge.to)
-                if (!fromNode || !toNode) return null
-
-                const startX = fromNode.x + nodeWidth
-                const startY = fromNode.y + nodeHeight / 2
-                const endX = toNode.x
-                const endY = toNode.y + nodeHeight / 2
-                const midX = (startX + endX) / 2
-
-                const pathData = `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`
-
-                return (
-                  <g key={idx}>
-                    {/* Glow Line */}
-                    <path
-                      d={pathData}
-                      fill="none"
-                      stroke="#3b82f6"
-                      strokeWidth="3"
-                      strokeOpacity="0.2"
-                    />
-                    {/* Main Connector Line */}
-                    <path
-                      d={pathData}
-                      fill="none"
-                      stroke="#64748b"
-                      strokeWidth="2"
-                      strokeDasharray="4 2"
-                    />
-                    {/* Flow Pulse */}
-                    <circle r="3" fill="#3b82f6">
-                      <animateMotion
-                        path={pathData}
-                        dur="2.5s"
-                        repeatCount="indefinite"
-                      />
-                    </circle>
-                    {/* Edge Label */}
-                    {edge.label && (
-                      <text
-                        x={midX}
-                        y={(startY + endY) / 2 - 6}
-                        fill="#64748b"
-                        fontSize="9"
-                        fontFamily="monospace"
-                        textAnchor="middle"
-                      >
-                        {edge.label}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
-
-              {/* Interactive Clickable Nodes */}
-              {template.nodes.map((node, nIdx) => {
-                const isSelected = selectedNode?.id === node.id
-
-                return (
-                  <g
-                    key={`${template.id}_${node.id}`}
-                    transform={`translate(${node.x}, ${node.y})`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setSelectedNode(node)
-                    }}
-                    className="cursor-pointer group"
-                  >
-                    {/* Active Selected Halo */}
-                    {isSelected && (
-                      <rect
-                        x="-4"
-                        y="-4"
-                        width={nodeWidth + 8}
-                        height={nodeHeight + 8}
-                        rx="14"
-                        fill="none"
-                        stroke="#3b82f6"
-                        strokeWidth="2.5"
-                        strokeDasharray="4 2"
-                        className="animate-pulse"
-                      />
-                    )}
-
-                    {/* Node Box */}
-                    <rect
-                      width={nodeWidth}
-                      height={nodeHeight}
-                      rx="10"
-                      fill="currentColor"
-                      className={`text-white dark:text-[#182030] fill-current transition-all shadow-xs ${isSelected
-                        ? 'stroke-blue-500 shadow-md'
-                        : 'stroke-slate-300 dark:stroke-[#2b374c] group-hover:stroke-blue-400'
-                        }`}
-                      strokeWidth={isSelected ? '2' : '1.5'}
-                    />
-
-                    {/* Left Colored Accent Bar */}
-                    <rect
-                      x="0"
-                      y="0"
-                      width="4"
-                      height={nodeHeight}
-                      rx="2"
-                      fill={node.color}
-                    />
-
-                    {/* Icon Container */}
-                    <g transform="translate(10, 14)">
-                      <rect
-                        width="26"
-                        height="26"
-                        rx="6"
-                        fill={node.color}
-                        fillOpacity="0.15"
-                      />
-                      <foreignObject width="26" height="26">
-                        <div className="w-full h-full flex items-center justify-center pointer-events-none">
-                          <ToolLogo name={node.tool} className="w-4 h-4" />
-                        </div>
-                      </foreignObject>
-                    </g>
-
-                    {/* Text Content */}
-                    <text
-                      x="42"
-                      y="24"
-                      className="fill-slate-900 dark:fill-slate-100 select-none"
-                      fontSize="11"
-                      fontWeight="600"
-                      fontFamily="system-ui, -apple-system, sans-serif"
-                    >
-                      {node.title.length > 14 ? node.title.slice(0, 13) + '…' : node.title}
-                    </text>
-                    <text
-                      x="42"
-                      y="39"
-                      className="fill-slate-500 dark:fill-slate-400 select-none"
-                      fontSize="9.5"
-                      fontFamily="system-ui, -apple-system, sans-serif"
-                    >
-                      {node.subtitle.length > 16 ? node.subtitle.slice(0, 15) + '…' : node.subtitle}
-                    </text>
-
-                    {/* Status Check Badge */}
-                    <circle cx={nodeWidth - 10} cy="12" r="4" fill="#10b981" />
-                  </g>
-                )
-              })}
-            </svg>
-          </div>
+          <WorkflowStepTimeline
+            steps={template.nodes}
+            selectedStepId={selectedNode?.id}
+            onSelectStep={(node) => setSelectedNode(node)}
+          />
         </div>
       </div>
     </div>
@@ -932,7 +778,7 @@ function MarkdownRenderer({ content, className = '' }) {
   )
 }
 
-// ── n8n-Style Visual Branching Execution Canvas ──────────────────────────────
+// ── Horizontal Step-by-Step Timeline Execution View ──────────────────────────
 function NodeExecutionPipeline({ nodes }) {
   const [selectedNode, setSelectedNode] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
@@ -945,329 +791,129 @@ function NodeExecutionPipeline({ nodes }) {
     setTimeout(() => setCopiedId(null), 2000)
   }
 
-  // Calculate layout coordinates for nodes with authentic branching
-  const layoutNodes = nodes.map((node, idx) => {
-    let brand = node.tool || node.brand || 'zap'
-    let borderColor = 'border-l-blue-500'
-    let strokeColor = '#3B82F6'
-    let subtitle = node.subtitle || 'Active Step'
-
+  const normalizedSteps = nodes.map((node, idx) => {
     const nodeNameLower = `${node.name || ''} ${node.brand || ''} ${node.tool || ''}`.toLowerCase()
+    let brand = node.tool || node.brand || 'webhook'
+    let subtitle = node.subtitle || 'Ready'
 
-    if (nodeNameLower.includes('gemini') || nodeNameLower.includes('google')) {
-      brand = 'gemini'
-      borderColor = 'border-l-blue-500'
-      strokeColor = '#4285F4'
-      subtitle = 'Google Gemini'
+    if (nodeNameLower.includes('gemini')) {
+      brand = 'gemini'; subtitle = 'Google Gemini'
     } else if (nodeNameLower.includes('claude') || nodeNameLower.includes('anthropic')) {
-      brand = 'claude'
-      borderColor = 'border-l-amber-500'
-      strokeColor = '#D97706'
-      subtitle = 'Claude 3.5 Sonnet'
+      brand = 'claude'; subtitle = 'Claude 3.5 Sonnet'
     } else if (nodeNameLower.includes('openai') || nodeNameLower.includes('gpt')) {
-      brand = 'openai'
-      borderColor = 'border-l-emerald-500'
-      strokeColor = '#10A37F'
-      subtitle = 'OpenAI GPT-4o'
+      brand = 'openai'; subtitle = 'OpenAI GPT-4o'
     } else if (nodeNameLower.includes('telegram')) {
-      brand = 'telegram'
-      borderColor = 'border-l-sky-500'
-      strokeColor = '#229ED9'
-      subtitle = 'Telegram Bot API'
+      brand = 'telegram'; subtitle = 'Telegram'
     } else if (nodeNameLower.includes('postgres') || nodeNameLower.includes('vector') || nodeNameLower.includes('database')) {
-      brand = 'postgres'
-      borderColor = 'border-l-indigo-500'
-      strokeColor = '#336791'
-      subtitle = 'PGVector Database'
+      brand = 'postgres'; subtitle = 'Database'
     } else if (nodeNameLower.includes('sheet')) {
-      brand = 'sheet'
-      borderColor = 'border-l-emerald-500'
-      strokeColor = '#0F9D58'
-      subtitle = 'Google Sheets'
+      brand = 'sheet'; subtitle = 'Google Sheets'
     } else if (nodeNameLower.includes('calendar')) {
-      brand = 'calendar'
-      borderColor = 'border-l-blue-500'
-      strokeColor = '#4285F4'
-      subtitle = 'Google Calendar'
+      brand = 'calendar'; subtitle = 'Google Calendar'
     } else if (nodeNameLower.includes('slack')) {
-      brand = 'slack'
-      borderColor = 'border-l-pink-500'
-      strokeColor = '#EC4899'
-      subtitle = 'Slack Channel'
+      brand = 'slack'; subtitle = 'Slack'
     } else if (nodeNameLower.includes('linkedin')) {
-      brand = 'linkedin'
-      borderColor = 'border-l-blue-600'
-      strokeColor = '#0A66C2'
-      subtitle = 'LinkedIn API'
+      brand = 'linkedin'; subtitle = 'LinkedIn'
     } else if (nodeNameLower.includes('twitter') || nodeNameLower.includes('tweet') || nodeNameLower.includes(' x ')) {
-      brand = 'twitter'
-      borderColor = 'border-l-slate-700'
-      strokeColor = '#0F172A'
-      subtitle = 'Twitter/X API'
+      brand = 'twitter'; subtitle = 'X / Twitter'
     } else if (nodeNameLower.includes('hubspot') || nodeNameLower.includes('crm')) {
-      brand = 'hubspot'
-      borderColor = 'border-l-orange-500'
-      strokeColor = '#FF7A59'
-      subtitle = 'HubSpot CRM'
+      brand = 'hubspot'; subtitle = 'HubSpot CRM'
     } else if (nodeNameLower.includes('action center') || nodeNameLower.includes('escalat') || nodeNameLower.includes('hitl') || nodeNameLower.includes('human')) {
-      brand = 'action_center'
-      borderColor = 'border-l-indigo-500'
-      strokeColor = '#6366F1'
-      subtitle = 'Action Center'
+      brand = 'action_center'; subtitle = 'Action Center'
     } else if (nodeNameLower.includes('switch') || nodeNameLower.includes('filter') || nodeNameLower.includes('classifier') || nodeNameLower.includes('check')) {
-      brand = 'switch'
-      borderColor = 'border-l-emerald-500'
-      strokeColor = '#10B981'
-      subtitle = 'Switch Router'
+      brand = 'switch'; subtitle = 'Smart Check'
     } else if (nodeNameLower.includes('image') || nodeNameLower.includes('imagerouter')) {
-      brand = 'imagerouter'
-      borderColor = 'border-l-pink-500'
-      strokeColor = '#EC4899'
-      subtitle = 'ImageRouter AI'
+      brand = 'imagerouter'; subtitle = 'Image Generation'
     } else if (nodeNameLower.includes('clearbit')) {
-      brand = 'clearbit'
-      borderColor = 'border-l-blue-400'
-      strokeColor = '#3B82F6'
-      subtitle = 'Clearbit Enrichment'
+      brand = 'clearbit'; subtitle = 'Clearbit'
     } else if (nodeNameLower.includes('gmail') || nodeNameLower.includes('email') || nodeNameLower.includes('inbound')) {
-      brand = 'gmail'
-      borderColor = 'border-l-red-500'
-      strokeColor = '#EA4335'
-      subtitle = 'Gmail API'
-    }
-
-    // Positions
-    let x = 20 + idx * 210
-    let y = 65
-
-    // Check if branching (nodes 5 and 6 branch from node 4)
-    if (nodes.length >= 6) {
-      if (idx === 4) {
-        x = 20 + 3 * 210 + 200
-        y = 15 // Top branch
-      } else if (idx === 5) {
-        x = 20 + 3 * 210 + 200
-        y = 115 // Bottom branch
-      }
+      brand = 'gmail'; subtitle = 'Gmail'
     }
 
     return {
       ...node,
+      id: node.id || `step_${idx}`,
+      tool: brand,
       brand,
-      borderColor,
-      strokeColor,
+      title: node.name || node.title || node.label,
       subtitle: node.subtitle || subtitle,
-      x,
-      y,
     }
   })
 
-  const hasBranching = nodes.length >= 6
-
   return (
-    <div className="my-3 rounded-2xl border border-slate-200 dark:border-[#233048] bg-slate-50/80 dark:bg-[#0b0f17] overflow-hidden shadow-2xs">
+    <div className="my-3 rounded-2xl border border-[#e6dfd5] dark:border-[#233048] bg-white dark:bg-[#121826] overflow-hidden shadow-xs">
       {/* Header bar */}
-      <div className="px-3.5 py-2.5 bg-white dark:bg-[#121826] border-b border-slate-200 dark:border-[#233048] flex items-center justify-between">
+      <div className="px-4 py-2.5 bg-[#faf8f5] dark:bg-[#0b0f17]/90 border-b border-[#e6dfd5] dark:border-[#233048] flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="flex h-2 w-2 relative">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
-          <span className="tracking-wide uppercase text-[10px] text-slate-500 dark:text-slate-400 font-mono font-bold">
+          <span className="tracking-wide uppercase text-[10px] text-stone-600 dark:text-slate-400 font-semibold">
             Workflow Steps
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 rounded-full font-semibold">
+          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 rounded-full font-semibold">
             {nodes.length} Steps Ready
           </span>
         </div>
       </div>
 
-      {/* Horizontal n8n SVG Canvas with Branching */}
-      <div className="relative overflow-x-auto overflow-y-hidden bg-slate-50/50 dark:bg-[#0b0f17]/90 min-h-[190px] p-4 flex items-center">
-        <div className="relative min-w-[950px] h-[175px]">
-          {/* Connecting Bezier Wires */}
-          <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ minWidth: '950px', minHeight: '175px' }}>
-            <defs>
-              <linearGradient id="n8nGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#3B82F6" />
-                <stop offset="100%" stopColor="#10B981" />
-              </linearGradient>
-            </defs>
-
-            {/* Linear connections Node 1 -> Node 2 -> Node 3 -> Node 4 */}
-            {layoutNodes.map((node, idx) => {
-              if (hasBranching && idx >= 3) return null
-              if (!hasBranching && idx >= layoutNodes.length - 1) return null
-
-              const nextNode = layoutNodes[idx + 1]
-              if (!nextNode) return null
-
-              const startX = node.x + 180
-              const startY = node.y + 26
-              const endX = nextNode.x
-              const endY = nextNode.y + 26
-
-              return (
-                <g key={`wire-${idx}`}>
-                  <path
-                    d={`M ${startX} ${startY} C ${startX + 15} ${startY}, ${endX - 15} ${endY}, ${endX} ${endY}`}
-                    fill="none"
-                    stroke="#475569"
-                    strokeWidth="1.8"
-                    strokeDasharray="4 3"
-                    className="opacity-70"
-                  />
-                  <circle cx={startX} cy={startY} r="3" fill="#3B82F6" />
-                  <circle cx={endX} cy={endY} r="3" fill="#3B82F6" />
-                </g>
-              )
-            })}
-
-            {/* Branching from Node 4 to Node 5 (Top) & Node 6 (Bottom) */}
-            {hasBranching && layoutNodes[3] && layoutNodes[4] && layoutNodes[5] && (
-              <>
-                {/* Branch 1 to Top (Discrepancy) */}
-                <g>
-                  <path
-                    d={`M ${layoutNodes[3].x + 180} ${layoutNodes[3].y + 26} C ${layoutNodes[3].x + 220} ${layoutNodes[3].y + 26}, ${layoutNodes[4].x - 20} ${layoutNodes[4].y + 26}, ${layoutNodes[4].x} ${layoutNodes[4].y + 26}`}
-                    fill="none"
-                    stroke="#475569"
-                    strokeWidth="1.8"
-                    strokeDasharray="4 3"
-                    className="opacity-70"
-                  />
-                  <circle cx={layoutNodes[3].x + 180} cy={layoutNodes[3].y + 26} r="3" fill="#3B82F6" />
-                  <circle cx={layoutNodes[4].x} cy={layoutNodes[4].y + 26} r="3" fill="#3B82F6" />
-                  {/* Branch label text */}
-                  <text
-                    x={layoutNodes[3].x + 195}
-                    y={layoutNodes[3].y - 2}
-                    fill="#64748B"
-                    fontSize="9"
-                    fontFamily="monospace"
-                    className="select-none"
-                  >
-                    Discrepancy
-                  </text>
-                </g>
-
-                {/* Branch 2 to Bottom (Approved) */}
-                <g>
-                  <path
-                    d={`M ${layoutNodes[3].x + 180} ${layoutNodes[3].y + 26} C ${layoutNodes[3].x + 220} ${layoutNodes[3].y + 26}, ${layoutNodes[5].x - 20} ${layoutNodes[5].y + 26}, ${layoutNodes[5].x} ${layoutNodes[5].y + 26}`}
-                    fill="none"
-                    stroke="#475569"
-                    strokeWidth="1.8"
-                    strokeDasharray="4 3"
-                    className="opacity-70"
-                  />
-                  <circle cx={layoutNodes[5].x} cy={layoutNodes[5].y + 26} r="3" fill="#3B82F6" />
-                  {/* Branch label text */}
-                  <text
-                    x={layoutNodes[3].x + 195}
-                    y={layoutNodes[3].y + 48}
-                    fill="#64748B"
-                    fontSize="9"
-                    fontFamily="monospace"
-                    className="select-none"
-                  >
-                    Approved
-                  </text>
-                </g>
-              </>
-            )}
-          </svg>
-
-          {/* Node Cards */}
-          {layoutNodes.map((node) => {
-            const isSelected = selectedNode?.id === node.id
-
-            return (
-              <div
-                key={node.id}
-                onClick={() => setSelectedNode(isSelected ? null : node)}
-                style={{
-                  position: 'absolute',
-                  left: `${node.x}px`,
-                  top: `${node.y}px`,
-                  width: '180px',
-                }}
-                className={`bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] border-l-4 ${node.borderColor} rounded-xl px-2.5 py-2 shadow-2xs transition-all cursor-pointer select-none hover:shadow-xs hover:border-slate-300 dark:hover:border-slate-700 ${isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
-                  }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-md bg-slate-50 dark:bg-[#182234] border border-slate-100 dark:border-slate-800 flex items-center justify-center shrink-0">
-                      <ToolLogo name={node.brand} className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
-                        {node.name}
-                      </p>
-                      <p className="text-[9px] text-slate-400 truncate">
-                        {node.subtitle}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Green status indicator dot */}
-                  <div className="shrink-0 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)] block" />
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+      {/* Horizontal Circular Bead Timeline (Matches Landing Page) */}
+      <div className="bg-[#faf8f5]/40 dark:bg-[#0b0f17]/50 px-2 py-2 select-none">
+        <WorkflowStepTimeline
+          steps={normalizedSteps}
+          selectedStepId={selectedNode?.id}
+          onSelectStep={(step) => setSelectedNode(selectedNode?.id === step.id ? null : step)}
+        />
       </div>
 
-      {/* Selected Node Details Drawer */}
+      {/* Selected Step Details Drawer */}
       {selectedNode && (
-        <div className="p-3 bg-white dark:bg-[#121826] border-t border-slate-200 dark:border-[#233048] text-[11px] font-mono animate-in fade-in duration-150">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-[#1a2336]">
+        <div className="p-3 bg-white dark:bg-[#121826] border-t border-[#e6dfd5] dark:border-[#233048] text-[11px] font-mono animate-in fade-in duration-150">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-100 dark:border-[#1a2336]">
             <div className="flex items-center gap-2">
               <ToolLogo name={selectedNode.brand} className="w-3.5 h-3.5" />
-              <span className="font-bold text-slate-900 dark:text-white text-xs">{selectedNode.name}</span>
-              <span className="text-[10px] text-slate-400 font-mono">({selectedNode.duration_ms || 35}ms)</span>
+              <span className="font-bold text-stone-900 dark:text-white text-xs font-sans">{selectedNode.name || selectedNode.title}</span>
+              <span className="text-[10px] text-stone-400 font-mono">({selectedNode.duration_ms || 35}ms)</span>
             </div>
             <button
               onClick={() => setSelectedNode(null)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#182234]"
+              className="text-stone-400 hover:text-stone-600 dark:hover:text-slate-200 text-xs px-2 py-0.5 rounded bg-stone-100 dark:bg-[#182234] font-sans cursor-pointer"
             >
               Close
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            <div className="bg-slate-50 dark:bg-[#0b0f17] rounded-lg p-2 border border-slate-200 dark:border-[#233048]">
-              <div className="flex justify-between items-center mb-1 text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">
-                <span>Input Payload</span>
+            <div className="bg-[#faf8f5] dark:bg-[#0b0f17] rounded-lg p-2 border border-[#e6dfd5] dark:border-[#233048]">
+              <div className="flex justify-between items-center mb-1 text-[10px] text-stone-500 dark:text-slate-400 font-bold uppercase font-sans">
+                <span>Step Input</span>
                 <button
                   onClick={() => handleCopy(`in_${selectedNode.id}`, selectedNode.input_data || { action: 'trigger_inbound' })}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="text-stone-400 hover:text-stone-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   {copiedId === `in_${selectedNode.id}` ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                 </button>
               </div>
-              <pre className="overflow-x-auto max-h-28 text-[10px] text-slate-700 dark:text-slate-300 font-mono">
+              <pre className="overflow-x-auto max-h-28 text-[10px] text-stone-700 dark:text-slate-300 font-mono">
                 {JSON.stringify(selectedNode.input_data || { source: selectedNode.brand, status: 'validated' }, null, 2)}
               </pre>
             </div>
 
-            <div className="bg-slate-50 dark:bg-[#0b0f17] rounded-lg p-2 border border-slate-200 dark:border-[#233048]">
-              <div className="flex justify-between items-center mb-1 text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">
-                <span>Output Result</span>
+            <div className="bg-[#faf8f5] dark:bg-[#0b0f17] rounded-lg p-2 border border-[#e6dfd5] dark:border-[#233048]">
+              <div className="flex justify-between items-center mb-1 text-[10px] text-stone-500 dark:text-slate-400 font-bold uppercase font-sans">
+                <span>Step Result</span>
                 <button
                   onClick={() => handleCopy(`out_${selectedNode.id}`, selectedNode.output_data || { result: 'success' })}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="text-stone-400 hover:text-stone-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   {copiedId === `out_${selectedNode.id}` ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                 </button>
               </div>
-              <pre className="overflow-x-auto max-h-28 text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
-                {JSON.stringify(selectedNode.output_data || { executionStatus: 'OK', recordsProcessed: 1 }, null, 2)}
+              <pre className="overflow-x-auto max-h-28 text-[10px] text-emerald-700 dark:text-emerald-400 font-mono">
+                {JSON.stringify(selectedNode.output_data || { status: 'OK', processed: 1 }, null, 2)}
               </pre>
             </div>
           </div>
@@ -1754,7 +1400,7 @@ export default function CopilotPage() {
                   </>
                 ) : (
                   <>
-                    <Zap className="w-3.5 h-3.5" />
+                    <Activity className="w-3.5 h-3.5" />
                     <span>Authorize & Connect</span>
                   </>
                 )}
@@ -1770,14 +1416,14 @@ export default function CopilotPage() {
         <div className="flex-1 px-4 py-8 md:py-12 flex flex-col items-center justify-start max-w-4xl mx-auto w-full pb-16">
           {/* Centered Heading */}
           <div className="flex flex-col items-center text-center gap-3 mb-6">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500/10 to-blue-500/10 dark:bg-[#182234] border border-purple-200/50 dark:border-purple-900/40 p-2.5 shadow-sm flex items-center justify-center">
+            <div className="w-16 h-16 rounded-2xl bg-[#faf8f5] dark:bg-[#182234] border border-[#e6dfd5] dark:border-amber-500/30 p-2.5 shadow-sm flex items-center justify-center">
               <img src="/robot.png" alt="Bot" className="w-full h-full object-contain" />
             </div>
-            <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white">What do you want to automate?</h2>
+            <h2 className="text-xl md:text-2xl font-bold text-stone-900 dark:text-white">What do you want to automate?</h2>
           </div>
 
           {/* Clean Prompt Card */}
-          <div className="w-full bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] focus-within:border-blue-500 rounded-2xl p-3 sm:p-4 shadow-md dark:shadow-xl transition-all relative">
+          <div className="w-full bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] focus-within:border-amber-500 dark:focus-within:border-amber-500 rounded-2xl p-3 sm:p-4 shadow-md dark:shadow-xl transition-all relative">
             {/* Hidden File Input for attachments */}
             <input
               type="file"
@@ -2109,7 +1755,7 @@ export default function CopilotPage() {
                                   {executingInlineId === msg.id ? (
                                     <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-500" />
                                   ) : (
-                                    <Zap className="w-3.5 h-3.5 text-amber-500" />
+                                    <Activity className="w-3.5 h-3.5 " />
                                   )}
                                   <span>{executingInlineId === msg.id ? 'Running Workflow...' : 'Execute Live Run'}</span>
                                 </button>

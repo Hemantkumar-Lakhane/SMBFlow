@@ -4,7 +4,7 @@
  */
 import React, { useState } from 'react'
 import {
-  Search, Sparkles, Database, CheckCircle, AlertTriangle, Clock,
+  Search, Activity, Database, CheckCircle, AlertTriangle, Clock,
   User, ExternalLink, ArrowRight, CornerDownLeft, ShieldCheck, ChevronRight,
   Layers, Bookmark, FileText
 } from 'lucide-react'

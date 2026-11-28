@@ -4,13 +4,15 @@
  */
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, Check } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle, CheckCircle2, Loader2, Check, Sun, Moon } from 'lucide-react'
 import { createApiClient } from '../api/client'
 import { createAuthService } from '../api/services/auth.service'
+import { useTheme } from '../contexts/ThemeContext'
 
 const MIN_LEN = 8
 
 export default function ResetPasswordPage() {
+  const { isDark, toggle: toggleTheme } = useTheme()
   const [params] = useSearchParams()
   const token = (params.get('token') || '').trim()
 
@@ -58,8 +60,17 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
+    <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0b0f17] flex items-center justify-center p-4 relative transition-colors">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Switch to Warm Light Mode' : 'Switch to Dark Mode'}
+        className="absolute top-4 right-4 p-2 rounded-xl bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] text-stone-700 dark:text-amber-300 hover:bg-stone-100 dark:hover:bg-[#182234] transition-colors cursor-pointer shadow-xs"
+      >
+        {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
+
+      <div className="w-full max-w-sm animate-fade-up">
         <div className="flex items-center justify-center mb-8">
           <img 
             src="/isolatelogo.svg" 
@@ -68,7 +79,7 @@ export default function ResetPasswordPage() {
           />
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
+        <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl p-8 shadow-sm">
           {done ? (
             <>
               <div className="flex items-center gap-2.5 mb-3">

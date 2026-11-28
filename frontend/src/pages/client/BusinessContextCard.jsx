@@ -5,7 +5,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   Briefcase, Save, RefreshCw, Check, AlertCircle, Loader2,
-  FileCode, Sparkles, Building, Target, Compass, FileText, ArrowRight
+  FileCode, Activity, Building, Target, Compass, FileText, ArrowRight
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 

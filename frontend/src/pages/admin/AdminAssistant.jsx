@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Bot, Sparkles, Send, RefreshCw, Cpu, Zap, Activity,
+  Bot, Send, RefreshCw, Cpu, Activity,
   ShieldAlert, Database, Layers, ArrowRight, CheckCircle2,
   AlertTriangle, Radio, Terminal, Copy, Check, Plus,
   Server, GitBranch, ArrowUpRight, Play, ExternalLink
@@ -51,7 +51,7 @@ const ADMIN_QUICK_ACTIONS = [
     title: 'Generate Multi-Agent DAG',
     shortTitle: 'Generate DAG',
     subtitle: 'Synthesize custom workflow for catalog',
-    icon: Sparkles,
+    icon: Activity,
     accent: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
     prompt: 'Design a high-throughput autonomous multi-agent pipeline for Patient Intake with verification and emergency escalation.',
     category: 'Builder',

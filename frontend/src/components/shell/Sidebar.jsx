@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   Inbox, Workflow, Plug, CreditCard, FileSearch, LayoutDashboard, Users,
   Activity, LogOut, Building2, GitBranch, FileText, Cpu,
-  ReceiptText, Layers, Zap, User, Cloud, Box, ChevronRight, Plus, Search,
+  ReceiptText, Layers, User, Cloud, Box, ChevronRight, Plus, Search,
   Terminal, AlertTriangle, DollarSign, Receipt, Compass, Settings, ShieldCheck,
   X
 } from 'lucide-react'
@@ -63,7 +63,7 @@ const adminNav = [
       { label: 'Workflow DAG Builder', to: '/workflows/builder',            icon: Workflow },
       { label: 'Workflow Catalog',     to: '/admin/workflows/catalog',     icon: Layers },
       { label: 'Workflow Assignments', to: '/admin/workflows/assignments', icon: GitBranch, badgeKey: 'workflow_assignments' },
-      { label: 'Execution Runs',        to: '/admin/runs',                  icon: Zap },
+      { label: 'Execution Runs',        to: '/admin/runs',                  icon: Activity },
     ],
   },
   {

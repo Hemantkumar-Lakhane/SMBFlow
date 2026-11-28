@@ -7855,6 +7855,14 @@ async def exchange_google_meet_code(
             )
             if token_resp.status_code == 200:
                 token_data = token_resp.json()
+                granted_scopes = [s.strip() for s in str(token_data.get("scope") or "").split() if s.strip()]
+                has_workspace_scope = any(
+                    k in " ".join(granted_scopes).lower()
+                    for k in ("gmail", "calendar", "drive", "meetings", "documents", "spreadsheets")
+                )
+                if not has_workspace_scope:
+                    raise HTTPException(400, "No Google Workspace or Meet permissions were granted.")
+
                 from integrations.key_vault import encrypt_credentials
                 encrypted = encrypt_credentials(token_data)
 
@@ -7872,16 +7880,23 @@ async def exchange_google_meet_code(
                         display_name="Google Workspace & Meet",
                         auth_type="oauth2",
                         encrypted_credentials=encrypted,
-                        config={"scopes": token_data.get("scope", "").split()},
+                        config={"scopes": granted_scopes, "granted_scopes": " ".join(granted_scopes)},
                         status="connected",
                         created_at=datetime.utcnow(),
                     )
                     db.add(conn)
                 else:
                     conn.encrypted_credentials = encrypted
+                    conn.config = {**(conn.config or {}), "scopes": granted_scopes, "granted_scopes": " ".join(granted_scopes)}
                     conn.status = "connected"
                     conn.updated_at = datetime.utcnow()
                 await db.commit()
+                try:
+                    from core.redis_cache import cache as _redis_cache
+                    for _p in ("cache:connections:", "cache:connections:v2:", "cache:connections:v3:", "cache:connections:v4:"):
+                        await _redis_cache.delete(f"{_p}{org_uuid}")
+                except Exception:
+                    pass
                 print(f"[Meeting Intelligence OAuth] ✅ Google OAuth token exchange successful for org {org_uuid}!", flush=True)
                 return {"status": "connected", "message": "Google Workspace & Meet connected successfully!"}
             else:

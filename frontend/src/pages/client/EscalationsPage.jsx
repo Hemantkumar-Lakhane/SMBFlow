@@ -8,7 +8,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Inbox, CheckCircle2, XCircle, AlertTriangle, ArrowRight,
-  Sparkles, Mail, Rocket, RefreshCw, Layers, ShieldCheck,
+  Activity, Mail, Rocket, RefreshCw, Layers, ShieldCheck,
   Calendar, ExternalLink, Sliders, Clock, Play, ShieldAlert,
   Plus, Send, Check, X
 } from 'lucide-react'

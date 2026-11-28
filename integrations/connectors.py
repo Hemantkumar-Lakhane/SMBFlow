@@ -1114,7 +1114,25 @@ class GenericRESTConnector(BaseConnector):
             raise
 
     async def health_check(self) -> bool:
-        return bool(self._base_url and self._api_key)
+        if not (self._base_url and self._api_key):
+            return False
+        try:
+            import ipaddress, socket, urllib.parse
+            parsed = urllib.parse.urlparse(self._base_url)
+            if parsed.scheme != "https" or not parsed.hostname:
+                return False
+            for info in socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM):
+                ip_obj = ipaddress.ip_address(info[4][0])
+                if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
+                    return False
+            async with httpx.AsyncClient(timeout=8) as client:
+                resp = await client.get(
+                    self._base_url,
+                    headers={self._auth_header: f"{self._auth_prefix} {self._api_key}"},
+                )
+                return resp.status_code < 500
+        except Exception:
+            return False
 
 
 class RecallAIConnector(BaseConnector):

@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Building2, Users, Zap, AlertTriangle, DollarSign, RefreshCw,
+  Building2, Users, AlertTriangle, DollarSign, RefreshCw,
   TrendingUp, Activity, ArrowRight, CheckCircle2, XCircle,
   BarChart3, Cpu, Shield, Clock, ArrowUpRight
 } from 'lucide-react'
@@ -242,7 +242,7 @@ export default function AdminPlatformOverview() {
           icon={TrendingUp} accent="green" loading={loading}
           sub="active DAG assignments" onClick={() => navigate('/admin/workflows/assignments')} />
         <KpiCard label="Runs Today" value={fmt(m.runs_today, '0')}
-          icon={Zap} accent="slate" loading={loading}
+          icon={Activity} accent="slate" loading={loading}
           sub={`${fmt(m.total_runs, '0')} all-time executions`} onClick={() => navigate('/admin/runs')} />
         <KpiCard label="Pending Exceptions" value={fmt(m.pending_exceptions, '0')}
           icon={AlertTriangle} accent={m.pending_exceptions > 0 ? 'red' : 'slate'} loading={loading}

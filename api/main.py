@@ -101,91 +101,116 @@ _active_orchestrators: dict[str, Any] = {}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup: ensure DB tables exist, seed super-admin, recover stuck workflows."""
+    from sqlalchemy import text as _sql_text
     from core.database import engine
     from core.state_manager import Base
     # Also ensure the new billing/entitlement models are created
     from db.models.core import Base as OrgBase  # noqa: F401 — triggers create_all for new tables
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.run_sync(OrgBase.metadata.create_all)
-
-    # Additive, idempotent column migrations. create_all() only creates missing
-    # TABLES — it never adds a column to a table that already exists — so any
-    # database provisioned before this column existed needs an explicit ALTER.
-    # These are safe to run on every boot: nullable, IF NOT EXISTS, no data loss.
+    # Fast single-query schema & column check before running slow per-table metadata inspection
+    # (saves ~30-35s on remote Postgres/Supabase when tables & columns already exist).
+    expected_tables = set(Base.metadata.tables.keys()) | set(OrgBase.metadata.tables.keys())
+    required_cols = {
+        "agent_run_records.output_data",
+        "users.avatar_url",
+        "workflow_instances.organization_id",
+        "workflow_instances.trigger_payload",
+        "workflow_catalog.scope",
+        "workflow_catalog.industry",
+    }
+    missing_tables = expected_tables
+    missing_cols = required_cols
     try:
-        from sqlalchemy import text as _sql_text
-        async with engine.begin() as _mconn:
-            await _mconn.execute(_sql_text(
-                "ALTER TABLE agent_run_records "
-                "ADD COLUMN IF NOT EXISTS output_data JSONB"
-            ))
-            await _mconn.execute(_sql_text(
-                "ALTER TABLE users "
-                "ADD COLUMN IF NOT EXISTS avatar_url TEXT"
-            ))
-        log.info("Schema check: agent_run_records.output_data and users.avatar_url present")
-    except Exception as _mig_err:
-        # Non-fatal: the app still runs; per-node structured output just won't
-        # persist to the normalized table until this column exists.
-        log.error("Additive column migration failed (non-fatal)", error=str(_mig_err))
+        async with engine.begin() as conn:
+            t_res = await conn.execute(
+                _sql_text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
+            )
+            existing_tables = {row[0] for row in t_res.fetchall()}
+            missing_tables = expected_tables - existing_tables
 
-    # Migration: ensure workflow_instances has organization_id and trigger_payload
-    try:
-        from sqlalchemy import text as _sql_text
-        async with engine.begin() as _mconn:
-            await _mconn.execute(_sql_text(
-                "ALTER TABLE workflow_instances "
-                "ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE"
-            ))
-            await _mconn.execute(_sql_text(
-                "ALTER TABLE workflow_instances "
-                "ADD COLUMN IF NOT EXISTS trigger_payload JSONB NOT NULL DEFAULT '{}'::jsonb"
-            ))
-            await _mconn.execute(_sql_text(
-                """
-                DO $$
-                BEGIN
-                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'workflow_instances' AND column_name = 'tenant_id') THEN
-                        UPDATE workflow_instances SET organization_id = tenant_id WHERE organization_id IS NULL AND tenant_id IS NOT NULL;
-                    END IF;
-                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'workflow_instances' AND column_name = 'trigger_signal') THEN
-                        UPDATE workflow_instances SET trigger_payload = trigger_signal WHERE trigger_payload IS NULL AND trigger_signal IS NOT NULL;
-                    END IF;
-                END $$;
-                """
-            ))
-        log.info("Schema check: workflow_instances.organization_id + trigger_payload present")
-    except Exception as _wi_mig_err:
-        log.error("Workflow instances column migration failed (non-fatal)", error=str(_wi_mig_err))
+            if not missing_tables:
+                c_res = await conn.execute(_sql_text(
+                    "SELECT table_name || '.' || column_name "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema = 'public' "
+                    "AND table_name IN ('agent_run_records', 'users', 'workflow_instances', 'workflow_catalog')"
+                ))
+                existing_cols = {row[0] for row in c_res.fetchall()}
+                missing_cols = required_cols - existing_cols
+    except Exception as _ProbeErr:
+        log.warning("Fast schema probe failed; running full schema checks", error=str(_ProbeErr))
 
-    # Migration 004: workflow_catalog scope + industry columns (idempotent)
-    try:
-        from sqlalchemy import text as _sql_text
-        async with engine.begin() as _mconn:
-            # Add scope column (GLOBAL by default — backward-compatible)
-            await _mconn.execute(_sql_text(
-                "ALTER TABLE workflow_catalog "
-                "ADD COLUMN IF NOT EXISTS scope VARCHAR(20) NOT NULL DEFAULT 'GLOBAL'"
-            ))
-            # Add industry column (nullable — GLOBAL workflows have no industry)
-            await _mconn.execute(_sql_text(
-                "ALTER TABLE workflow_catalog "
-                "ADD COLUMN IF NOT EXISTS industry VARCHAR(100)"
-            ))
-            # Indexes for efficient filtering
-            await _mconn.execute(_sql_text(
-                "CREATE INDEX IF NOT EXISTS idx_workflow_catalog_scope "
-                "ON workflow_catalog(scope)"
-            ))
-            await _mconn.execute(_sql_text(
-                "CREATE INDEX IF NOT EXISTS idx_workflow_catalog_industry "
-                "ON workflow_catalog(industry)"
-            ))
-        log.info("Schema check: workflow_catalog.scope + industry columns present")
-    except Exception as _scope_mig_err:
-        log.error("Workflow scope migration failed (non-fatal)", error=str(_scope_mig_err))
+    if missing_tables:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(OrgBase.metadata.create_all)
+
+    # Additive, idempotent column migrations — only run if any required column is missing.
+    if missing_tables or missing_cols & {"agent_run_records.output_data", "users.avatar_url"}:
+        try:
+            async with engine.begin() as _mconn:
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE agent_run_records "
+                    "ADD COLUMN IF NOT EXISTS output_data JSONB"
+                ))
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN IF NOT EXISTS avatar_url TEXT"
+                ))
+            log.info("Schema check: agent_run_records.output_data and users.avatar_url present")
+        except Exception as _mig_err:
+            log.error("Additive column migration failed (non-fatal)", error=str(_mig_err))
+
+    if missing_tables or missing_cols & {"workflow_instances.organization_id", "workflow_instances.trigger_payload"}:
+        try:
+            async with engine.begin() as _mconn:
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE workflow_instances "
+                    "ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE"
+                ))
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE workflow_instances "
+                    "ADD COLUMN IF NOT EXISTS trigger_payload JSONB NOT NULL DEFAULT '{}'::jsonb"
+                ))
+                await _mconn.execute(_sql_text(
+                    """
+                    DO $$
+                    BEGIN
+                        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'workflow_instances' AND column_name = 'tenant_id') THEN
+                            UPDATE workflow_instances SET organization_id = tenant_id WHERE organization_id IS NULL AND tenant_id IS NOT NULL;
+                        END IF;
+                        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'workflow_instances' AND column_name = 'trigger_signal') THEN
+                            UPDATE workflow_instances SET trigger_payload = trigger_signal WHERE trigger_payload IS NULL AND trigger_signal IS NOT NULL;
+                        END IF;
+                    END $$;
+                    """
+                ))
+            log.info("Schema check: workflow_instances.organization_id + trigger_payload present")
+        except Exception as _wi_mig_err:
+            log.error("Workflow instances column migration failed (non-fatal)", error=str(_wi_mig_err))
+
+    if missing_tables or missing_cols & {"workflow_catalog.scope", "workflow_catalog.industry"}:
+        try:
+            async with engine.begin() as _mconn:
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE workflow_catalog "
+                    "ADD COLUMN IF NOT EXISTS scope VARCHAR(20) NOT NULL DEFAULT 'GLOBAL'"
+                ))
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE workflow_catalog "
+                    "ADD COLUMN IF NOT EXISTS industry VARCHAR(100)"
+                ))
+                await _mconn.execute(_sql_text(
+                    "CREATE INDEX IF NOT EXISTS idx_workflow_catalog_scope "
+                    "ON workflow_catalog(scope)"
+                ))
+                await _mconn.execute(_sql_text(
+                    "CREATE INDEX IF NOT EXISTS idx_workflow_catalog_industry "
+                    "ON workflow_catalog(industry)"
+                ))
+            log.info("Schema check: workflow_catalog.scope + industry columns present")
+        except Exception as _scope_mig_err:
+            log.error("Workflow scope migration failed (non-fatal)", error=str(_scope_mig_err))
 
     # Initialize Redis pub/sub & query cache layer
     await redis_pubsub.connect()
@@ -194,61 +219,81 @@ async def lifespan(app: FastAPI):
     await redis_cache.connect()
     log.info("Redis data cache initialized")
 
-    # Sync workflow catalog from DAG files (idempotent — only inserts missing entries)
-    try:
-        from core.workflow_catalog_sync import sync_workflow_catalog, sync_plan_entitlements_for_new_workflows
-        from db.seed.plans_seed import seed_plans_and_catalog
-        _catalog_session = await get_raw_session()
-        async with _catalog_session:
-            await seed_plans_and_catalog(_catalog_session)
-            sync_result = await sync_workflow_catalog(_catalog_session)
-            await sync_plan_entitlements_for_new_workflows(_catalog_session)
-            log.info("Workflow catalog and plans seed complete", **sync_result)
-    except Exception as _sync_err:
-        log.warning("Workflow catalog sync failed (non-fatal)", error=str(_sync_err))
+    async def _run_catalog_seed_and_recovery():
+        try:
+            from core.workflow_catalog_sync import sync_workflow_catalog, sync_plan_entitlements_for_new_workflows
+            from db.seed.plans_seed import seed_plans_and_catalog
+            _catalog_session = await get_raw_session()
+            async with _catalog_session:
+                await seed_plans_and_catalog(_catalog_session)
+                sync_result = await sync_workflow_catalog(_catalog_session)
+                await sync_plan_entitlements_for_new_workflows(_catalog_session)
+                log.info("Workflow catalog and plans seed complete", **sync_result)
+        except Exception as _sync_err:
+            log.warning("Workflow catalog sync failed (non-fatal)", error=str(_sync_err))
 
-    # Seed super-admin from env
-    _admin_email = os.getenv("ADMIN_EMAIL", "admin@smbflow.com")
-    _admin_pw    = os.getenv("ADMIN_PASSWORD", "admin123")
-    _admin_name  = os.getenv("ADMIN_FULL_NAME", "Isolate Admin")
-    try:
-        session = await get_raw_session()
-        async with session:
-            existing = await crud.get_user_by_email(session, _admin_email)
-            if not existing:
-                await crud.create_user(
-                    session,
-                    email=_admin_email,
-                    password_hash=hash_password(_admin_pw),
-                    full_name=_admin_name,
-                    role="super_admin",
-                    tenant_id=None,
-                )
-                log.info("Super-admin seeded", email=_admin_email)
-    except Exception as _seed_err:
-        log.error("Admin seed failed (non-fatal)", error=str(_seed_err))
-
-    # Startup recovery: mark workflows interrupted by a previous crash as failed
-    try:
-        recovery_db = await get_raw_session()
-        async with recovery_db:
-            all_instances = await crud.list_workflow_instances(recovery_db, limit=1000)
-            stuck = [w for w in all_instances if w.status == "running"]
-            if stuck:
-                for w in stuck:
-                    await crud.update_workflow_status(
-                        recovery_db, str(w.id), "failed",
-                        error=(
-                            "Server restart detected: workflow interrupted mid-execution. "
-                            "Re-trigger from the dashboard if needed."
-                        ),
+        _admin_email = os.getenv("ADMIN_EMAIL", "admin@smbflow.com")
+        _admin_pw = os.getenv("ADMIN_PASSWORD", "admin123")
+        _admin_name = os.getenv("ADMIN_FULL_NAME", "Isolate Admin")
+        try:
+            session = await get_raw_session()
+            async with session:
+                existing = await crud.get_user_by_email(session, _admin_email)
+                if not existing:
+                    await crud.create_user(
+                        session,
+                        email=_admin_email,
+                        password_hash=hash_password(_admin_pw),
+                        full_name=_admin_name,
+                        role="super_admin",
+                        tenant_id=None,
                     )
-                log.warning(
-                    "Startup recovery: marked interrupted workflows as failed",
-                    count=len(stuck),
+                    log.info("Super-admin seeded", email=_admin_email)
+        except Exception as _seed_err:
+            log.error("Admin seed failed (non-fatal)", error=str(_seed_err))
+
+        try:
+            from core.state_manager import WorkflowInstance as _WI
+            recovery_db = await get_raw_session()
+            async with recovery_db:
+                res = await recovery_db.execute(
+                    select(_WI).where(_WI.status == "running")
                 )
-    except Exception as _rec_err:
-        log.warning("Startup recovery failed (non-fatal)", error=str(_rec_err))
+                stuck = res.scalars().all()
+                if stuck:
+                    for w in stuck:
+                        await crud.update_workflow_status(
+                            recovery_db, str(w.id), "failed",
+                            error=(
+                                "Server restart detected: workflow interrupted mid-execution. "
+                                "Re-trigger from the dashboard if needed."
+                            ),
+                        )
+                    log.warning(
+                        "Startup recovery: marked interrupted workflows as failed",
+                        count=len(stuck),
+                    )
+        except Exception as _rec_err:
+            log.warning("Startup recovery failed (non-fatal)", error=str(_rec_err))
+
+    # Only block startup on catalog/plan seeding when the DB is brand-new/empty.
+    # Otherwise run idempotent seed & recovery in the background so /api/v1/health responds in <5s.
+    _needs_blocking_seed = True
+    try:
+        async with engine.begin() as _cnt_conn:
+            cnt_res = await _cnt_conn.execute(_sql_text(
+                "SELECT (SELECT count(*) FROM billing_plans), (SELECT count(*) FROM workflow_catalog)"
+            ))
+            plans_cnt, wf_cnt = cnt_res.fetchone() or (0, 0)
+            _needs_blocking_seed = (plans_cnt == 0 or wf_cnt == 0)
+    except Exception:
+        _needs_blocking_seed = True
+
+    _startup_sync_task = None
+    if _needs_blocking_seed:
+        await _run_catalog_seed_and_recovery()
+    else:
+        _startup_sync_task = asyncio.create_task(_run_catalog_seed_and_recovery())
 
     # Start Email Event Detector
     global _email_detector
@@ -267,6 +312,12 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
+    if _startup_sync_task and not _startup_sync_task.done():
+        _startup_sync_task.cancel()
+        try:
+            await _startup_sync_task
+        except asyncio.CancelledError:
+            pass
     if "_email_detector" in globals() and _email_detector:
         await _email_detector.stop()
     await redis_pubsub.stop()
@@ -4686,7 +4737,7 @@ async def _execute_workflow_background(
     from core.rag_engine import RAGEngine
     from agents.base_agent import ToolRegistry
     from epi.epi_manager import EPIManager
-    from integrations.tool_registry_builder import build_registry
+    from integrations.tool_registry_builder import build_registry, register_google_mcp_tools
 
     db = await get_raw_session()
     async with db:
@@ -4694,6 +4745,10 @@ async def _execute_workflow_background(
             llm_router = LLMRouter()
             stored_creds = await _load_stored_credentials_for_workflow(db, tenant_config)
             tool_registry = build_registry(tenant_config, credentials=stored_creds)
+            try:
+                await register_google_mcp_tools(tool_registry, stored_creds)
+            except Exception:
+                pass
             state_manager = StateManager(session=db)
             rag_engine = RAGEngine(db_session=db, llm_router=llm_router)
 
@@ -4815,7 +4870,7 @@ async def _resume_workflow_background(
     from core.rag_engine import RAGEngine
     from agents.base_agent import ToolRegistry
     from epi.epi_manager import EPIManager
-    from integrations.tool_registry_builder import build_registry
+    from integrations.tool_registry_builder import build_registry, register_google_mcp_tools
 
     db = await get_raw_session()
     async with db:
@@ -4829,6 +4884,10 @@ async def _resume_workflow_background(
             llm_router = LLMRouter()
             stored_creds = await _load_stored_credentials_for_workflow(db, tenant_config)
             tool_registry = build_registry(tenant_config, credentials=stored_creds)
+            try:
+                await register_google_mcp_tools(tool_registry, stored_creds)
+            except Exception:
+                pass
             rag_engine = RAGEngine(db_session=db, llm_router=llm_router)
 
             async def _on_agent_run(rn_id: str, agent_run_data: dict) -> None:
@@ -4919,7 +4978,7 @@ async def _fork_workflow_background(
     from core.orchestrator import WorkflowOrchestrator
     from core.rag_engine import RAGEngine
     from epi.epi_manager import EPIManager
-    from integrations.tool_registry_builder import build_registry
+    from integrations.tool_registry_builder import build_registry, register_google_mcp_tools
 
     db = await get_raw_session()
     async with db:
@@ -4946,6 +5005,10 @@ async def _fork_workflow_background(
             llm_router = LLMRouter()
             stored_creds = await _load_stored_credentials_for_workflow(db, tenant_config)
             tool_registry = build_registry(tenant_config, credentials=stored_creds)
+            try:
+                await register_google_mcp_tools(tool_registry, stored_creds)
+            except Exception:
+                pass
             state_manager = StateManager(session=db)
             rag_engine = RAGEngine(db_session=db, llm_router=llm_router)
 

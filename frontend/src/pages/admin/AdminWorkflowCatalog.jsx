@@ -2,8 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Layers, Plus, RefreshCw, Search, XCircle,
-  Edit2, ToggleLeft, ToggleRight, Tag, Plug, Globe, Building2,
-  Sparkles, ArrowRight, Play, CheckCircle2, ShieldCheck,
+  Edit2, ToggleLeft, ToggleRight, Tag, Plug, Globe, Building2, ArrowRight, Play, CheckCircle2, ShieldCheck,
   Activity, ArrowUpRight, Filter, Trash2, AlertTriangle,
   CheckCircle, ExternalLink, Shield, Cpu, Terminal, PlayCircle, Loader2,
   Sliders, Info, FileText
@@ -256,7 +255,7 @@ function WorkflowTestCenterModal({ open, onClose, workflow, api }) {
   )
   const [inputEmailSubject, setInputEmailSubject] = useState('Quarterly Product Roadmap Review & Next Steps')
   const [inputEmailBody, setInputEmailBody] = useState('Team, please review the attached architecture proposal and submit feedback by tomorrow at 5 PM.')
-  const [inputJson, setInputJson] = useState('{\n  "sample_client": "Acme Corp",\n  "urgency": "high"\n}')
+  const [inputJson, setInputJson] = useState('{\n"sample_client": "Acme Corp",\n"urgency": "high"\n}')
 
   // Load real connections when modal opens
   useEffect(() => {
@@ -797,7 +796,7 @@ export default function AdminWorkflowCatalog() {
             onClick={() => navigate('/workflows/builder')}
             className="flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-[#121826] hover:bg-slate-100 dark:hover:bg-[#182234] border border-slate-200 dark:border-[#233048] text-slate-900 dark:text-slate-100 text-xs font-semibold rounded-xl transition-all shadow-2xs cursor-pointer"
           >
-            <Sparkles size={13} className="text-blue-500" />
+            <Activity size={13} className="" />
             <span>DAG Visual Builder</span>
           </button>
           <button

@@ -3,12 +3,13 @@
  * Dynamic brand logo resolver with fallback vectors.
  */
 import React, { useState, useEffect, useMemo } from 'react'
-import { Zap } from 'lucide-react'
+import { Activity } from 'lucide-react'
 
 export function normalizeToolKey(name) {
   if (!name) return ''
   const s = String(name).toLowerCase().trim()
 
+  if (s === 'google_workspace') return 'google_workspace'
   if (s.includes('gemini') || s.includes('google_ai') || s.includes('google ai') || s === 'google') return 'gemini'
   if (s.includes('claude') || s.includes('anthropic')) return 'claude'
   if (s.includes('openai') || s.includes('gpt') || s.includes('chatgpt') || s.includes('dall-e') || s.includes('dalle')) return 'openai'
@@ -218,6 +219,14 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
         <path d="M12 8v8M8 12h8" />
       </svg>
     ),
+    google_workspace: (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Google Workspace">
+        <path d="M21.8 12.2c0-.7-.06-1.4-.18-2.05H12v3.9h5.5a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.49z" fill="#4285F4" />
+        <path d="M12 22c2.75 0 5.06-.91 6.75-2.46l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.9v2.64A10 10 0 0 0 12 22z" fill="#34A853" />
+        <path d="M6.3 13.76A6 6 0 0 1 5.98 12c0-.61.11-1.2.32-1.76V7.6H2.9A10 10 0 0 0 2 12c0 1.61.39 3.14 1.09 4.4l3.21-2.64z" fill="#FBBC05" />
+        <path d="M12 6.04c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 2.99 14.74 2 12 2A10 10 0 0 0 2.9 7.6l3.4 2.64c.8-2.41 3.05-4.2 5.7-4.2z" fill="#EA4335" />
+      </svg>
+    ),
     google_docs: (
       <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Google Docs">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" fill="#4285F4" />
@@ -312,5 +321,5 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
     )
   }
 
-  return svgFallbacks[toolKey] || <Zap className={className} />
+  return svgFallbacks[toolKey] || <Activity className={className} />
 }

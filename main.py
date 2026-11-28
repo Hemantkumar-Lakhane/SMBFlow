@@ -92,12 +92,20 @@ def dashboard(config: str, llm_config: str):
 @cli.command()
 @click.option("--host", default="0.0.0.0")
 @click.option("--port", default=8000)
-@click.option("--reload", is_flag=True, default=True)
+@click.option("--reload/--no-reload", default=True)
 def api(host: str, port: int, reload: bool):
     """🌐 Start the FastAPI server."""
     import uvicorn
     click.echo(f"Starting OpsGrid API on {host}:{port}")
-    uvicorn.run("api.main:app", host=host, port=port, reload=reload)
+    uvicorn_kwargs = {"host": host, "port": port, "reload": reload}
+    if reload:
+        # Watch only backend Python source directories so uvicorn never scans
+        # frontend/node_modules, venv, evidence artifacts, or graphify-out.
+        candidate_dirs = ("api", "core", "agents", "integrations", "db", "epi", "admin")
+        reload_dirs = [d for d in candidate_dirs if Path(d).is_dir()]
+        if reload_dirs:
+            uvicorn_kwargs["reload_dirs"] = reload_dirs
+    uvicorn.run("api.main:app", **uvicorn_kwargs)
 
 
 @cli.command("list-workflows")

@@ -4,8 +4,9 @@
  */
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { Eye, EyeOff, AlertCircle, Loader2, ChevronDown } from 'lucide-react'
+import { Eye, EyeOff, AlertCircle, Loader2, ChevronDown, Sun, Moon } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { createApiClient } from '../api/client'
 import { createAuthService } from '../api/services/auth.service'
 
@@ -83,6 +84,7 @@ export default function SignupPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, token, loading: authLoading, login, provisionWorkspace, supabase, clearSessionExpired } = useAuth()
+  const { isDark, toggle: toggleTheme } = useTheme()
 
   // Google first-login onboarding state detection
   const isGoogleOnboarding = Boolean(token && user && user.requires_onboarding)
@@ -265,8 +267,16 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fafafa] flex flex-col items-center justify-center p-4 font-sans text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900">
-      
+    <div className="min-h-screen bg-[#faf8f5] dark:bg-[#0b0f17] flex flex-col items-center justify-center p-4 font-sans text-stone-800 dark:text-slate-100 antialiased relative transition-colors">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Switch to Warm Light Mode' : 'Switch to Dark Mode'}
+        className="absolute top-4 right-4 p-2 rounded-xl bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] text-stone-700 dark:text-amber-300 hover:bg-stone-100 dark:hover:bg-[#182234] transition-colors cursor-pointer shadow-xs"
+      >
+        {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
+
       {/* ── Brand Indicator ──────────────────────────────────────────────── */}
       <div className="mb-6 flex items-center justify-center">
         <img 
@@ -276,7 +286,7 @@ export default function SignupPage() {
         />
       </div>
 
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-md animate-fade-up">
 
         {/* ── Global Error Notification ──────────────────────────────────── */}
         {error && (

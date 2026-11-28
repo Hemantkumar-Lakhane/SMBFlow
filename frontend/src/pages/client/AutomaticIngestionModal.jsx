@@ -8,7 +8,7 @@
 import React, { useState, useEffect } from 'react'
 import {
   Radio, Copy, Check, RefreshCw, AlertCircle, CheckCircle2,
-  Clock, ArrowRight, ExternalLink, ShieldCheck, Zap,
+  Clock, ArrowRight, ExternalLink, ShieldCheck, Activity,
   Terminal, AlertTriangle, Layers, Play, CheckCircle, Video, Bot, Loader2
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
@@ -627,7 +627,7 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
                 className="px-3 py-1 bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/60 dark:hover:bg-violet-900/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                 title="Simulate incoming external webhook call"
               >
-                <Zap className="w-3.5 h-3.5" />
+                <Activity className="w-3.5 h-3.5" />
                 <span>{testingIngest ? 'Simulating Ingest...' : 'Simulate Ingest Webhook'}</span>
               </button>
             </div>
@@ -667,7 +667,7 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
                   onClick={handleTestIngest}
                   className="mt-3 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
-                  <Zap className="w-3.5 h-3.5" />
+                  <Activity className="w-3.5 h-3.5" />
                   <span>Send Test Webhook Now</span>
                 </button>
               </div>

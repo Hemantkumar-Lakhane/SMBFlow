@@ -5,7 +5,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import {
-  DollarSign, RefreshCw, TrendingUp, Zap,
+  DollarSign, RefreshCw, TrendingUp, Activity,
   CheckCircle2, AlertTriangle, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import { fmtCost } from '../../utils/helpers'
@@ -42,21 +42,21 @@ function fmtTokens(n) {
 // ── Stat card ─────────────────────────────────────────────────────────────────
 function StatCard({ label, value, icon: Icon, accent = 'blue', note }) {
   const accents = {
-    blue:   'bg-blue-50 text-blue-600',
-    green:  'bg-emerald-50 text-emerald-600',
-    orange: 'bg-orange-50 text-orange-600',
-    slate:  'bg-slate-100 text-slate-500',
+    blue:   'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400',
+    green:  'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400',
+    orange: 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400',
+    slate:  'bg-stone-100 dark:bg-[#182234] text-stone-500 dark:text-slate-400',
   }
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-col gap-2">
+    <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl p-4 shadow-xs flex flex-col gap-2 transition-colors">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-gray-500">{label}</p>
+        <p className="text-xs font-medium text-stone-500 dark:text-slate-400">{label}</p>
         <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${accents[accent]}`}>
           <Icon size={14} />
         </div>
       </div>
-      <p className="text-xl font-bold text-gray-900">{value ?? <span className="text-gray-300 text-base font-normal">No data</span>}</p>
-      {note && <p className="text-[11px] text-gray-400">{note}</p>}
+      <p className="text-xl font-bold text-stone-900 dark:text-white">{value ?? <span className="text-stone-300 dark:text-slate-600 text-base font-normal">No data</span>}</p>
+      {note && <p className="text-[11px] text-stone-400 dark:text-slate-500">{note}</p>}
     </div>
   )
 }
@@ -70,44 +70,44 @@ function WorkflowRow({ wf, rank }) {
   return (
     <>
       <tr
-        className={`border-b border-gray-100 hover:bg-gray-50 transition-colors ${hasDetails ? 'cursor-pointer' : ''}`}
+        className={`border-b border-[#e6dfd5]/60 dark:border-[#1a2336] hover:bg-[#faf8f5] dark:hover:bg-[#182234]/60 transition-colors ${hasDetails ? 'cursor-pointer' : ''}`}
         onClick={() => hasDetails && setExpanded(e => !e)}
       >
         <td className="px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 text-[10px] font-bold flex items-center justify-center shrink-0">
+            <span className="w-5 h-5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[10px] font-bold flex items-center justify-center shrink-0 border border-amber-200/70 dark:border-amber-800/50">
               {rank}
             </span>
             <div>
-              <p className="text-sm font-medium text-gray-900">
+              <p className="text-sm font-medium text-stone-900 dark:text-white">
                 {displayName}
               </p>
-              <p className="text-[11px] text-gray-400 font-mono">{wf.workflow_key}</p>
+              <p className="text-[11px] text-stone-400 dark:text-slate-500 font-mono">{wf.workflow_key}</p>
             </div>
           </div>
         </td>
         <td className="px-4 py-3 text-center">
-          <span className="text-sm font-semibold text-gray-900">{fmtRuns(wf.run_count)}</span>
-          <span className="text-xs text-gray-400 ml-1">run{wf.run_count !== 1 ? 's' : ''}</span>
+          <span className="text-sm font-semibold text-stone-900 dark:text-white">{fmtRuns(wf.run_count)}</span>
+          <span className="text-xs text-stone-400 dark:text-slate-500 ml-1">run{wf.run_count !== 1 ? 's' : ''}</span>
         </td>
         <td className="px-4 py-3 text-right">
           {wf.cost_usd != null
-            ? <span className="text-sm font-semibold text-gray-900">{fmtCost(wf.cost_usd)}</span>
-            : <span className="text-xs text-gray-400 italic">Not reported</span>}
+            ? <span className="text-sm font-semibold text-stone-900 dark:text-white">{fmtCost(wf.cost_usd)}</span>
+            : <span className="text-xs text-stone-400 dark:text-slate-500 italic">Not reported</span>}
         </td>
         <td className="px-4 py-3 text-center w-8">
           {hasDetails
-            ? (expanded ? <ChevronUp size={13} className="text-gray-400" /> : <ChevronDown size={13} className="text-gray-400" />)
+            ? (expanded ? <ChevronUp size={13} className="text-stone-400 dark:text-slate-500" /> : <ChevronDown size={13} className="text-stone-400 dark:text-slate-500" />)
             : null}
         </td>
       </tr>
       {expanded && hasDetails && (
-        <tr className="bg-slate-50 border-b border-gray-100">
+        <tr className="bg-[#faf8f5] dark:bg-[#0b0f17]/70 border-b border-[#e6dfd5]/60 dark:border-[#1a2336]">
           <td colSpan={4} className="px-8 py-2">
-            <div className="flex items-center gap-6 text-xs text-gray-500">
-              <span>Tokens in: <strong className="text-gray-700">{fmtTokens(wf.tokens_in)}</strong></span>
-              <span>Tokens out: <strong className="text-gray-700">{fmtTokens(wf.tokens_out)}</strong></span>
-              <span>Total qty: <strong className="text-gray-700">{fmtRuns(wf.total_quantity)}</strong></span>
+            <div className="flex items-center gap-6 text-xs text-stone-500 dark:text-slate-400">
+              <span>Tokens in: <strong className="text-stone-700 dark:text-slate-200">{fmtTokens(wf.tokens_in)}</strong></span>
+              <span>Tokens out: <strong className="text-stone-700 dark:text-slate-200">{fmtTokens(wf.tokens_out)}</strong></span>
+              <span>Total qty: <strong className="text-stone-700 dark:text-slate-200">{fmtRuns(wf.total_quantity)}</strong></span>
             </div>
           </td>
         </tr>
@@ -154,29 +154,31 @@ function BudgetSettings({ tenantId, api }) {
 
   if (loading) return null
   if (!settings) return (
-    <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
-      <h2 className="text-base font-bold text-gray-900 mb-2">AI Budget Settings</h2>
-      <p className="text-sm text-gray-400">No budget settings found. Run a workflow to initialize.</p>
+    <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl shadow-xs p-6 transition-colors">
+      <h2 className="text-base font-bold text-stone-900 dark:text-white mb-2">AI Budget Settings</h2>
+      <p className="text-sm text-stone-500 dark:text-slate-400">No budget settings found. Run a workflow to initialize.</p>
     </div>
   )
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6">
-      <h2 className="text-base font-bold text-gray-900 mb-4">AI Budget Settings</h2>
-      {success && <div className="mb-3 p-2.5 bg-green-50 border border-green-200 text-green-700 rounded-lg text-sm">{success}</div>}
-      {error   && <div className="mb-3 p-2.5 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">{error}</div>}
+    <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl shadow-xs p-6 transition-colors">
+      <h2 className="text-base font-bold text-stone-900 dark:text-white mb-4">AI Budget Settings</h2>
+      {success && <div className="mb-3 p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 rounded-lg text-sm">{success}</div>}
+      {error   && <div className="mb-3 p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-700 dark:text-red-300 rounded-lg text-sm">{error}</div>}
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">Optimization Level</label>
-          <div className="grid grid-cols-4 gap-2">
+          <label className="block text-sm font-medium text-stone-700 dark:text-slate-300 mb-2">Optimization Level</label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[0,1,2,3].map(n => {
               const labels = ['Max Accuracy','Balanced','Aggressive','Budget First']
               const active = settings?.optimization_level === n
               return (
                 <button key={n} onClick={() => setSettings(s => ({ ...s, optimization_level: n }))}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold border transition-colors ${
-                    active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'
+                  className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-stone-900 dark:bg-amber-600 text-white border-stone-900 dark:border-amber-500'
+                      : 'bg-[#faf8f5] dark:bg-[#0b0f17] text-stone-700 dark:text-slate-300 border-[#e6dfd5] dark:border-[#233048] hover:border-amber-400'
                   }`}>
                   {labels[n]}
                 </button>
@@ -185,21 +187,21 @@ function BudgetSettings({ tenantId, api }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100">
+        <div className="flex items-center justify-between p-3 bg-[#faf8f5] dark:bg-[#0b0f17] rounded-xl border border-[#e6dfd5] dark:border-[#233048]">
           <div>
-            <p className="text-sm font-medium text-gray-700">Semantic Caching</p>
-            <p className="text-xs text-gray-400 mt-0.5">Reduce costs by caching similar LLM responses</p>
+            <p className="text-sm font-medium text-stone-800 dark:text-slate-200">Semantic Caching</p>
+            <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">Reduce costs by caching similar AI responses</p>
           </div>
           <button
             onClick={() => setSettings(s => ({ ...s, enable_caching: !s.enable_caching }))}
-            className={`relative w-10 h-5 rounded-full transition-colors ${settings?.enable_caching ? 'bg-blue-600' : 'bg-gray-300'}`}
+            className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer ${settings?.enable_caching ? 'bg-amber-600' : 'bg-stone-300 dark:bg-slate-700'}`}
           >
             <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${settings?.enable_caching ? 'translate-x-5' : 'translate-x-0.5'}`} />
           </button>
         </div>
 
         <button onClick={save} disabled={saving}
-          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors">
+          className="px-5 py-2.5 bg-stone-900 hover:bg-stone-800 dark:bg-amber-600 dark:hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer">
           {saving ? 'Saving…' : 'Save Settings'}
         </button>
       </div>
@@ -245,13 +247,13 @@ export default function BudgetPage() {
   const breakdown = summary?.workflow_breakdown || []
 
   return (
-    <div className="p-6 bg-slate-50 dark:bg-[#0b0f17] bg-dot-pattern text-slate-900 dark:text-slate-100 min-h-full font-sans transition-colors">
+    <div className="p-6 bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern text-stone-900 dark:text-slate-100 min-h-full font-sans transition-colors">
 
       {/* Header — title derived from org industry, not hardcoded */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{title}</h1>
+          <p className="text-sm text-stone-500 dark:text-slate-400 mt-0.5">
             Workflow usage and cost for your organization
           </p>
         </div>
@@ -260,21 +262,21 @@ export default function BudgetPage() {
           <select
             value={days}
             onChange={e => setDays(Number(e.target.value))}
-            className="px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:outline-none"
+            className="px-3 py-2 text-sm bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] text-stone-800 dark:text-slate-200 rounded-xl focus:outline-none"
           >
             <option value={7}>Last 7 days</option>
             <option value={30}>Last 30 days</option>
             <option value={90}>Last 90 days</option>
           </select>
           <button onClick={loadSummary} disabled={loading}
-            className="p-2 rounded-lg text-slate-500 bg-white border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50">
+            className="p-2 rounded-xl text-stone-500 dark:text-slate-400 bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] hover:bg-[#faf8f5] dark:hover:bg-[#182234] transition-colors disabled:opacity-50 cursor-pointer">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center gap-2 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+        <div className="mb-4 flex items-center gap-2 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 text-red-700 dark:text-red-300 rounded-xl text-sm">
           <AlertTriangle size={14} />{error}
         </div>
       )}
@@ -284,7 +286,7 @@ export default function BudgetPage() {
         <StatCard
           label="Total Workflow Runs"
           value={loading ? '…' : fmtRuns(runs)}
-          icon={Zap}
+          icon={Activity}
           accent="blue"
           note={`Last ${days} days`}
         />
@@ -305,24 +307,24 @@ export default function BudgetPage() {
       </div>
 
       {/* Usage table */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm mb-6">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="text-base font-bold text-gray-900">Workflow Usage Breakdown</h2>
-          <span className="text-xs text-gray-400">
+      <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl shadow-xs mb-6 overflow-hidden transition-colors">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#e6dfd5] dark:border-[#233048]">
+          <h2 className="text-base font-bold text-stone-900 dark:text-white">Workflow Usage Breakdown</h2>
+          <span className="text-xs text-stone-400 dark:text-slate-500">
             All workflows executed by your organization
           </span>
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center h-40 text-gray-400 text-sm">
+          <div className="flex items-center justify-center h-40 text-stone-400 dark:text-slate-500 text-sm">
             <RefreshCw size={14} className="animate-spin mr-2" /> Loading usage data…
           </div>
         ) : breakdown.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 gap-3">
-            <CheckCircle2 className="w-8 h-8 text-gray-300" />
+            <CheckCircle2 className="w-8 h-8 text-stone-300 dark:text-slate-600" />
             <div className="text-center">
-              <p className="text-sm font-medium text-gray-500">No workflow runs yet</p>
-              <p className="text-xs text-gray-400 mt-1">
+              <p className="text-sm font-medium text-stone-500 dark:text-slate-400">No workflow runs yet</p>
+              <p className="text-xs text-stone-400 dark:text-slate-500 mt-1">
                 Usage data will appear here once your workflows start running.
               </p>
             </div>
@@ -331,10 +333,10 @@ export default function BudgetPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-100 bg-gray-50">
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Workflow</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Runs</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">Cost</th>
+                <tr className="border-b border-[#e6dfd5] dark:border-[#233048] bg-[#faf8f5] dark:bg-[#0b0f17]/70">
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-stone-500 dark:text-slate-400 uppercase tracking-wide">Workflow</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold text-stone-500 dark:text-slate-400 uppercase tracking-wide">Runs</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold text-stone-500 dark:text-slate-400 uppercase tracking-wide">Cost</th>
                   <th className="w-8" />
                 </tr>
               </thead>
@@ -345,11 +347,11 @@ export default function BudgetPage() {
               </tbody>
               {/* Totals row */}
               <tfoot>
-                <tr className="bg-gray-50 border-t border-gray-200">
-                  <td className="px-4 py-3 text-sm font-bold text-gray-900">Total</td>
-                  <td className="px-4 py-3 text-center text-sm font-bold text-gray-900">{fmtRuns(runs)}</td>
-                  <td className="px-4 py-3 text-right text-sm font-bold text-gray-900">
-                    {cost != null ? fmtCost(cost) : <span className="text-gray-400 font-normal text-xs">Not reported</span>}
+                <tr className="bg-[#faf8f5] dark:bg-[#0b0f17]/70 border-t border-[#e6dfd5] dark:border-[#233048]">
+                  <td className="px-4 py-3 text-sm font-bold text-stone-900 dark:text-white">Total</td>
+                  <td className="px-4 py-3 text-center text-sm font-bold text-stone-900 dark:text-white">{fmtRuns(runs)}</td>
+                  <td className="px-4 py-3 text-right text-sm font-bold text-stone-900 dark:text-white">
+                    {cost != null ? fmtCost(cost) : <span className="text-stone-400 dark:text-slate-500 font-normal text-xs">Not reported</span>}
                   </td>
                   <td />
                 </tr>
