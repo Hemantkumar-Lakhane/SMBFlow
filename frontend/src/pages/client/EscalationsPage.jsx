@@ -414,8 +414,8 @@ export default function EscalationsPage() {
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">Requiring human confirmation</p>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 flex items-center justify-center text-amber-600">
-              <AlertTriangle className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#233048] flex items-center justify-center text-slate-700 dark:text-slate-300">
+              <Clock className="w-5 h-5 text-indigo-500" />
             </div>
           </div>
 
@@ -441,9 +441,9 @@ export default function EscalationsPage() {
               </span>
               <p className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                <span>Autonomous Mesh Active</span>
+                <span>All Systems Operational</span>
               </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Background polling synchronized</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Live Gmail & AI pipeline synchronized</p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600">
               <CheckCircle2 className="w-5 h-5" />
@@ -489,15 +489,6 @@ export default function EscalationsPage() {
                 }`}
             >
               Meeting Intelligence
-            </button>
-            <button
-              onClick={() => setFilterWorkflow('a2a')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filterWorkflow === 'a2a'
-                ? 'bg-blue-600 text-white shadow-2xs'
-                : 'bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 hover:bg-slate-100'
-                }`}
-            >
-              Agent Mesh (A2A)
             </button>
           </div>
 

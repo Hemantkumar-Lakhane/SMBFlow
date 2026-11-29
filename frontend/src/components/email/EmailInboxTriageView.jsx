@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import SenderAvatar from './SenderAvatar'
+import ToolLogo from '../common/ToolLogo'
 import {
   Inbox,
   Flame,
@@ -30,6 +31,9 @@ import {
   Clock,
   ShieldCheck,
   Check,
+  Edit3,
+  X,
+  Sliders,
 } from 'lucide-react'
 import EmailReviewDeck from './EmailReviewDeck'
 import EmailListView from './EmailListView'
@@ -50,6 +54,14 @@ export default function EmailInboxTriageView({
   const [listTab, setListTab] = useState('all') // 'all' | 'priority' | 'unread'
   const [searchQuery, setSearchQuery] = useState('')
   const [currentIndex, setCurrentIndex] = useState(0)
+
+  // Trigger Settings State
+  const [showSettingsModal, setShowSettingsModal] = useState(false)
+  const [triggerConfig, setTriggerConfig] = useState({
+    dateRange: '24h', // '24h' | '7d' | 'all'
+    scope: 'inbox',   // 'inbox' | 'unread'
+    batchSize: 25,    // 10 | 25 | 50
+  })
   
   // Modals
   const [detailModalEmail, setDetailModalEmail] = useState(null)
@@ -61,7 +73,7 @@ export default function EmailInboxTriageView({
   const [undoStack, setUndoStack] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
   const [activityLogs, setActivityLogs] = useState([
-    { id: 1, action: 'AI Triage Complete', detail: 'Fetched and prioritized unread messages', timestamp: 'Just now', type: 'success' },
+    { id: 1, action: 'AI Triage Complete', detail: 'Fetched and prioritized unread messages from last 24h', timestamp: 'Just now', type: 'success' },
     { id: 2, action: 'Draft Prepared', detail: 'Smart reply drafted for latest thread', timestamp: '2m ago', type: 'info' },
   ])
 
@@ -111,11 +123,18 @@ export default function EmailInboxTriageView({
 
   const activeEmail = filteredEmails[currentIndex] || null
 
+  const handleTriggerRun = () => {
+    onScanInbox?.({
+      dateRange: triggerConfig.dateRange,
+      scope: triggerConfig.scope,
+      batchSize: triggerConfig.batchSize,
+    })
+  }
+
   // ── Action Handlers ────────────────────────────────────────────────────────
   const handleArchive = async (email) => {
     if (!email) return
     const prevEmails = [...emails]
-    // Optimistic UI update
     setUndoStack(prev => [{ type: 'archive', email, index: currentIndex }, ...prev])
     setEmails(prev => prev.filter(e => e.id !== email.id))
     setActivityLogs(prev => [
@@ -123,7 +142,6 @@ export default function EmailInboxTriageView({
       ...prev
     ])
 
-    // Call backend
     try {
       await api.post('/workflows/email_summarizer/action', {
         action: 'archive',
@@ -285,8 +303,8 @@ export default function EmailInboxTriageView({
         {/* Title Row with Action Buttons */}
         <div className="flex items-center justify-between gap-4 flex-wrap pb-3">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-md shadow-blue-500/20 shrink-0">
-              <Mail className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#151c2a] border border-slate-200 dark:border-[#233048] flex items-center justify-center shadow-xs shrink-0">
+              <ToolLogo name="gmail" className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2.5">
@@ -296,6 +314,9 @@ export default function EmailInboxTriageView({
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   Active
+                </span>
+                <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
+                  • {triggerConfig.dateRange === '24h' ? 'Last 24 Hours' : triggerConfig.dateRange === '7d' ? 'Last 7 Days' : 'All Inbox'} ({triggerConfig.batchSize} limit)
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -307,16 +328,16 @@ export default function EmailInboxTriageView({
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={onNavigateToActionCenter}
+              onClick={() => setShowSettingsModal(true)}
               className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#151c2a] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1e2a3f] transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <Settings className="w-3.5 h-3.5 text-slate-400" />
-              <span>Workflow Settings</span>
+              <span>Trigger Settings</span>
             </button>
 
             <button
               type="button"
-              onClick={onScanInbox}
+              onClick={handleTriggerRun}
               disabled={scanning}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-md shadow-blue-500/20 active:scale-95 disabled:opacity-50"
             >
@@ -415,7 +436,7 @@ export default function EmailInboxTriageView({
               canUndo={undoStack.length > 0}
               onOpenEmail={setDetailModalEmail}
               onDraftReply={setDraftModalEmail}
-              onRefresh={onScanInbox}
+              onRefresh={handleTriggerRun}
             />
           </div>
         </div>
@@ -478,7 +499,7 @@ export default function EmailInboxTriageView({
           <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] flex items-center justify-between">
             <div>
               <h4 className="text-sm font-bold text-slate-900 dark:text-white">Auto-Draft Replies</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Generate contextual smart drafts for high priority messages</p>
+              <p className="text-xs text-slate-500 mt-0.5">Generate contextual smart drafts for all incoming emails</p>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
           </div>
@@ -524,6 +545,129 @@ export default function EmailInboxTriageView({
         </div>
       )}
 
+      {/* ── Trigger Settings Modal ── */}
+      {showSettingsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="relative w-full max-w-md bg-white dark:bg-[#151c2a] border border-slate-200 dark:border-[#233048] rounded-3xl shadow-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#233048]">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-blue-600" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Trigger & Ingestion Settings</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#182234] text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Time Window */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 block">
+                Time Horizon (Date Range)
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: '24h', label: 'Last 24 Hours' },
+                  { id: '7d', label: 'Last 7 Days' },
+                  { id: 'all', label: 'All Time' },
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTriggerConfig(prev => ({ ...prev, dateRange: opt.id }))}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      triggerConfig.dateRange === opt.id
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs font-bold'
+                        : 'bg-slate-50 dark:bg-[#101726] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Scope */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 block">
+                Inbox Scope
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'inbox', label: 'All Inbox' },
+                  { id: 'unread', label: 'Unread Only' },
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTriggerConfig(prev => ({ ...prev, scope: opt.id }))}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      triggerConfig.scope === opt.id
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs font-bold'
+                        : 'bg-slate-50 dark:bg-[#101726] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Batch Size */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 block">
+                Max Messages to Process
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { val: 10, label: '10 Emails' },
+                  { val: 25, label: '25 Emails' },
+                  { val: 50, label: '50 Emails' },
+                ].map(opt => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setTriggerConfig(prev => ({ ...prev, batchSize: opt.val }))}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      triggerConfig.batchSize === opt.val
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs font-bold'
+                        : 'bg-slate-50 dark:bg-[#101726] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="pt-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#233048] text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettingsModal(false)
+                  handleTriggerRun()
+                }}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-xs flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Save & Run Workflow</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Email Detail Modal ── */}
       {detailModalEmail && (
         <EmailDetailModal
@@ -548,6 +692,7 @@ export default function EmailInboxTriageView({
       {draftModalEmail && (
         <EmailDraftModal
           email={draftModalEmail}
+          isOpen={Boolean(draftModalEmail)}
           onClose={() => setDraftModalEmail(null)}
           onSaveDraft={handleSaveDraft}
           onSendEmail={handleSendEmail}

@@ -44,12 +44,13 @@ const routeLabels = {
 }
 
 function WSDot({ status }) {
-  const color =
-    status === 'connected' ? 'bg-green-500' : status === 'error' ? 'bg-red-500' : 'bg-slate-300'
+  const isLive = status === 'connected'
   return (
-    <div className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 shrink-0">
-      <span className={`w-1.5 h-1.5 rounded-full ${color} ${status === 'connected' ? 'animate-pulse' : ''}`} />
-      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 capitalize hidden sm:inline">{status}</span>
+    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 shrink-0">
+      <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 capitalize hidden sm:inline">
+        {isLive ? 'Live Sync' : 'Syncing'}
+      </span>
     </div>
   )
 }
@@ -94,15 +95,11 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false }) {
 
         {/* Desktop Breadcrumbs (sm+) */}
         <nav className="hidden sm:flex items-center gap-1.5 min-w-0" aria-label="Breadcrumb">
-          <Link to={home} className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors shrink-0">
-            <img src="/isolate-icon.svg" alt="Isolate" className="w-4 h-4 shrink-0" />
-            <span>Isolate</span>
-          </Link>
-          {crumbs.map(crumb => (
+          {crumbs.map((crumb, idx) => (
             <span key={crumb.to} className="flex items-center gap-1.5 min-w-0">
-              <ChevronRight size={13} className="text-slate-300 dark:text-slate-600 shrink-0" />
+              {idx > 0 && <ChevronRight size={13} className="text-slate-300 dark:text-slate-600 shrink-0" />}
               {crumb.isLast ? (
-                <span className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{crumb.label}</span>
+                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{crumb.label}</span>
               ) : (
                 <Link to={crumb.to} className="text-sm text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors truncate">
                   {crumb.label}

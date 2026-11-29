@@ -4484,8 +4484,11 @@ export default function UniversalWorkflowRunner() {
           fieldIndex: workflow.fields.length,
         })
 
-        // Fetch trigger info with scope=inbox and date_range=all
-        const triggerInfo = await api.get('/workflows/email_summarizer/trigger-info?scope=inbox&batch_size=10&date_range=all').catch(err => {
+        // Fetch trigger info with dynamic scope, date_range, and batch size
+        const scope = currentData?.scope || 'inbox'
+        const dateRange = currentData?.dateRange || '24h'
+        const batchSize = currentData?.batchSize || 25
+        const triggerInfo = await api.get(`/workflows/email_summarizer/trigger-info?scope=${scope}&batch_size=${batchSize}&date_range=${dateRange}`).catch(err => {
           throw new Error(err?.response?.data?.detail || err?.message || 'Failed to fetch Gmail trigger information')
         })
 
@@ -4545,12 +4548,14 @@ export default function UniversalWorkflowRunner() {
 
         // Call Copilot / LLM for intelligent triage
         let realEmails = []
-        const promptPayload = `You are an executive inbox intelligence system. Analyze these ${rawMessages.length} real incoming emails and return ONLY a valid JSON array of objects with keys: id, senderName, senderEmail, company, avatarBg, receivedAt, subject, body, priority ("urgent"|"high"|"normal"|"low"), priorityLabel, badgeColor ("rose"|"amber"|"blue"|"slate"), category, intent, confidence, keyInsight, summaryBullets (array of 2-3 strings), isAutomated (boolean), noReplyNeeded (boolean), draftReply (string, EMPTY if isAutomated is true), status ("needs_approval"|"ready_to_send"|"archived").
+        const promptPayload = `You are an executive inbox intelligence system. Analyze these ${rawMessages.length} real incoming emails and return ONLY a valid JSON array of objects with keys: id, senderName, senderEmail, company, avatarBg, receivedAt, subject, body, priority ("urgent"|"high"|"normal"|"low"), priorityLabel, badgeColor ("rose"|"amber"|"blue"|"slate"), category, intent, confidence, keyInsight, summaryBullets (array of 2-3 strings), isAutomated (boolean), noReplyNeeded (boolean), draftReply (string), status ("needs_approval"|"ready_to_send"|"archived").
 
 CRITICAL RULES:
-1. Automated notifications, newsletters, welcomes, and noreply emails (e.g. googleaistudio-noreply@google.com, Reddit digests, LinkedIn alerts): set isAutomated: true, noReplyNeeded: true, draftReply: "" (DO NOT compose "Hi Google, thank you for reaching out").
-2. Genuine human communications or direct client inquiries: write a highly personalized, context-rich response directly answering the email.
-3. Priority: "urgent" for critical SLA/outages/security; "high" for actionable requests with deadlines; "normal" for general updates; "low" for automated newsletters.
+1. Suggested reply (draftReply): ALWAYS generate a helpful, polished, context-specific reply for EVERY email. Never leave draftReply empty or blank!
+   - For direct client/colleague emails: write a comprehensive, tailored response directly addressing their inquiries or questions.
+   - For alerts, newsletters, or platform updates (e.g. LinkedIn job alerts, Reddit digests, Google AI Studio, Unstop): write an intelligent, polite professional acknowledgment or follow-up draft.
+2. Priority: "urgent" for critical SLA/outages/security; "high" for actionable requests with deadlines; "normal" for general updates; "low" for automated newsletters.
+3. Summary bullets: Provide 2-3 clear, executive-level takeaways summarizing what the email is about and key data points.
 
 Raw emails:
 ${JSON.stringify(rawMessages.map((m, i) => ({
@@ -7970,7 +7975,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               <EmailInboxTriageView
                 initialEmails={executionResult.emails || []}
                 connectedEmail={executionResult.connectedEmail || user?.email || 'Gmail'}
-                onScanInbox={() => executeActivePipeline()}
+                onScanInbox={(params) => executeActivePipeline(params)}
                 scanning={synthesizing}
                 onNavigateToActionCenter={() => navigate('/escalations')}
               />

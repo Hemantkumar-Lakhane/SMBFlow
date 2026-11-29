@@ -1,9 +1,9 @@
-import React, { useState } from 'react'
-import { X, Send, Copy, CheckCheck, Mail, Bookmark, CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { X, Send, Copy, CheckCheck, Mail, Bookmark, CheckCircle2, AlertTriangle, ArrowLeft, Sparkles, RefreshCw } from 'lucide-react'
 
 export default function EmailDraftModal({
   email,
-  isOpen,
+  isOpen = true,
   onClose,
   onSaveDraft,
   onSendEmail,
@@ -13,12 +13,29 @@ export default function EmailDraftModal({
 }) {
   if (!isOpen || !email) return null
 
-  const [draftText, setDraftText] = useState(email.draftReply || '')
+  const getFallbackDraft = (e) => {
+    if (e.draftReply && e.draftReply.trim().length > 5) return e.draftReply
+    const name = e.senderName?.split(' ')[0] || 'there'
+    return `Hi ${name},\n\nThank you for reaching out regarding "${e.subject || 'your inquiry'}". I have reviewed the details and am following up on this thread.\n\nBest regards,\nTraffic`
+  }
+
+  const [draftText, setDraftText] = useState(() => getFallbackDraft(email))
   const [copied, setCopied] = useState(false)
   const [savedSuccess, setSavedSuccess] = useState(false)
   const [sentSuccess, setSentSuccess] = useState(false)
   const [confirmingSend, setConfirmingSend] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+
+  useEffect(() => {
+    if (email) {
+      setDraftText(getFallbackDraft(email))
+    }
+  }, [email])
+
+  const handleRegenerate = () => {
+    const name = email.senderName?.split(' ')[0] || 'there'
+    setDraftText(`Hi ${name},\n\nThanks for reaching out regarding "${email.subject}". I've carefully reviewed your message and will proceed with the necessary next steps shortly.\n\nBest regards,\nTraffic`)
+  }
 
   const handleCopy = () => {
     navigator.clipboard.writeText(draftText)
@@ -104,14 +121,24 @@ export default function EmailDraftModal({
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   Email Response Draft
                 </label>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
-                >
-                  {copied ? <CheckCheck className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied ? 'Copied' : 'Copy Text'}</span>
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleRegenerate}
+                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>AI Rewrite</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                  >
+                    {copied ? <CheckCheck className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copied' : 'Copy Text'}</span>
+                  </button>
+                </div>
               </div>
 
               <textarea

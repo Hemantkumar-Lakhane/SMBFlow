@@ -2045,9 +2045,9 @@ async def trigger_workflow(
 @app.get("/api/v1/workflows/{workflow_name}/trigger-info", tags=["Workflows"])
 async def get_workflow_trigger_info(
     workflow_name: str,
-    date_range: Optional[str] = "Today",
+    date_range: Optional[str] = "24h",
     scope: Optional[str] = "Inbox",
-    batch_size: Optional[int] = 10,
+    batch_size: Optional[int] = 20,
     current_user: TokenData = Depends(require_any_auth),
     db: AsyncSession = Depends(get_db),
 ):
@@ -2092,7 +2092,7 @@ async def get_workflow_trigger_info(
     connected_email = None
     preview_messages = []
 
-    def _build_gmail_query(dr: str = "All", sc: str = "Inbox") -> str:
+    def _build_gmail_query(dr: str = "24h", sc: str = "Inbox") -> str:
         parts = []
         sc_lower = (sc or "").lower()
         if sc_lower == "unread":
@@ -2105,11 +2105,11 @@ async def get_workflow_trigger_info(
             parts.append("in:inbox")
 
         dr_lower = (dr or "").lower()
-        if "today" in dr_lower:
+        if "today" in dr_lower or "20" in dr_lower or "24" in dr_lower or "1d" in dr_lower:
             parts.append("newer_than:1d")
-        elif "7" in dr_lower:
+        elif "7" in dr_lower or "week" in dr_lower:
             parts.append("newer_than:7d")
-        elif "30" in dr_lower:
+        elif "30" in dr_lower or "month" in dr_lower:
             parts.append("newer_than:30d")
         
         return " ".join(parts)
@@ -2182,7 +2182,7 @@ async def get_workflow_trigger_info(
                                 query_q = "in:inbox"
 
                         real_messages_count = len(filter_stubs)
-                        prev_limit = min(max(1, batch_size or 10), 10)
+                        prev_limit = min(max(1, batch_size or 20), 50)
                         preview_messages = await gc.read_detailed_messages(query=query_q, limit=prev_limit)
         except Exception as ex:
             log.warning("Failed to query real Gmail count for trigger info", error=str(ex))

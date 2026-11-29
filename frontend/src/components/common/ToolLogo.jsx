@@ -110,17 +110,17 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
       </svg>
     ),
     sheet: (
-      <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Google Sheets">
-        <rect x="3" y="3" width="18" height="18" rx="3" fill="#0F9D58" fillOpacity="0.2" stroke="#0F9D58" strokeWidth="1.6" />
-        <path d="M7 8H17M7 12H17M7 16H17M12 8V16" stroke="#0F9D58" strokeWidth="1.6" strokeLinecap="round" />
+      <svg className={className} viewBox="0 0 24 24" aria-label="Google Sheets">
+        <path fill="#0F9D58" d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6z" />
+        <path fill="#87CEAB" d="M14 2v6h6L14 2z" />
+        <path fill="#FFFFFF" d="M7 11h10v2H7v-2zm0 3h10v2H7v-2zm0 3h7v2H7v-2z" />
       </svg>
     ),
     calendar: (
-      <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Google Calendar">
-        <rect x="3" y="4" width="18" height="17" rx="3" fill="#4285F4" fillOpacity="0.2" stroke="#4285F4" strokeWidth="1.6" />
-        <path d="M16 2V6M8 2V6M3 9H21" stroke="#4285F4" strokeWidth="1.6" strokeLinecap="round" />
-        <rect x="7" y="12" width="3" height="3" rx="0.5" fill="#4285F4" />
-        <rect x="14" y="12" width="3" height="3" rx="0.5" fill="#4285F4" />
+      <svg className={className} viewBox="0 0 24 24" aria-label="Google Calendar">
+        <rect x="3" y="3.5" width="18" height="18" rx="3.5" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
+        <path fill="#4285F4" d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v2h18V6c0-1.1-.9-2-2-2z" />
+        <text x="12" y="17.5" textAnchor="middle" fill="#1A73E8" fontSize="8.5" fontWeight="bold" fontFamily="system-ui, -apple-system, sans-serif">31</text>
       </svg>
     ),
     google_meet: (
@@ -131,9 +131,11 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
       </svg>
     ),
     gmail: (
-      <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Gmail">
-        <rect x="3" y="4" width="18" height="16" rx="3" fill="#EA4335" fillOpacity="0.15" stroke="#EA4335" strokeWidth="1.5" />
-        <path d="M3 6L12 13L21 6" stroke="#EA4335" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <svg className={className} viewBox="0 0 24 24" aria-label="Gmail">
+        <path fill="#4285F4" d="M22 6.5V18c0 1.1-.9 2-2 2H18V9.5L12 14 6 9.5V20H4c-1.1 0-2-.9-2-2V6.5c0-.9.5-1.7 1.3-2 1-.3 2 .2 2.7.7L12 9.5l6-4.3c.7-.5 1.7-1 2.7-.7.8.3 1.3 1.1 1.3 2z" />
+        <path fill="#EA4335" d="M12 14L2 6.5c0-.9.5-1.7 1.3-2 1-.3 2 .2 2.7.7L12 9.5l6-4.3c.7-.5 1.7-1 2.7-.7.8.3 1.3 1.1 1.3 2L12 14z" />
+        <path fill="#34A853" d="M18 9.5V20h2c1.1 0 2-.9 2-2V6.5L18 9.5z" />
+        <path fill="#FBBC05" d="M6 9.5V20H4c-1.1 0-2-.9-2-2V6.5L6 9.5z" />
       </svg>
     ),
     slack: (
