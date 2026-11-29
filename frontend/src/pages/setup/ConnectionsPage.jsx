@@ -67,7 +67,7 @@ export default function ConnectionsPage() {
   const [oauthProcessing, setOauthProcessing] = useState(false)
 
   const anyChecking = useMemo(
-    () => connections.some((c) => c.checking || c.health_state === 'checking'),
+    () => connections.some((c) => (c.checking || c.health_state === 'checking') && c.status !== 'connected'),
     [connections],
   )
 
@@ -80,7 +80,7 @@ export default function ConnectionsPage() {
   useEffect(() => {
     if (!subscribe) return
     const unsubSync = subscribe('connections_synced', (event) => {
-      const updated = event?.data?.connections
+      const updated = event?.connections || event?.data?.connections
       if (Array.isArray(updated)) {
         setConnections(updated)
       } else {
@@ -468,12 +468,9 @@ export default function ConnectionsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
                   {section.tools.map((tool) => {
                     const conn = getConnForTool(tool.tool_name)
-                    const isChecking = Boolean(conn?.checking || conn?.health_state === 'checking')
-                    let isConnected = conn?.status === 'connected' && !isChecking
-                    let hasError = conn?.status === 'error' && !isChecking
-
-                    if (tool.tool_name === 'google_workspace') {
-                      const hasActiveSubtool = connections.some(
+                    const hasActiveSubtool =
+                      tool.tool_name === 'google_workspace' &&
+                      connections.some(
                         (c) =>
                           [
                             'gmail',
@@ -488,11 +485,10 @@ export default function ConnectionsPage() {
                             'google_forms',
                           ].includes(c.tool_name) && c.status === 'connected'
                       )
-                      if (hasActiveSubtool) {
-                        isConnected = true
-                        hasError = false
-                      }
-                    }
+
+                    const isConnected = conn?.status === 'connected' || hasActiveSubtool
+                    const isChecking = Boolean(conn?.checking || conn?.health_state === 'checking') && !isConnected
+                    const hasError = conn?.status === 'error' && !isConnected && !isChecking
 
                     return (
                       <div

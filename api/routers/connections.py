@@ -1875,7 +1875,8 @@ async def list_organization_connections(
         else:
             eff_status = conn.status if conn.status in ("connected", "error") else "connected"
             is_stale = refresh or not _is_health_fresh(conn)
-            is_checking = bool(is_stale)
+            # Only flag checking=True if user explicitly triggered refresh; periodic verification is silent
+            is_checking = bool(refresh)
             if is_stale:
                 needs_sweep = True
 
@@ -1883,10 +1884,11 @@ async def list_organization_connections(
 
     if needs_sweep:
         _schedule_org_health_sweep(org_id, force=refresh)
-        await redis_pubsub.publish(
-            "connections_checking",
-            {"tenant_id": org_id, "organization_id": org_id, "checking": True},
-        )
+        if refresh:
+            await redis_pubsub.publish(
+                "connections_checking",
+                {"tenant_id": org_id, "organization_id": org_id, "checking": True},
+            )
     else:
         await redis_cache.set(cache_key, output, ttl=CONNECTIONS_CACHE_TTL)
 
