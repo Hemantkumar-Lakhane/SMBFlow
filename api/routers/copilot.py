@@ -830,7 +830,10 @@ async def copilot_chat(
     ])
     is_invoice_intent = any(k in user_msg_lower for k in ["invoice", "po reconciliation", "purchase order", "vendor receipt", "billing ocr"])
     is_lead_intent = any(k in user_msg_lower for k in ["lead scoring", "hubspot lead", "crm lead", "enrich lead", "qualify lead"])
-    is_email_intent = any(k in user_msg_lower for k in ["email triage", "inbox triage", "summarize email", "gmail summarizer"])
+    is_email_intent = any(k in user_msg_lower for k in [
+        "email", "inbox", "summarize email", "summerize email", "summarize the email", "summerize the email",
+        "summarizer", "summerizer", "email triage", "inbox triage"
+    ])
     is_escalation_intent = any(k in user_msg_lower for k in ["action center", "pending approval", "escalation", "supervisor review"])
     is_metrics_intent = any(k in user_msg_lower for k in ["operational metrics", "workflow stats", "execution stats", "how many runs", "run count"])
 
@@ -902,12 +905,12 @@ async def copilot_chat(
     if is_email_intent:
         return CopilotChatResponse(
             message_id=str(uuid.uuid4())[:8],
-            reply="The **Email Summarizer & Triage** workflow monitors unread Gmail threads, computes business urgency scores, and stages replies.",
+            reply="The **Email Summarizer** workflow connects to your Gmail inbox, provides AI-powered summaries, detects important priorities, and prepares smart draft replies.",
             execution_nodes=[
-                ExecutionNode(id="e1", name="INBOX RECEIVED", type="trigger", icon="gmail", status="success", duration_ms=20, input_data={"mailbox": "is:unread"}, output_data={"unread_count": 5}),
-                ExecutionNode(id="e2", name="Extract intent & triage", type="ai_llm", icon="claude", status="success", duration_ms=190, input_data={"model": "claude-3-5-sonnet"}, output_data={"urgency_score": 88}),
+                ExecutionNode(id="e1", name="Fetch Unread Emails", type="trigger", icon="gmail", status="success", duration_ms=20, input_data={"mailbox": "is:unread"}, output_data={"unread_count": 5}),
+                ExecutionNode(id="e2", name="AI Summary & Priority", type="ai_llm", icon="claude", status="success", duration_ms=190, input_data={"model": "claude-3-5-sonnet"}, output_data={"urgency_score": 88}),
                 ExecutionNode(id="e3", name="Action Center Gate", type="transform", icon="shield", status="success", duration_ms=25, input_data={"supervisor_signoff": True}, output_data={"staged": True}),
-                ExecutionNode(id="e4", name="Slack Alert", type="output", icon="slack", status="success", duration_ms=45, input_data={"channel": "#urgent-inbox"}, output_data={"delivered": True}),
+                ExecutionNode(id="e4", name="Smart Draft Replies", type="output", icon="gmail", status="success", duration_ms=45, input_data={"channel": "gmail_drafts"}, output_data={"delivered": True}),
             ],
             action_cta=ActionCTA(label="Open Email Summarizer", to="/workflows/email_summarizer", variant="primary"),
             suggested_followups=_build_contextual_followups(user_msg, question_texts),
@@ -1041,15 +1044,24 @@ CRITICAL FORMATTING & CONTENT DIRECTIVES:
 
     # Determine optimal ActionCTA
     action_cta = ActionCTA(label="Open Visual Workflow Builder", to="/workflows/builder", variant="primary")
+    w_key = None
     msg_lower = user_msg.lower()
     if any(k in msg_lower for k in ("product", "launch", "campaign", "twitter", "linkedin")):
         action_cta = ActionCTA(label="Open Product Launch Sprint", to="/workflows/product-launch", variant="primary")
+        w_key = "product_launch"
+    elif any(k in msg_lower for k in ("email", "summeriz", "summariz", "inbox")):
+        action_cta = ActionCTA(label="Open Email Summarizer", to="/workflows/email_summarizer", variant="primary")
+        w_key = "email_summarizer"
     elif "meeting" in msg_lower:
-        action_cta = ActionCTA(label="Open Meeting Intelligence Builder", to="/workflows/builder?wf=meeting_intelligence_followup", variant="primary")
+        action_cta = ActionCTA(label="Open Meeting Intelligence", to="/workflows/meeting-intelligence", variant="primary")
+        w_key = "meeting_intelligence_followup"
     elif "org" in msg_lower or "tenant" in msg_lower:
         action_cta = ActionCTA(label="Manage Organizations", to="/admin/organizations", variant="primary")
     elif "run" in msg_lower or "telemetry" in msg_lower or "metric" in msg_lower:
         action_cta = ActionCTA(label="Open Operational Runs", to="/admin/runs", variant="primary")
+    elif not is_admin:
+        # Non-admins cannot access /workflows/builder
+        action_cta = ActionCTA(label="Browse Workflows", to="/workflows", variant="primary")
 
     return CopilotChatResponse(
         message_id=str(uuid.uuid4())[:8],
@@ -1058,7 +1070,7 @@ CRITICAL FORMATTING & CONTENT DIRECTIVES:
         action_cta=action_cta,
         suggested_followups=_build_contextual_followups(user_msg, question_texts),
         required_tools=[],
-        workflow_key=None,
+        workflow_key=w_key,
     )
 
 

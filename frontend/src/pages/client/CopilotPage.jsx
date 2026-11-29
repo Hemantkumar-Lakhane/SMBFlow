@@ -1716,7 +1716,13 @@ export default function CopilotPage() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const targetTo = msg.action_cta?.to || (msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows/product-launch')
+                                  let targetTo = msg.action_cta?.to || (msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows/product-launch')
+                                  if (targetTo.includes('/workflows/builder') && user?.role !== 'super_admin' && user?.role !== 'platform_admin') {
+                                    targetTo = msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows'
+                                  }
+                                  if ((msg.reply?.toLowerCase().includes('email') || msg.workflow_key === 'email_summarizer') && targetTo.includes('builder')) {
+                                    targetTo = '/workflows/email_summarizer'
+                                  }
                                   const sep = targetTo.includes('?') ? '&' : '?'
                                   navigate(`${targetTo}${sep}auto_run=true`)
                                 }}

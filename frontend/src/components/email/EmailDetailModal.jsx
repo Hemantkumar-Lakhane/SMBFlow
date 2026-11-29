@@ -1,5 +1,6 @@
 import React from 'react'
 import SenderAvatar from './SenderAvatar'
+import StructuredEmailMessage from './StructuredEmailMessage'
 import { X, Mail, Clock, ShieldCheck, Flame, ExternalLink, ArrowRight, CornerDownRight } from 'lucide-react'
 
 export default function EmailDetailModal({ email, isOpen, onClose, onDraftReply }) {
@@ -67,8 +68,8 @@ export default function EmailDetailModal({ email, isOpen, onClose, onDraftReply 
           )}
 
           {/* Full Original Email Body */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#1e2a3f] text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-sans whitespace-pre-line select-text">
-            {email.body || '(Empty email message body)'}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#1e2a3f] text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-sans select-text">
+            <StructuredEmailMessage body={email.body} expanded={true} />
           </div>
         </div>
 

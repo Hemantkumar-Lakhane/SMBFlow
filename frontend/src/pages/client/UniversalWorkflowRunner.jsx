@@ -93,11 +93,9 @@ function generateSmartDraftAndSummary(subject = '', body = '', senderName = '', 
     priority = 'urgent'
     priorityLabel = 'High Priority'
     summaryBullets = [
-      `Critical alert from ${cleanSender}`,
-      `Subject: "${sub}"`,
-      bodyLower.includes('paused')
-        ? `Database or project state at risk of suspension. Log in to maintain active status.`
-        : `Immediate verification required to ensure continuous service availability.`
+      `🚨 High-urgency alert from ${cleanSender}.`,
+      `Service: "${sub}". Immediate attention needed to prevent downtime.`,
+      `Action: Log in to verify configuration and restore normal operation.`
     ]
     keyInsight = `High-urgency infrastructure notification from ${cleanSender}. Action required to prevent service interruption.`
     noReplyNeeded = isAutomated
@@ -109,9 +107,9 @@ function generateSmartDraftAndSummary(subject = '', body = '', senderName = '', 
     priority = 'normal'
     priorityLabel = 'Low Risk'
     summaryBullets = [
-      `Welcome & onboarding guide for Google AI Studio with Gemini API.`,
-      `Key capabilities: Gemini 1.5 Pro, DeepMind models, Veo generative video, and real-time agent SDK.`,
-      `Available action: Access API keys and prompt prototyping environment in Google AI Studio.`
+      `Google AI Studio developer onboarding & Gemini API guide.`,
+      `Highlights: Access Gemini 1.5 Pro, multimodal models, and agent prototyping.`,
+      `Next step: Create API keys directly inside Google AI Studio.`
     ]
     keyInsight = `Google AI Studio workspace activation and model capabilities overview.`
     noReplyNeeded = true
@@ -124,38 +122,52 @@ function generateSmartDraftAndSummary(subject = '', body = '', senderName = '', 
     priorityLabel = 'Transaction'
     summaryBullets = [
       `Order transaction confirmation from ${cleanSender}.`,
-      `Subject: "${sub}".`,
-      `Tracking & fulfillment updates recorded. Confirmation receipt available for records.`
+      `Item / Reference: "${sub}".`,
+      `Status: Payment confirmed • Delivery tracking initiated.`
     ]
     keyInsight = `Order transaction confirmed. Package delivery queued.`
     noReplyNeeded = true
     draftReply = ''
   }
-  // Academic, Exams & Contests (e.g. Reddit OOP Paper, TCS CodeVita)
-  else if (subLower.includes('paper') || subLower.includes('exam') || subLower.includes('oop') || subLower.includes('codevita') || subLower.includes('internship') || subLower.includes('syllabus') || subLower.includes('college')) {
-    category = 'Academic & Contests'
+  // Academic, Exams & Contests (e.g. Reddit OOP Paper, TCS CodeVita, Internship)
+  else if (subLower.includes('paper') || subLower.includes('exam') || subLower.includes('oop') || subLower.includes('codevita') || subLower.includes('internship') || subLower.includes('syllabus') || subLower.includes('college') || domain === 'reddit.com') {
+    category = 'Academic & Community'
     priority = isDigestOrSocial ? 'normal' : 'high'
     priorityLabel = isDigestOrSocial ? 'Community' : 'Medium Priority'
+    
+    // Extract specific questions if present
+    const qMatches = bodyText.match(/[^.!?\n]+(?:\?)/g)
+    const qText = qMatches && qMatches.length > 0 ? qMatches.slice(0, 3).map(q => q.trim()).join(', ') : 'syllabus, criteria & general discussion'
+
     summaryBullets = [
-      `Academic discussion thread from ${cleanSender}.`,
-      `Subject focus: "${sub}".`,
-      `Community feedback and student discussion regarding questions and syllabus review.`
+      `Community discussion on ${domain === 'reddit.com' ? 'Reddit r/vitpune' : cleanSender}: "${sub}".`,
+      `Inquiries raised: ${qText}.`,
+      `Status: Informational forum post • Optional reply.`
     ]
     keyInsight = `Coursework discussion regarding "${sub}".`
     noReplyNeeded = isAutomated
     draftReply = isAutomated ? '' : `Hi,\n\nThanks for reaching out regarding "${sub}". I have reviewed the discussion points and will follow up with additional notes shortly.\n\nBest regards,\n${userName}`
   }
   // Social & Community Feeds (Reddit, LinkedIn)
-  else if (isDigestOrSocial) {
+  else if (isDigestOrSocial || domain === 'linkedin.com') {
     category = 'Community & Network'
     priority = 'normal'
     priorityLabel = 'Notice'
-    summaryBullets = [
-      `Notification from ${cleanSender} (${domain}).`,
-      `Topic: "${sub}".`,
-      `Automated digest update. Read and interact directly on platform.`
-    ]
-    keyInsight = `Platform digest from ${cleanSender}.`
+
+    if (subLower.includes('new message')) {
+      summaryBullets = [
+        `Direct message received in your LinkedIn inbox.`,
+        `Sender: LinkedIn Connection (${cleanSender}).`,
+        `Action: Check LinkedIn messaging to read and respond.`
+      ]
+    } else {
+      summaryBullets = [
+        `Network update from ${cleanSender} on LinkedIn.`,
+        `Headline: "${sub}".`,
+        `Status: Feed notification • No email reply required.`
+      ]
+    }
+    keyInsight = `Platform update from ${cleanSender}.`
     noReplyNeeded = true
     draftReply = ''
   }

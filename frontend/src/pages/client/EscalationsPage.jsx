@@ -479,7 +479,7 @@ export default function EscalationsPage() {
                 : 'bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 hover:bg-slate-100'
                 }`}
             >
-              Gmail Inbox Triage
+              Email Summarizer
             </button>
             <button
               onClick={() => setFilterWorkflow('meeting_intelligence')}
@@ -1078,7 +1078,7 @@ export default function EscalationsPage() {
                     <option value="legal_personal_injury">Personal Injury Legal Ops & Settlement Suite (legal_personal_injury)</option>
                     <option value="meeting_intelligence_followup">Meeting Intelligence & Call Recording Automation (meeting_intelligence_followup)</option>
                     <option value="product_launch_sprint">Product Launch Sprint (product_launch_sprint)</option>
-                    <option value="email_summarizer">Gmail Inbox Triage & Summarizer (email_summarizer)</option>
+                    <option value="email_summarizer">Email Summarizer (email_summarizer)</option>
                     <option value="saas_churn_prevention">SaaS Churn Prevention & Retention (saas_churn_prevention)</option>
                     <option value="finance_expense_monitoring">Finance Expense Monitoring (finance_expense_monitoring)</option>
                     <option value="re_listing_health_monitor">Real Estate Listing Monitor (re_listing_health_monitor)</option>

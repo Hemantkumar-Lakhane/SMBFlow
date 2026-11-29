@@ -447,8 +447,10 @@ class GmailConnector(BaseConnector):
             full_text = "\n\n".join(t.strip() for t in text_parts if t.strip())
             full_html = "\n\n".join(h.strip() for h in html_parts if h.strip())
 
-            if not full_text and full_html:
-                clean = re.sub(r'<style[^>]*>[\s\S]*?</style>', '', full_html, flags=re.I)
+            def _clean_html_to_text(html_str: str) -> str:
+                if not html_str:
+                    return ""
+                clean = re.sub(r'<style[^>]*>[\s\S]*?</style>', '', html_str, flags=re.I)
                 clean = re.sub(r'<script[^>]*>[\s\S]*?</script>', '', clean, flags=re.I)
                 clean = re.sub(r'<br\s*/?>', '\n', clean, flags=re.I)
                 clean = re.sub(r'</p>', '\n\n', clean, flags=re.I)
@@ -459,9 +461,37 @@ class GmailConnector(BaseConnector):
                 clean = re.sub(r'&lt;', '<', clean)
                 clean = re.sub(r'&gt;', '>', clean)
                 clean = re.sub(r'&quot;', '"', clean)
+                # Strip zero-width and invisible unicode spacers commonly found in email preheaders
+                clean = re.sub(r'[\u034f\u00a0\u200b\u200c\u200d\ufeff]+', ' ', clean)
                 clean = re.sub(r'[ \t]+', ' ', clean)
                 clean = re.sub(r'\n{3,}', '\n\n', clean)
-                full_text = clean.strip()
+                return clean.strip()
+
+            def _filter_tracking_noise(text: str) -> str:
+                if not text:
+                    return ""
+                # Strip excessive tracking query params from URLs
+                text = re.sub(r'https?://[^\s]+', lambda m: m.group(0).split('?')[0] if any(k in m.group(0) for k in ('trkEmail', 'trk=', 'lipi=', 'midToken', 'textfooterglimmer')) else m.group(0), text)
+                lines = []
+                for line in text.splitlines():
+                    line_str = line.strip()
+                    if not line_str:
+                        lines.append("")
+                        continue
+                    lower = line_str.lower()
+                    if any(bad in lower for bad in ('textfooterglimmer', 'trkemail=', 'to manage your email preferences', 'click here to unsubscribe', 'linkedin corporation', 'reddit, inc.')):
+                        continue
+                    lines.append(line.rstrip())
+                return re.sub(r'\n{3,}', '\n\n', "\n".join(lines)).strip()
+
+            # If plain text is empty or dominated by tracking footer, use cleaned HTML
+            if not full_text or 'textfooterglimmer' in full_text or 'trkemail=' in full_text.lower():
+                if full_html:
+                    html_text = _clean_html_to_text(full_html)
+                    if html_text:
+                        full_text = html_text
+
+            full_text = _filter_tracking_noise(full_text)
 
             return full_text, full_html
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import SenderAvatar from './SenderAvatar'
+import StructuredEmailMessage from './StructuredEmailMessage'
 import {
   ArrowLeft,
   ArrowRight,
@@ -423,9 +424,10 @@ export default function EmailReviewDeck({
                 {expandedBody ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
               </button>
             </div>
-            <p className={`leading-relaxed whitespace-pre-line font-sans ${expandedBody ? 'max-h-60 overflow-y-auto pr-1' : 'line-clamp-3'}`}>
-              {activeEmail.body || '(No preview content available)'}
-            </p>
+            <StructuredEmailMessage
+              body={activeEmail.body}
+              expanded={expandedBody}
+            />
           </div>
 
           {/* ── AI Summary Box ── */}
