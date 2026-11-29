@@ -122,6 +122,8 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  const [isEnriching, setIsEnriching] = useState(false)
+  const [enrichedData, setEnrichedData] = useState(null)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
 
@@ -135,23 +137,46 @@ export default function SignupPage() {
     ? (form.customIndustry.trim() || 'other')
     : (form.industry || 'saas')
 
-  // Step 1 -> Step 2
-  const handleStep1Next = (e) => {
+  // Step 1 -> Step 2 with AI Company Details Extraction
+  const handleStep1Next = async (e) => {
     if (e) e.preventDefault()
-    if (!form.website.trim()) {
+    const inputUrl = form.website.trim()
+    if (!inputUrl) {
       setError('Please enter your company website.')
       setFieldErrors({ website: true })
       return
     }
     setError('')
     setFieldErrors({})
-    if (!form.workspace.trim()) {
-      const inferred = inferCompanyNameFromWebsite(form.website)
-      if (inferred) {
+    setIsEnriching(true)
+
+    try {
+      const client = createApiClient(token || null)
+      const data = await client.post('/enrichment/company', { url: inputUrl })
+      if (data && data.success) {
+        setEnrichedData(data)
+        setForm(f => ({
+          ...f,
+          workspace: f.workspace.trim() || data.company_name || inferCompanyNameFromWebsite(inputUrl),
+          industry: data.industry || f.industry || 'saas',
+          companySize: data.estimated_size || f.companySize || '11-50',
+        }))
+      } else {
+        const inferred = inferCompanyNameFromWebsite(inputUrl)
+        if (inferred && !form.workspace.trim()) {
+          setForm(f => ({ ...f, workspace: inferred }))
+        }
+      }
+    } catch (_) {
+      // Fallback gracefully to domain heuristics if network/enrichment unavailable
+      const inferred = inferCompanyNameFromWebsite(inputUrl)
+      if (inferred && !form.workspace.trim()) {
         setForm(f => ({ ...f, workspace: inferred }))
       }
+    } finally {
+      setIsEnriching(false)
+      setStep(2)
     }
-    setStep(2)
   }
 
   // Skip Step 1 (allow continuing directly to company details)
@@ -325,15 +350,24 @@ export default function SignupPage() {
 
               <button
                 type="submit"
-                className="w-full py-3.5 px-6 rounded-full bg-[#f1f3f5] hover:bg-slate-900 hover:text-white text-slate-700 font-semibold text-sm transition-all duration-200 cursor-pointer shadow-sm active:scale-[0.99]"
+                disabled={isEnriching}
+                className="w-full py-3.5 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition-all duration-200 cursor-pointer shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-75"
               >
-                Next
+                {isEnriching ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Analyzing company website with AI...</span>
+                  </>
+                ) : (
+                  <span>Next</span>
+                )}
               </button>
 
               <div className="text-center pt-1">
                 <button
                   type="button"
                   onClick={handleSkipStep1}
+                  disabled={isEnriching}
                   className="text-xs text-slate-500 hover:text-slate-800 font-medium transition-colors cursor-pointer"
                 >
                   Skip for now
@@ -379,6 +413,31 @@ export default function SignupPage() {
             </div>
 
             <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-sm">
+              {enrichedData && (
+                <div className="flex items-center gap-3 p-3 bg-blue-50/70 border border-blue-200/70 rounded-2xl mb-4.5 animate-in fade-in duration-200">
+                  {enrichedData.logo_url && (
+                    <img
+                      src={enrichedData.logo_url}
+                      alt={enrichedData.company_name}
+                      className="w-10 h-10 rounded-xl border border-slate-200/80 object-contain bg-white p-1 shadow-2xs shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-slate-900 truncate">
+                        {enrichedData.company_name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 tracking-tight">
+                        ✨ AI Detected
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                      {enrichedData.tagline || enrichedData.description}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <form onSubmit={handleStep2Submit} className="space-y-4">
                 
                 {/* Company Name */}

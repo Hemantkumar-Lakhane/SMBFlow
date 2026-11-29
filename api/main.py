@@ -325,7 +325,7 @@ async def lifespan(app: FastAPI):
     log.info("SMBFlow API stopped")
 
 
-from api.routers import connections, reviews, medical_tourism, product_launch, copilot, meeting_intelligence, notifications, industry_workflows, admin_qa
+from api.routers import connections, reviews, medical_tourism, product_launch, copilot, meeting_intelligence, notifications, industry_workflows, admin_qa, enrichment
 from api.routers import admin as admin_router
 
 app = FastAPI(
@@ -338,6 +338,7 @@ app = FastAPI(
 app.include_router(admin_router.router)   # /api/v1/admin/* — must be first to win over legacy admin routes
 app.include_router(admin_qa.router)       # /api/v1/admin/qa/* — Workflow QA & Release Center
 app.include_router(connections.router)
+app.include_router(enrichment.router)
 app.include_router(reviews.router)
 app.include_router(medical_tourism.router)
 app.include_router(product_launch.router)
