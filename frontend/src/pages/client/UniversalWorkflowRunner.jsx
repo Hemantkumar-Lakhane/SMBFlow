@@ -5230,7 +5230,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
   }
 
   return (
-    <div className="w-full min-h-full bg-[#f8fafc] dark:bg-[#0b0f17] bg-dot-pattern text-slate-900 dark:text-slate-100 pb-16 font-sans relative transition-colors flex flex-col">
+    <div className={`w-full min-h-full bg-[#f8fafc] dark:bg-[#0b0f17] bg-dot-pattern text-slate-900 dark:text-slate-100 font-sans relative transition-colors flex flex-col ${isEmailSummarizer ? 'pb-2' : 'pb-16'}`}>
       
       {/* ── Top Bar ────────────────────────────────────────────────────────── */}
       <div className="px-6 py-3.5 bg-white dark:bg-[#121826] border-b border-slate-200 dark:border-[#233048] flex items-center justify-between shrink-0 sticky top-0 z-20 shadow-2xs">
@@ -8055,7 +8055,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </div>
             </div>
           ) : (isEmailSummarizer || executionResult.isEmailSummarizer) ? (
-            <div id="email-triage-deliverables" className="w-full animate-in fade-in duration-200">
+            <div id="email-triage-deliverables" className="w-full px-2 sm:px-4 md:px-6 py-2 animate-in fade-in duration-200">
               <EmailInboxTriageView
                 initialEmails={executionResult.emails || []}
                 connectedEmail={executionResult.connectedEmail || user?.email || 'Gmail'}

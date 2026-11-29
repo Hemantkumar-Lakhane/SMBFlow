@@ -284,9 +284,9 @@ export default function EmailInboxTriageView({
   const unreadCount = emails.filter(e => !e.isRead).length
 
   return (
-    <div className="w-full bg-white dark:bg-[#0c121e] border border-slate-200 dark:border-[#202c42] rounded-3xl shadow-xl overflow-hidden flex flex-col min-h-[780px] max-w-7xl mx-auto">
+    <div className="w-full bg-white dark:bg-[#0c121e] border border-slate-200 dark:border-[#202c42] rounded-3xl shadow-xl overflow-hidden flex flex-col md:h-[calc(100vh-125px)] md:min-h-[640px] md:max-h-[820px] max-w-7xl mx-auto">
       {/* ── Top Header Section (Clean & Streamlined) ── */}
-      <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1e2a3f] bg-white dark:bg-[#0c121e]">
+      <div className="px-6 py-3.5 border-b border-slate-200 dark:border-[#1e2a3f] bg-white dark:bg-[#0c121e] shrink-0">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-2xl bg-white dark:bg-[#151c2a] border border-slate-200 dark:border-[#233048] flex items-center justify-center shadow-xs shrink-0">
@@ -400,9 +400,9 @@ export default function EmailInboxTriageView({
       )}
 
       {/* ── Dedicated Email Triage & Review Workspace (2-Column Layout) ── */}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
         {/* Left Column: Email List Feeder */}
-        <div className="w-full md:w-80 lg:w-96 shrink-0 h-full border-r border-slate-200 dark:border-[#1e2a3f]">
+        <div className="w-full md:w-80 lg:w-96 shrink-0 h-full flex flex-col min-h-0 overflow-hidden border-r border-slate-200 dark:border-[#1e2a3f]">
           <EmailListView
             emails={filteredEmails}
             allEmailsCount={emails.length}
@@ -422,7 +422,7 @@ export default function EmailInboxTriageView({
         </div>
 
         {/* Right Column: AI Review Card Deck */}
-        <div className="flex-1 flex flex-col bg-slate-50/40 dark:bg-[#0c121e] overflow-hidden min-h-[640px]">
+        <div className="flex-1 min-h-0 flex flex-col bg-slate-50/40 dark:bg-[#0c121e] overflow-hidden h-full">
           <EmailReviewDeck
             emails={filteredEmails}
             currentIndex={currentIndex}

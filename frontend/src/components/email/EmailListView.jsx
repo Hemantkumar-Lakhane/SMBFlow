@@ -50,12 +50,12 @@ export default function EmailListView({
   const totalCount = allEmailsCount || emails.length
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-[#101726] border-r border-slate-200 dark:border-[#233048]">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-white dark:bg-[#101726]">
       {/* Header: Title & Total Count + Action Icons */}
-      <div className="p-4 border-b border-slate-200 dark:border-[#233048]">
-        <div className="flex items-center justify-between mb-3">
+      <div className="p-3.5 border-b border-slate-200 dark:border-[#233048] shrink-0">
+        <div className="flex items-center justify-between mb-2.5">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Inbox</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Inbox</h3>
             <p className="text-[11px] text-slate-400 font-mono">
               {totalCount} emails • {priorityCount} high priority
             </p>
@@ -79,7 +79,7 @@ export default function EmailListView({
         </div>
 
         {/* Quick Filter Pills: All (10) | Priority (1) | Unread (7) */}
-        <div className="flex items-center gap-1.5 mb-3">
+        <div className="flex items-center gap-1.5 mb-2.5">
           {[
             { id: 'all', label: `All (${totalCount})` },
             { id: 'priority', label: `Priority (${priorityCount})` },
@@ -89,7 +89,7 @@ export default function EmailListView({
               key={tab.id}
               type="button"
               onClick={() => onFilterChange?.(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold text-center transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-xl text-xs font-semibold text-center transition-all cursor-pointer ${
                 filterTab === tab.id
                   ? 'bg-blue-600 text-white shadow-2xs font-bold'
                   : 'bg-slate-100 dark:bg-[#182234] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -113,8 +113,8 @@ export default function EmailListView({
         </div>
       </div>
 
-      {/* Email Item Feed */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1a2333]">
+      {/* Email Item Feed — Displays ~4-6 emails at a time with smooth internal scrollbar */}
+      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1a2333] overscroll-contain">
         {emails.length === 0 ? (
           <div className="p-8 text-center text-slate-400">
             <Mail className="w-8 h-8 mx-auto mb-2 opacity-40" />

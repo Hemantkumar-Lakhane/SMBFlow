@@ -268,9 +268,9 @@ export default function EmailReviewDeck({
   const isHighPriority = activeEmail.priority === 'urgent' || activeEmail.priority === 'high'
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-between p-2 sm:p-4 max-w-3xl mx-auto w-full select-none">
+    <div className="h-full w-full min-h-0 flex flex-col justify-between p-2 sm:p-3 max-w-2xl lg:max-w-3xl mx-auto select-none overflow-hidden">
       {/* ── Top Deck Header Info ── */}
-      <div className="w-full flex items-center justify-between mb-3 px-2">
+      <div className="w-full flex items-center justify-between shrink-0 mb-1.5 px-2">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block animate-pulse" />
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">AI Review Mode</span>
@@ -303,33 +303,33 @@ export default function EmailReviewDeck({
       </div>
 
       {/* ── Interactive Card Deck Area ── */}
-      <div className="relative w-full flex items-center justify-center my-auto min-h-[520px]">
+      <div className="relative w-full flex-1 min-h-0 flex items-center justify-center my-auto">
         {/* Left Swipe Wing (Matching Reference Design) */}
         <div
-          className={`hidden sm:flex absolute -left-6 lg:-left-14 z-30 transition-all pointer-events-none flex-col items-center justify-center p-3 lg:p-4 rounded-3xl border ${
+          className={`hidden sm:flex absolute -left-6 lg:-left-12 z-30 transition-all pointer-events-none flex-col items-center justify-center p-2.5 lg:p-3.5 rounded-3xl border ${
             leftOpacity > 0.4
               ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
               : 'bg-rose-50/90 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/40 shadow-xs'
           }`}
           style={{ opacity: Math.max(0.65, leftOpacity) }}
         >
-          <ArrowLeft className="w-4 h-4 mb-1 text-rose-500" />
-          <Archive className="w-5 h-5 text-rose-600 dark:text-rose-400 mb-1" />
+          <ArrowLeft className="w-3.5 h-3.5 mb-0.5 text-rose-500" />
+          <Archive className="w-4 h-4 text-rose-600 dark:text-rose-400 mb-0.5" />
           <span className="text-xs font-bold text-rose-700 dark:text-rose-300">Archive</span>
           <span className="text-[10px] text-rose-500 dark:text-rose-400 font-medium whitespace-nowrap">(Swipe Left)</span>
         </div>
 
         {/* Right Swipe Wing (Matching Reference Design) */}
         <div
-          className={`hidden sm:flex absolute -right-6 lg:-right-14 z-30 transition-all pointer-events-none flex-col items-center justify-center p-3 lg:p-4 rounded-3xl border ${
+          className={`hidden sm:flex absolute -right-6 lg:-right-12 z-30 transition-all pointer-events-none flex-col items-center justify-center p-2.5 lg:p-3.5 rounded-3xl border ${
             rightOpacity > 0.4
               ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
               : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-900/40 shadow-xs'
           }`}
           style={{ opacity: Math.max(0.65, rightOpacity) }}
         >
-          <ArrowRight className="w-4 h-4 mb-1 text-emerald-500" />
-          <CheckSquare className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mb-1" />
+          <ArrowRight className="w-3.5 h-3.5 mb-0.5 text-emerald-500" />
+          <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-0.5" />
           <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Mark as Read</span>
           <span className="text-[10px] text-emerald-500 dark:text-emerald-400 font-medium whitespace-nowrap">(Swipe Right)</span>
         </div>
@@ -339,7 +339,7 @@ export default function EmailReviewDeck({
           <div
             className="absolute w-[92%] h-[90%] rounded-3xl bg-slate-100 dark:bg-[#0f172a] border border-slate-200/60 dark:border-[#1e293b] shadow-xs pointer-events-none"
             style={{
-              transform: 'translateY(16px) scale(0.92) rotate(1deg)',
+              transform: 'translateY(12px) scale(0.92) rotate(1deg)',
               zIndex: 10,
             }}
           />
@@ -350,7 +350,7 @@ export default function EmailReviewDeck({
           <div
             className="absolute w-[96%] h-[95%] rounded-3xl bg-white dark:bg-[#131c2e] border border-slate-200/80 dark:border-[#202d42] shadow-sm pointer-events-none transition-transform"
             style={{
-              transform: `translateY(${isDragging ? 6 : 8}px) scale(${isDragging ? 0.98 : 0.96}) rotate(-1deg)`,
+              transform: `translateY(${isDragging ? 4 : 6}px) scale(${isDragging ? 0.98 : 0.96}) rotate(-1deg)`,
               zIndex: 15,
             }}
           />
@@ -361,7 +361,7 @@ export default function EmailReviewDeck({
           ref={cardRef}
           onMouseDown={handleMouseDown}
           onTouchStart={handleTouchStart}
-          className={`relative z-20 w-full max-w-[590px] bg-white dark:bg-[#151c2a] border border-slate-200/90 dark:border-[#233048] rounded-3xl p-5 sm:p-6 shadow-xl transition-shadow cursor-grab active:cursor-grabbing ${
+          className={`relative z-20 w-full max-w-[560px] bg-white dark:bg-[#151c2a] border border-slate-200/90 dark:border-[#233048] rounded-3xl p-4 sm:p-5 shadow-xl transition-shadow cursor-grab active:cursor-grabbing ${
             isDragging ? 'shadow-2xl ring-2 ring-blue-500/30' : ''
           }`}
           style={{
@@ -376,11 +376,11 @@ export default function EmailReviewDeck({
           }}
         >
           {/* Card Top: Sender Avatar & Metadata + Top Action Icons */}
-          <div className="flex items-start justify-between gap-3 mb-3">
+          <div className="flex items-start justify-between gap-3 mb-2.5">
             <div className="flex items-center gap-3 min-w-0">
-              <SenderAvatar email={activeEmail} size="w-12 h-12" rounded="rounded-2xl" />
+              <SenderAvatar email={activeEmail} size="w-10 h-10 sm:w-11 sm:h-11" rounded="rounded-2xl" />
               <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
+                <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
                   {activeEmail.senderName || 'Sender'}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono truncate">
@@ -389,18 +389,18 @@ export default function EmailReviewDeck({
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0 text-slate-400">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+            <div className="flex items-center gap-2.5 shrink-0 text-slate-400">
+              <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 {activeEmail.receivedAt || 'Today, 10:51 AM'}
               </span>
-              <div className="flex items-center gap-1 border-l border-slate-200 dark:border-[#233048] pl-2.5">
+              <div className="flex items-center gap-1 border-l border-slate-200 dark:border-[#233048] pl-2">
                 <button
                   type="button"
                   onClick={() => toggleStar(activeEmail.id)}
                   className="p-1 hover:text-amber-500 transition-colors cursor-pointer"
                   title="Star email"
                 >
-                  <Star className="w-4 h-4" />
+                  <Star className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -408,7 +408,7 @@ export default function EmailReviewDeck({
                   className="p-1 hover:text-blue-500 transition-colors cursor-pointer"
                   title="Reply"
                 >
-                  <CornerUpRight className="w-4 h-4" />
+                  <CornerUpRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -416,43 +416,43 @@ export default function EmailReviewDeck({
                   className="p-1 hover:text-slate-600 transition-colors cursor-pointer"
                   title="More actions"
                 >
-                  <MoreHorizontal className="w-4 h-4" />
+                  <MoreHorizontal className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
           </div>
 
           {/* Email Subject Title */}
-          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug mb-2.5">
+          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight leading-snug mb-2 line-clamp-2">
             {activeEmail.subject || '(No Subject)'}
           </h2>
 
           {/* Badges: Priority + Category */}
-          <div className="flex items-center gap-2 flex-wrap mb-3.5">
+          <div className="flex items-center gap-2 flex-wrap mb-2.5">
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                 isHighPriority
                   ? 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
                   : 'bg-amber-50 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
               }`}
             >
-              <Flame className="w-3.5 h-3.5 fill-current" />
+              <Flame className="w-3 h-3 fill-current" />
               <span>{isHighPriority ? 'High Priority' : 'Medium Priority'}</span>
             </span>
 
-            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${catBadge.color}`}>
+            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${catBadge.color}`}>
               <catBadge.icon className="w-3 h-3" />
               <span>{catBadge.label}</span>
             </span>
           </div>
 
           {/* ── Section 1: AI Summary (Clean Box with Bullets) ── */}
-          <div className="mb-3.5 rounded-2xl bg-indigo-50/50 dark:bg-[#192238] border border-indigo-100 dark:border-indigo-900/40 p-3.5 no-drag">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-300 mb-2">
+          <div className="mb-2.5 rounded-2xl bg-indigo-50/50 dark:bg-[#192238] border border-indigo-100 dark:border-indigo-900/40 p-2.5 sm:p-3 no-drag">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-300 mb-1.5">
               <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>Executive Summary</span>
             </div>
-            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed list-disc list-inside">
+            <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300 leading-relaxed list-disc list-inside max-h-24 overflow-y-auto pr-1">
               {activeEmail.summaryBullets && activeEmail.summaryBullets.length > 0 ? (
                 activeEmail.summaryBullets.map((bullet, idx) => (
                   <li key={idx}>{bullet}</li>
@@ -469,7 +469,7 @@ export default function EmailReviewDeck({
 
           {/* ── Section 2: Suggested Reply (AI Draft) ── */}
           {activeEmail.isAutomated || activeEmail.noReplyNeeded ? (
-            <div className="mb-4 rounded-2xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-[#233048] p-3 no-drag flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="mb-3 rounded-2xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-[#233048] p-2.5 no-drag flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
                 <span className="leading-snug">Automated system email • No reply required</span>
@@ -479,8 +479,8 @@ export default function EmailReviewDeck({
               </span>
             </div>
           ) : (
-            <div className="mb-4 rounded-2xl bg-blue-50/40 dark:bg-[#131c2e] border border-blue-100 dark:border-blue-900/40 p-3.5 no-drag relative">
-              <div className="flex items-center justify-between mb-2">
+            <div className="mb-3 rounded-2xl bg-blue-50/40 dark:bg-[#131c2e] border border-blue-100 dark:border-blue-900/40 p-2.5 sm:p-3 no-drag relative">
+              <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900 dark:text-blue-300">
                   <Edit3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                   <span>Suggested Reply (AI Draft)</span>
@@ -499,7 +499,7 @@ export default function EmailReviewDeck({
                 </button>
               </div>
 
-              <div className="text-xs text-slate-700 dark:text-slate-300 font-sans whitespace-pre-line leading-relaxed max-h-32 overflow-y-auto pr-1">
+              <div className="text-xs text-slate-700 dark:text-slate-300 font-sans whitespace-pre-line leading-relaxed max-h-20 overflow-y-auto pr-1">
                 {activeEmail.draftReply || `Hi ${activeEmail.senderName?.split(' ')[0] || 'there'},\n\nThanks for reaching out regarding "${activeEmail.subject}". I'm reviewing the details and will get back to you shortly.\n\nBest regards,\nTraffic`}
               </div>
             </div>
@@ -513,7 +513,7 @@ export default function EmailReviewDeck({
                 e.stopPropagation()
                 onDraftReply?.(activeEmail)
               }}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs hover:scale-[1.01]"
+              className="flex-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs hover:scale-[1.01]"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Draft Reply</span>
@@ -525,7 +525,7 @@ export default function EmailReviewDeck({
                 e.stopPropagation()
                 onOpenEmail?.(activeEmail)
               }}
-              className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-3 py-2 rounded-xl bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
               <span>Open Email</span>
@@ -537,7 +537,7 @@ export default function EmailReviewDeck({
                 e.stopPropagation()
                 triggerAction('right')
               }}
-              className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-3 py-2 rounded-xl bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <Check className="w-3.5 h-3.5 text-emerald-500" />
               <span>Mark as Read</span>
@@ -549,7 +549,7 @@ export default function EmailReviewDeck({
                 e.stopPropagation()
                 setShowMoreActions(!showMoreActions)
               }}
-              className="p-2.5 rounded-xl bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] border border-slate-200 dark:border-slate-700 text-slate-500 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] border border-slate-200 dark:border-slate-700 text-slate-500 transition-colors cursor-pointer"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -558,66 +558,66 @@ export default function EmailReviewDeck({
       </div>
 
       {/* ── Bottom Tactile Controls Bar (Exact 5 Circles from Reference) ── */}
-      <div className="w-full flex items-center justify-center gap-5 sm:gap-8 mt-5 pt-1">
+      <div className="w-full flex items-center justify-center gap-4 sm:gap-6 shrink-0 mt-1.5 sm:mt-2 pt-0.5">
         {/* Undo */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-0.5">
           <button
             type="button"
             disabled={!canUndo}
             onClick={onUndo}
-            className="w-12 h-12 rounded-full border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] text-slate-600 dark:text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] text-slate-600 dark:text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
             title="Undo last action (z)"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <span className="text-[10px] font-semibold text-slate-500">Undo</span>
         </div>
 
         {/* Archive (Swipe Left) */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-0.5">
           <button
             type="button"
             onClick={() => triggerAction('left')}
-            className="w-13 h-13 rounded-full border border-rose-200 dark:border-rose-900 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 flex items-center justify-center transition-all shadow-md active:scale-95 cursor-pointer hover:shadow-rose-500/20"
+            className="w-11 h-11 sm:w-12 sm:h-12 rounded-full border border-rose-200 dark:border-rose-900 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 flex items-center justify-center transition-all shadow-md active:scale-95 cursor-pointer hover:shadow-rose-500/20"
             title="Archive email (ArrowLeft)"
           >
-            <Archive className="w-5 h-5" />
+            <Archive className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
           <span className="text-[10px] font-semibold text-slate-500">Archive</span>
         </div>
 
         {/* Prioritize / Star (Swipe Up) */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-0.5">
           <button
             type="button"
             onClick={() => triggerAction('up')}
-            className="w-12 h-12 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer hover:shadow-indigo-500/20"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer hover:shadow-indigo-500/20"
             title="Mark as Priority / Star (ArrowUp)"
           >
-            <Star className="w-4 h-4" />
+            <Star className="w-3.5 h-3.5" />
           </button>
           <span className="text-[10px] font-semibold text-slate-500">Prioritize</span>
         </div>
 
         {/* Mark as Read (Swipe Right) */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-0.5">
           <button
             type="button"
             onClick={() => triggerAction('right')}
-            className="w-13 h-13 rounded-full border border-emerald-200 dark:border-emerald-900 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-all shadow-md active:scale-95 cursor-pointer hover:shadow-emerald-500/20"
+            className="w-11 h-11 sm:w-12 sm:h-12 rounded-full border border-emerald-200 dark:border-emerald-900 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-all shadow-md active:scale-95 cursor-pointer hover:shadow-emerald-500/20"
             title="Mark email as read (ArrowRight)"
           >
-            <Check className="w-5 h-5 stroke-[2.5]" />
+            <Check className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
           </button>
           <span className="text-[10px] font-semibold text-slate-500">Mark as Read</span>
         </div>
 
         {/* More Actions */}
-        <div className="flex flex-col items-center gap-1 relative">
+        <div className="flex flex-col items-center gap-0.5 relative">
           <button
             type="button"
             onClick={() => setShowMoreActions(!showMoreActions)}
-            className="w-12 h-12 rounded-full border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] text-slate-600 dark:text-slate-300 flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] text-slate-600 dark:text-slate-300 flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer"
             title="More actions"
           >
             <MoreHorizontal className="w-4 h-4" />
