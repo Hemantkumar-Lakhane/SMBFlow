@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react'
+import SenderAvatar from './SenderAvatar'
 import {
   Inbox,
   Flame,
@@ -525,9 +526,7 @@ export default function EmailInboxTriageView({
               <div className="flex-1 flex flex-col p-6 overflow-y-auto max-w-4xl mx-auto w-full space-y-5">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#233048]">
                   <div className="flex items-center gap-3">
-                    <div className={`w-12 h-12 rounded-2xl ${activeEmail.avatarBg || 'bg-blue-600'} text-white flex items-center justify-center font-bold text-base shadow-sm shrink-0`}>
-                      {activeEmail.senderName?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'EM'}
-                    </div>
+                    <SenderAvatar email={activeEmail} size="w-12 h-12" rounded="rounded-2xl" />
                     <div>
                       <h2 className="text-base font-bold text-slate-900 dark:text-white">
                         {activeEmail.senderName}

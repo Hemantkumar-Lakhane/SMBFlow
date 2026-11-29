@@ -1,4 +1,5 @@
 import React from 'react'
+import SenderAvatar from './SenderAvatar'
 import { X, Mail, Clock, ShieldCheck, Flame, ExternalLink, ArrowRight, CornerDownRight } from 'lucide-react'
 
 export default function EmailDetailModal({ email, isOpen, onClose, onDraftReply }) {
@@ -12,9 +13,7 @@ export default function EmailDetailModal({ email, isOpen, onClose, onDraftReply 
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-200 dark:border-[#233048] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-2xl ${email.avatarBg || 'bg-blue-600'} text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0`}>
-              {email.senderName?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'EM'}
-            </div>
+            <SenderAvatar email={email} size="w-10 h-10" rounded="rounded-2xl" />
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                 {email.senderName || 'Sender'}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import SenderAvatar from './SenderAvatar'
 import {
   ArrowLeft,
   ArrowRight,
@@ -367,11 +368,7 @@ export default function EmailReviewDeck({
           {/* Card Top: Sender Avatar & Metadata */}
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
-              <div
-                className={`w-11 h-11 rounded-2xl ${activeEmail.avatarBg || 'bg-blue-600'} text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm border border-white/20`}
-              >
-                {activeEmail.senderName?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'EM'}
-              </div>
+              <SenderAvatar email={activeEmail} size="w-11 h-11" rounded="rounded-2xl" />
               <div className="overflow-hidden">
                 <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
                   {activeEmail.senderName || 'Sender'}
@@ -470,8 +467,18 @@ export default function EmailReviewDeck({
             )}
           </div>
 
-          {/* ── Suggested Reply (AI Draft) Box ── */}
-          {activeEmail.draftReply && (
+          {/* ── Suggested Reply vs Automated Notification Box ── */}
+          {activeEmail.isAutomated || activeEmail.noReplyNeeded ? (
+            <div className="mb-4 rounded-2xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-[#233048] p-3 no-drag flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
+                <span className="leading-snug">Automated system email • No reply required</span>
+              </div>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-medium shrink-0">
+                Notice
+              </span>
+            </div>
+          ) : activeEmail.draftReply ? (
             <div className="mb-4 rounded-2xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-[#233048] p-3.5 no-drag relative">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -496,7 +503,7 @@ export default function EmailReviewDeck({
                 {activeEmail.draftReply}
               </div>
             </div>
-          )}
+          ) : null}
 
           {/* Quick Action Buttons on Card */}
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#233048] no-drag">
@@ -509,7 +516,7 @@ export default function EmailReviewDeck({
               className="flex-1 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <Edit3 className="w-3.5 h-3.5" />
-              <span>Draft Reply</span>
+              <span>{activeEmail.isAutomated || activeEmail.noReplyNeeded ? 'Compose Note' : 'Draft Reply'}</span>
             </button>
 
             <button

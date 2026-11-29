@@ -1,4 +1,5 @@
 import React from 'react'
+import SenderAvatar from './SenderAvatar'
 import {
   Mail,
   Flame,
@@ -93,13 +94,7 @@ export default function EmailListView({
                 }`}
               >
                 {/* Avatar / Logo */}
-                <div
-                  className={`w-9 h-9 rounded-xl ${
-                    email.avatarBg || 'bg-blue-600'
-                  } text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs`}
-                >
-                  {email.senderName?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'EM'}
-                </div>
+                <SenderAvatar email={email} size="w-9 h-9" rounded="rounded-xl" />
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1 mb-0.5">

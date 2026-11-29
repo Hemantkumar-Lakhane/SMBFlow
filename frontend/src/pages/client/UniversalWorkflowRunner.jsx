@@ -43,78 +43,163 @@ const VISUAL_TONE_OPTIONS = [
 ]
 
 // ── Intelligent Context-Aware AI Draft & Summary Engine ────────────────────────
+function getDomainFromEmail(email = '') {
+  if (!email || typeof email !== 'string') return ''
+  const clean = email.toLowerCase().trim()
+  const atIdx = clean.lastIndexOf('@')
+  if (atIdx === -1) return ''
+  let domain = clean.slice(atIdx + 1).replace(/[>\])]/g, '').trim()
+  if (domain.includes('redditmail') || domain.includes('reddit')) return 'reddit.com'
+  if (domain.includes('google')) return 'google.com'
+  if (domain.includes('linkedin')) return 'linkedin.com'
+  if (domain.includes('github')) return 'github.com'
+  if (domain.includes('supabase')) return 'supabase.com'
+  if (domain.includes('flipkart')) return 'flipkart.com'
+  if (domain.includes('amazon')) return 'amazon.com'
+  if (domain.includes('grammarly')) return 'grammarly.com'
+  if (domain.includes('tcs')) return 'tcs.com'
+  if (domain.includes('unstop')) return 'unstop.com'
+  if (domain.includes('instagram')) return 'instagram.com'
+  return domain
+}
+
 function generateSmartDraftAndSummary(subject = '', body = '', senderName = '', senderEmail = '', userName = 'Hemant Lakhane') {
   const sub = (subject || '').trim()
   const subLower = sub.toLowerCase()
   const bodyText = (body || '').trim()
-  const cleanSender = (senderName || '').trim() || 'there'
-  const firstName = cleanSender.split(' ')[0]
+  const bodyLower = bodyText.toLowerCase()
+  const cleanSender = (senderName || '').trim() || 'Sender'
+  const emailLower = (senderEmail || '').toLowerCase()
+  const domain = getDomainFromEmail(senderEmail)
 
-  let category = 'General Communication'
+  // 1. Detect Automated Senders, Mailing Lists & System Notifications
+  const isNoReply = emailLower.includes('noreply') || emailLower.includes('no-reply') || emailLower.includes('notifications@') || emailLower.includes('mailer') || emailLower.includes('support@redditmail')
+  const isWelcomeOrOnboarding = subLower.includes('welcome to') || subLower.includes('finish setting up') || subLower.includes('getting started') || subLower.includes('welcome,')
+  const isDigestOrSocial = subLower.includes('digest') || subLower.includes('newsletter') || subLower.includes('trending on') || subLower.includes('you have 1 new message') || subLower.includes('recently posted') || subLower.includes('hired near you') || domain === 'reddit.com' || (domain === 'linkedin.com' && !subLower.includes('invitation to connect'))
+  const isAutomated = isNoReply || isWelcomeOrOnboarding || isDigestOrSocial || subLower.includes('confirmation mailer')
+
+  let category = 'General Inbound'
   let priority = 'normal'
   let priorityLabel = 'Normal'
   let summaryBullets = []
   let draftReply = ''
   let keyInsight = ''
+  let noReplyNeeded = false
 
-  if (subLower.includes('urgent') || subLower.includes('action required') || subLower.includes('immediate') || subLower.includes('escalation')) {
+  // 2. Risk & Priority Classification Engine
+  // Security Incident or Database Outage -> Critical / Urgent (High Risk)
+  if (subLower.includes('security alert') || subLower.includes('breach') || subLower.includes('unauthorized') || subLower.includes('fail') || subLower.includes('paused') || subLower.includes('outage') || subLower.includes('downtime')) {
+    category = 'Security & DevOps Alert'
+    priority = 'urgent'
+    priorityLabel = 'High Priority'
+    summaryBullets = [
+      `Critical alert from ${cleanSender}`,
+      `Subject: "${sub}"`,
+      bodyLower.includes('paused')
+        ? `Database or project state at risk of suspension. Log in to maintain active status.`
+        : `Immediate verification required to ensure continuous service availability.`
+    ]
+    keyInsight = `High-urgency infrastructure notification from ${cleanSender}. Action required to prevent service interruption.`
+    noReplyNeeded = isAutomated
+    draftReply = isAutomated ? '' : `Hi ${cleanSender.split(' ')[0]},\n\nThank you for alerting us to this issue. We are investigating immediately and will resolve it right away.\n\nBest regards,\n${userName}`
+  }
+  // Google AI Studio / Gemini Developer Notification
+  else if (domain === 'google.com' || subLower.includes('google ai studio') || subLower.includes('gemini') || subLower.includes('deepmind')) {
+    category = 'AI & Developer Platform'
+    priority = 'normal'
+    priorityLabel = 'Low Risk'
+    summaryBullets = [
+      `Welcome & onboarding guide for Google AI Studio with Gemini API.`,
+      `Key capabilities: Gemini 1.5 Pro, DeepMind models, Veo generative video, and real-time agent SDK.`,
+      `Available action: Access API keys and prompt prototyping environment in Google AI Studio.`
+    ]
+    keyInsight = `Google AI Studio workspace activation and model capabilities overview.`
+    noReplyNeeded = true
+    draftReply = ''
+  }
+  // E-Commerce Orders & Delivery
+  else if (subLower.includes('order') || subLower.includes('placed') || subLower.includes('flipkart') || subLower.includes('bata') || subLower.includes('amazon') || subLower.includes('invoice') || subLower.includes('receipt') || subLower.includes('delivery')) {
+    category = 'Order & Transaction'
+    priority = 'normal'
+    priorityLabel = 'Transaction'
+    summaryBullets = [
+      `Order transaction confirmation from ${cleanSender}.`,
+      `Subject: "${sub}".`,
+      `Tracking & fulfillment updates recorded. Confirmation receipt available for records.`
+    ]
+    keyInsight = `Order transaction confirmed. Package delivery queued.`
+    noReplyNeeded = true
+    draftReply = ''
+  }
+  // Academic, Exams & Contests (e.g. Reddit OOP Paper, TCS CodeVita)
+  else if (subLower.includes('paper') || subLower.includes('exam') || subLower.includes('oop') || subLower.includes('codevita') || subLower.includes('internship') || subLower.includes('syllabus') || subLower.includes('college')) {
+    category = 'Academic & Contests'
+    priority = isDigestOrSocial ? 'normal' : 'high'
+    priorityLabel = isDigestOrSocial ? 'Community' : 'Medium Priority'
+    summaryBullets = [
+      `Academic discussion thread from ${cleanSender}.`,
+      `Subject focus: "${sub}".`,
+      `Community feedback and student discussion regarding questions and syllabus review.`
+    ]
+    keyInsight = `Coursework discussion regarding "${sub}".`
+    noReplyNeeded = isAutomated
+    draftReply = isAutomated ? '' : `Hi,\n\nThanks for reaching out regarding "${sub}". I have reviewed the discussion points and will follow up with additional notes shortly.\n\nBest regards,\n${userName}`
+  }
+  // Social & Community Feeds (Reddit, LinkedIn)
+  else if (isDigestOrSocial) {
+    category = 'Community & Network'
+    priority = 'normal'
+    priorityLabel = 'Notice'
+    summaryBullets = [
+      `Notification from ${cleanSender} (${domain}).`,
+      `Topic: "${sub}".`,
+      `Automated digest update. Read and interact directly on platform.`
+    ]
+    keyInsight = `Platform digest from ${cleanSender}.`
+    noReplyNeeded = true
+    draftReply = ''
+  }
+  // Action Required / Inbound Human Request
+  else if (subLower.includes('urgent') || subLower.includes('action required') || subLower.includes('please confirm') || subLower.includes('meeting') || subLower.includes('review')) {
     category = 'Action Required'
     priority = 'urgent'
     priorityLabel = 'High Priority'
     summaryBullets = [
-      `High priority alert from ${cleanSender}`,
-      `Subject: "${sub}"`,
-      `Immediate action recommended to resolve inquiry`
+      `Action required from ${cleanSender}.`,
+      `Subject: "${sub}".`,
+      `Direct response or review needed for request.`
     ]
-    keyInsight = `Urgent inquiry regarding "${sub}". Action required.`
-    draftReply = `Hi ${firstName},\n\nThank you for flagging this. I have received your email regarding "${sub}" and am looking into it right away.\n\nI will follow up with an update shortly.\n\nBest regards,\n${userName}`
-  } else if (subLower.includes('order') || subLower.includes('placed') || subLower.includes('bata') || subLower.includes('flipkart') || subLower.includes('amazon') || subLower.includes('invoice') || subLower.includes('receipt') || subLower.includes('payment')) {
-    category = 'Order / Transaction'
-    priority = 'normal'
-    priorityLabel = 'Transaction'
-    summaryBullets = [
-      `Order confirmation from ${cleanSender}`,
-      `Subject: "${sub}"`,
-      `Track delivery and archive confirmation record`
-    ]
-    keyInsight = `Order transaction confirmation from ${cleanSender}.`
-    draftReply = `Hi ${firstName},\n\nThank you for the order confirmation for "${sub}". I have received the details and will track delivery status.\n\nBest regards,\n${userName}`
-  } else if (subLower.includes('paper') || subLower.includes('exam') || subLower.includes('oop') || subLower.includes('cse') || subLower.includes('syllabus') || subLower.includes('college') || subLower.includes('test') || subLower.includes('reddit')) {
-    category = 'Coursework & Discussion'
-    priority = 'high'
-    priorityLabel = 'Medium Priority'
-    summaryBullets = [
-      `Discussion thread from ${cleanSender} regarding "${sub}"`,
-      `Key queries raised on exam format and question difficulties`,
-      `Review feedback and clarify notes with group`
-    ]
-    keyInsight = `Discussion on "${sub}" with peer feedback and review items.`
-    draftReply = `Hey ${firstName},\n\nThanks for reaching out about "${sub}". I saw the discussion points and feedback you shared.\n\nLet's connect soon to review the key questions and clarify any difficult topics.\n\nBest,\n${userName}`
-  } else if (subLower.includes('github') || subLower.includes('failed') || subLower.includes('build') || subLower.includes('commit') || subLower.includes('deploy') || subLower.includes('supabase') || subLower.includes('pause') || subLower.includes('project')) {
-    category = 'Engineering & Project'
-    priority = (subLower.includes('failed') || subLower.includes('pause')) ? 'urgent' : 'high'
-    priorityLabel = (subLower.includes('failed') || subLower.includes('pause')) ? 'High Priority' : 'Engineering'
-    summaryBullets = [
-      `Developer or system notification from ${cleanSender}`,
-      `Alert details: "${sub}"`,
-      `Verify logs and repository branch status`
-    ]
-    keyInsight = `Technical notification from ${cleanSender} regarding "${sub}".`
-    draftReply = `Hi ${firstName},\n\nThank you for the notification regarding "${sub}". I am reviewing the system logs and will deploy a fix if needed.\n\nBest regards,\n${userName}`
-  } else {
+    keyInsight = `Urgent request regarding "${sub}".`
+    noReplyNeeded = false
+    draftReply = `Hi ${cleanSender.split(' ')[0]},\n\nThank you for reaching out regarding "${sub}". I am reviewing the details and will get back to you with the requested information shortly.\n\nBest regards,\n${userName}`
+  }
+  // General Inbound Message
+  else {
     category = 'Inbound Update'
     priority = 'normal'
-    priorityLabel = 'Normal'
+    priorityLabel = 'Standard'
     summaryBullets = [
-      `Inbound message from ${cleanSender} (${senderEmail})`,
-      `Subject: "${sub || 'General Update'}"`,
-      `Summary: ${bodyText ? bodyText.slice(0, 120) + '...' : 'Message received in inbox'}`
+      `Inbound message from ${cleanSender} (${senderEmail}).`,
+      `Subject: "${sub || 'General Update'}".`,
+      `Overview: ${bodyText ? bodyText.slice(0, 160).replace(/\n/g, ' ') + '...' : 'Message received in connected inbox.'}`
     ]
-    keyInsight = `Email from ${cleanSender} regarding "${sub}".`
-    draftReply = `Hi ${firstName},\n\nThank you for reaching out regarding "${sub}". I have received your message and will review the details shortly.\n\nBest regards,\n${userName}`
+    keyInsight = `Update from ${cleanSender} regarding "${sub}".`
+    noReplyNeeded = isAutomated
+    draftReply = isAutomated ? '' : `Hi ${cleanSender.split(' ')[0]},\n\nThank you for reaching out regarding "${sub}". I have received your message and will review the details shortly.\n\nBest regards,\n${userName}`
   }
 
-  return { category, priority, priorityLabel, summaryBullets, draftReply, keyInsight }
+  return {
+    category,
+    priority,
+    priorityLabel,
+    summaryBullets,
+    draftReply,
+    keyInsight,
+    isAutomated,
+    noReplyNeeded,
+    senderDomain: domain,
+    avatarUrl: domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128` : null,
+  }
 }
 
 // ── Robust Platform to Tool Name Mapper ──────────────────────────────────────
@@ -4448,14 +4533,21 @@ export default function UniversalWorkflowRunner() {
 
         // Call Copilot / LLM for intelligent triage
         let realEmails = []
-        const promptPayload = `You are an executive inbox triage system. Analyze these ${rawMessages.length} real incoming emails and return ONLY a valid JSON array of objects with keys: id, senderName, senderEmail, company, avatarBg, receivedAt, subject, body, priority ("urgent"|"high"|"normal"|"low"), priorityLabel, badgeColor ("rose"|"amber"|"blue"|"slate"), intent, confidence, keyInsight, draftReply, status ("needs_approval"|"ready_to_send"|"archived").
+        const promptPayload = `You are an executive inbox intelligence system. Analyze these ${rawMessages.length} real incoming emails and return ONLY a valid JSON array of objects with keys: id, senderName, senderEmail, company, avatarBg, receivedAt, subject, body, priority ("urgent"|"high"|"normal"|"low"), priorityLabel, badgeColor ("rose"|"amber"|"blue"|"slate"), category, intent, confidence, keyInsight, summaryBullets (array of 2-3 strings), isAutomated (boolean), noReplyNeeded (boolean), draftReply (string, EMPTY if isAutomated is true), status ("needs_approval"|"ready_to_send"|"archived").
+
+CRITICAL RULES:
+1. Automated notifications, newsletters, welcomes, and noreply emails (e.g. googleaistudio-noreply@google.com, Reddit digests, LinkedIn alerts): set isAutomated: true, noReplyNeeded: true, draftReply: "" (DO NOT compose "Hi Google, thank you for reaching out").
+2. Genuine human communications or direct client inquiries: write a highly personalized, context-rich response directly answering the email.
+3. Priority: "urgent" for critical SLA/outages/security; "high" for actionable requests with deadlines; "normal" for general updates; "low" for automated newsletters.
+
 Raw emails:
 ${JSON.stringify(rawMessages.map((m, i) => ({
-  id: m.id || m.message_id || `msg-${i}`,
+  id: m.email_id || m.id || m.message_id || `msg-${i}`,
   from: m.from || m.sender || 'Unknown',
   subject: m.subject || '(No Subject)',
-  body: (m.body || m.snippet || '').slice(0, 600),
+  body: (m.body || m.snippet || '').slice(0, 1500),
   date: m.received_at || m.date || new Date().toISOString(),
+  is_automated: Boolean(m.is_automated),
 })))}`
 
         const copilotRes = await api.post('/copilot/chat', {
@@ -4468,7 +4560,21 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             const cleaned = copilotRes.reply.replace(/```json/gi, '').replace(/```/g, '').trim()
             const match = cleaned.match(/\[[\s\S]*\]/)
             if (match) {
-              realEmails = JSON.parse(match[0])
+              const parsed = JSON.parse(match[0])
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                realEmails = parsed.map((e, idx) => {
+                  const sEmail = e.senderEmail || rawMessages[idx]?.from || ''
+                  const d = getDomainFromEmail(sEmail)
+                  return {
+                    ...e,
+                    senderDomain: d,
+                    avatarUrl: d ? `https://www.google.com/s2/favicons?domain=${d}&sz=128` : null,
+                    isAutomated: Boolean(e.isAutomated || d === 'reddit.com' || sEmail.includes('noreply') || sEmail.includes('no-reply')),
+                    noReplyNeeded: Boolean(e.noReplyNeeded || d === 'reddit.com' || sEmail.includes('noreply') || sEmail.includes('no-reply')),
+                    draftReply: (e.isAutomated || e.noReplyNeeded || sEmail.includes('noreply')) ? '' : (e.draftReply || ''),
+                  }
+                })
+              }
             }
           } catch (_) {}
         }
@@ -4486,6 +4592,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               thread_id: m.thread_id,
               senderName: senderName || 'Business Contact',
               senderEmail: senderEmail,
+              senderDomain: smartInfo.senderDomain,
+              avatarUrl: smartInfo.avatarUrl,
               company: senderEmail.includes('@') ? senderEmail.split('@')[1].split('.')[0].toUpperCase() : 'Inbound',
               avatarBg: smartInfo.priority === 'urgent' ? 'bg-rose-500' : 'bg-blue-500',
               receivedAt: m.received_at || m.date || 'Recent',
@@ -4500,6 +4608,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               keyInsight: smartInfo.keyInsight,
               summaryBullets: smartInfo.summaryBullets,
               draftReply: smartInfo.draftReply,
+              isAutomated: smartInfo.isAutomated,
+              noReplyNeeded: smartInfo.noReplyNeeded,
               status: 'needs_approval',
               labels: m.labels || [],
             }
@@ -5225,7 +5335,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         </div>
       )}
 
-      {/* ── Workflow Header ─────────────────────────────────────────────────── */}
+      {/* ── Workflow Header (Clean layout: hidden on Email Summarizer review) ── */}
+      {!isEmailSummarizer && (
       <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5 pb-1">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
           <div>
@@ -5313,6 +5424,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           </div>
         )}
       </div>
+      )}
 
       {!isMeetingIntelligence && (!isEmailSummarizer || showEmailDag) && (
       <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5">
@@ -8588,120 +8700,4 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   </button>
 
                   <a
-                    href="https://calendar.google.com/calendar/u/0/r"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#233048] text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Open Calendar</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" />
-                  </a>
-                </div>
-              </div>
-
-              {/* Staged Calendar Event Cards with Strict Safe Length URLs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                {(executionResult.posts || []).map((post, idx) => {
-                  const targetTime = post.scheduledTime || `${formatDateReadable(formData.date)} • 9:00 AM`
-                  const eventSummary = `[Isolate] ${post.platform} Post: ${formData.name || 'Product Launch'}`.slice(0, 90)
-                  const cleanDate = (formData.date || new Date().toISOString().split('T')[0]).replace(/-/g, '')
-                  
-                  // Safe length truncated caption (max 500 chars) to strictly prevent Google Calendar 413 error
-                  let cleanCap = (post.caption || '').trim()
-                  if (cleanCap.length > 500) {
-                    cleanCap = cleanCap.slice(0, 500) + '...'
-                  }
-                  const safeImgUrl = (post.generated_asset_url && !post.generated_asset_url.startsWith('data:'))
-                    ? `\n\nVisual Asset: ${post.generated_asset_url}`
-                    : ''
-                  const safeDetails = `${cleanCap}${safeImgUrl}\n\n---\nScheduled via Isolate Campaign Automation`
-                  const webLink = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventSummary)}&details=${encodeURIComponent(safeDetails)}&dates=${cleanDate}T090000Z/${cleanDate}T093000Z`
-
-                  return (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] flex flex-col justify-between space-y-2"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <div className="flex items-center gap-1.5">
-                            <ToolLogo name={post.tool} className="w-3.5 h-3.5" />
-                            <span className="text-xs font-bold text-slate-900 dark:text-white">
-                              {post.platform}
-                            </span>
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[9px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 font-semibold">
-                            Ready
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                          {targetTime}
-                        </div>
-                        <p className="text-[10px] text-slate-600 dark:text-slate-300 line-clamp-1 mt-1 font-medium">
-                          {post.caption}
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-1 pt-1 border-t border-slate-200/60 dark:border-[#1a2336]">
-                        <button
-                          type="button"
-                          onClick={() => handleDirectPostToPlatform(post, idx)}
-                          className="py-1.5 px-1.5 text-center bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[10px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs truncate"
-                          title={`Download asset, copy text & open ${post.platform}`}
-                        >
-                          <Send className="w-2.5 h-2.5 shrink-0" />
-                          <span className="truncate">Post on {post.platform.split(' ')[0]}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDirectPostToPlatform(post, idx, true)}
-                          className="py-1.5 px-1.5 text-center bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#223048] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] rounded-lg text-[10px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs truncate"
-                          title="Download asset & copy caption text"
-                        >
-                          <Download className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                          <span className="truncate">Download & Copy</span>
-                        </button>
-
-                        <a
-                          href={webLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="py-1.5 px-1.5 text-center bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#1f2c42] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] rounded-lg text-[10px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs truncate"
-                          title="Schedule on Google Calendar"
-                        >
-                          <Calendar className="w-2.5 h-2.5 text-blue-500 shrink-0" />
-                          <span className="truncate">Schedule</span>
-                          <ExternalLink className="w-2 h-2 text-slate-400 shrink-0" />
-                        </a>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )
-      )}
-
-      {/* ── Automatic Ingestion & Webhooks Hub Modal ── */}
-      {showAutoIngestionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-6 shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-            <AutomaticIngestionModal
-              onClose={() => setShowAutoIngestionModal(false)}
-              onLoadRun={(run) => {
-                setShowAutoIngestionModal(false)
-                handleSelectRun(run)
-              }}
-              initialTab="google_meet"
-            />
-          </div>
-        </div>
-      )}
-
-    </div>
-  )
-}
-
-
+... [truncated for diff preview]

@@ -403,10 +403,67 @@ class GmailConnector(BaseConnector):
             return []
 
     async def read_detailed_messages(self, query: str = "in:inbox", limit: int = 40) -> list[dict]:
-        """Fetch and normalize detailed Gmail messages."""
+        """Fetch and normalize detailed Gmail messages with full body decoding."""
         msg_stubs = await self.read("messages", {"q": query, "limit": limit})
         if not msg_stubs:
             return []
+
+        import base64
+        import re
+
+        def _extract_body(payload: dict) -> tuple[str, str]:
+            text_parts = []
+            html_parts = []
+
+            def _walk(part: dict):
+                mime = part.get("mimeType", "")
+                data = part.get("body", {}).get("data", "")
+                if data:
+                    try:
+                        decoded = base64.urlsafe_b64decode(data.encode("utf-8")).decode("utf-8", errors="ignore")
+                        if mime == "text/plain":
+                            text_parts.append(decoded)
+                        elif mime == "text/html":
+                            html_parts.append(decoded)
+                    except Exception:
+                        pass
+                for sub in part.get("parts", []):
+                    _walk(sub)
+
+            _walk(payload)
+
+            if not text_parts and not html_parts:
+                root_data = payload.get("body", {}).get("data", "")
+                if root_data:
+                    try:
+                        decoded = base64.urlsafe_b64decode(root_data.encode("utf-8")).decode("utf-8", errors="ignore")
+                        if payload.get("mimeType") == "text/html":
+                            html_parts.append(decoded)
+                        else:
+                            text_parts.append(decoded)
+                    except Exception:
+                        pass
+
+            full_text = "\n\n".join(t.strip() for t in text_parts if t.strip())
+            full_html = "\n\n".join(h.strip() for h in html_parts if h.strip())
+
+            if not full_text and full_html:
+                clean = re.sub(r'<style[^>]*>[\s\S]*?</style>', '', full_html, flags=re.I)
+                clean = re.sub(r'<script[^>]*>[\s\S]*?</script>', '', clean, flags=re.I)
+                clean = re.sub(r'<br\s*/?>', '\n', clean, flags=re.I)
+                clean = re.sub(r'</p>', '\n\n', clean, flags=re.I)
+                clean = re.sub(r'</li>', '\n', clean, flags=re.I)
+                clean = re.sub(r'<[^>]+>', ' ', clean)
+                clean = re.sub(r'&nbsp;', ' ', clean)
+                clean = re.sub(r'&amp;', '&', clean)
+                clean = re.sub(r'&lt;', '<', clean)
+                clean = re.sub(r'&gt;', '>', clean)
+                clean = re.sub(r'&quot;', '"', clean)
+                clean = re.sub(r'[ \t]+', ' ', clean)
+                clean = re.sub(r'\n{3,}', '\n\n', clean)
+                full_text = clean.strip()
+
+            return full_text, full_html
 
         detailed = []
         for stub in msg_stubs:
@@ -419,15 +476,29 @@ class GmailConnector(BaseConnector):
                     data = resp.json()
                     headers = {h.get("name", "").lower(): h.get("value", "") for h in data.get("payload", {}).get("headers", [])}
                     snippet = data.get("snippet", "")
+                    full_text, full_html = _extract_body(data.get("payload", {}))
+                    body_content = full_text if full_text else snippet
+                    is_auto = bool(
+                        "list-unsubscribe" in headers
+                        or headers.get("auto-submitted") in ("auto-generated", "auto-replied")
+                        or "noreply" in headers.get("from", "").lower()
+                        or "no-reply" in headers.get("from", "").lower()
+                        or headers.get("precedence") in ("bulk", "list")
+                    )
+
                     detailed.append({
                         "email_id": msg_id,
                         "thread_id": data.get("threadId", ""),
                         "from": headers.get("from", "Unknown Sender"),
                         "to": headers.get("to", ""),
                         "subject": headers.get("subject", "(No Subject)"),
-                        "body": snippet,
+                        "body": body_content,
+                        "snippet": snippet,
+                        "html_body": full_html,
                         "received_at": headers.get("date", ""),
                         "labels": data.get("labelIds", []),
+                        "is_automated": is_auto,
+                        "list_unsubscribe": headers.get("list-unsubscribe", ""),
                         "data_origin": "real_gmail"
                     })
             except Exception as e:
