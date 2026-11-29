@@ -5,7 +5,7 @@ import {
   RefreshCw, XCircle, Search, CheckCircle2, Globe,
   Plus, Minus, Building2, Layers, AlertCircle, ChevronRight,
   LayoutGrid, List, ShieldAlert, Check, X, Clock, UserCheck,
-  Sparkles, Unlock
+  Unlock
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
@@ -735,7 +735,7 @@ export default function AdminWorkflowAssignments() {
             {isAssigningAll ? (
               <RefreshCw size={14} className="animate-spin" />
             ) : (
-              <Sparkles size={14} className="text-amber-300" />
+              <Layers size={14} className="text-white" />
             )}
             <span>{isAssigningAll ? 'Assigning All Workflows...' : 'Grant All Workflows to All Orgs (1-Click)'}</span>
           </button>

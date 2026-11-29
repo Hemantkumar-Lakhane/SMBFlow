@@ -428,7 +428,7 @@ export default function SignupPage() {
                         {enrichedData.company_name}
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 tracking-tight">
-                        ✨ AI Detected
+                        Auto-Detected
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">

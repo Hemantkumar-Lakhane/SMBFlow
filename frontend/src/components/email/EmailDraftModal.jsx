@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { X, Send, Copy, CheckCheck, Mail, Bookmark, CheckCircle2, AlertTriangle, ArrowLeft, Sparkles, RefreshCw } from 'lucide-react'
+import { X, Send, Copy, CheckCheck, Mail, Bookmark, CheckCircle2, AlertTriangle, ArrowLeft, RefreshCw } from 'lucide-react'
 
 export default function EmailDraftModal({
   email,
@@ -127,8 +127,8 @@ export default function EmailDraftModal({
                     onClick={handleRegenerate}
                     className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>AI Rewrite</span>
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Regenerate Draft</span>
                   </button>
                   <button
                     type="button"

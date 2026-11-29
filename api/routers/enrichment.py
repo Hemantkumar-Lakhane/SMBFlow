@@ -14,7 +14,10 @@ from typing import Optional, Dict, Any, Tuple
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 import httpx
-from bs4 import BeautifulSoup
+try:
+    from bs4 import BeautifulSoup
+except ImportError:
+    BeautifulSoup = None
 import structlog
 
 log = structlog.get_logger("enrichment")
@@ -276,35 +279,79 @@ async def extract_company_profile_from_url(raw_input_url: str) -> EnrichCompanyR
         ) as client:
             resp = await client.get(sanitized_url)
             if resp.status_code < 400 and resp.text:
-                soup = BeautifulSoup(resp.text[:250000], "html.parser")
+                raw_html = resp.text[:250000]
 
-                # 1. Page Title
-                if soup.title and soup.title.string:
-                    title = soup.title.string.strip()
+                if BeautifulSoup is not None:
+                    try:
+                        soup = BeautifulSoup(raw_html, "html.parser")
+                        if soup.title and soup.title.string:
+                            title = soup.title.string.strip()
+                        desc_tag = (
+                            soup.find("meta", attrs={"name": "description"})
+                            or soup.find("meta", attrs={"property": "og:description"})
+                            or soup.find("meta", attrs={"name": "twitter:description"})
+                        )
+                        if desc_tag and desc_tag.get("content"):
+                            meta_desc = desc_tag["content"].strip()
+                        site_tag = soup.find("meta", attrs={"property": "og:site_name"})
+                        if site_tag and site_tag.get("content"):
+                            og_site = site_tag["content"].strip()
+                        img_tag = (
+                            soup.find("meta", attrs={"property": "og:image"})
+                            or soup.find("meta", attrs={"name": "twitter:image"})
+                        )
+                        if img_tag and img_tag.get("content"):
+                            og_image = img_tag["content"].strip()
+                            if og_image.startswith("/"):
+                                og_image = urllib.parse.urljoin(sanitized_url, og_image)
+                    except Exception:
+                        pass
 
-                # 2. Meta description (Standard & OpenGraph)
-                desc_tag = (
-                    soup.find("meta", attrs={"name": "description"})
-                    or soup.find("meta", attrs={"property": "og:description"})
-                    or soup.find("meta", attrs={"name": "twitter:description"})
-                )
-                if desc_tag and desc_tag.get("content"):
-                    meta_desc = desc_tag["content"].strip()
+                # Pure Python standard-library regex fallback
+                if not title:
+                    m_title = re.search(r"<title[^>]*>(.*?)</title>", raw_html, re.IGNORECASE | re.DOTALL)
+                    if m_title:
+                        title = re.sub(r"\s+", " ", m_title.group(1)).strip()
 
-                # 3. OpenGraph Site Name
-                site_tag = soup.find("meta", attrs={"property": "og:site_name"})
-                if site_tag and site_tag.get("content"):
-                    og_site = site_tag["content"].strip()
+                if not meta_desc:
+                    m_desc = re.search(
+                        r'<meta\s+[^>]*?(?:name|property)=["\'](?:description|og:description|twitter:description)["\'][^>]*?content=["\'](.*?)["\']',
+                        raw_html,
+                        re.IGNORECASE | re.DOTALL,
+                    ) or re.search(
+                        r'<meta\s+[^>]*?content=["\'](.*?)["\'][^>]*?(?:name|property)=["\'](?:description|og:description|twitter:description)["\']',
+                        raw_html,
+                        re.IGNORECASE | re.DOTALL,
+                    )
+                    if m_desc:
+                        meta_desc = re.sub(r"\s+", " ", m_desc.group(1)).strip()
 
-                # 4. OpenGraph Brand Image / Logo
-                img_tag = (
-                    soup.find("meta", attrs={"property": "og:image"})
-                    or soup.find("meta", attrs={"name": "twitter:image"})
-                )
-                if img_tag and img_tag.get("content"):
-                    og_image = img_tag["content"].strip()
-                    if og_image.startswith("/"):
-                        og_image = urllib.parse.urljoin(sanitized_url, og_image)
+                if not og_site:
+                    m_site = re.search(
+                        r'<meta\s+[^>]*?property=["\']og:site_name["\'][^>]*?content=["\'](.*?)["\']',
+                        raw_html,
+                        re.IGNORECASE | re.DOTALL,
+                    ) or re.search(
+                        r'<meta\s+[^>]*?content=["\'](.*?)["\'][^>]*?property=["\']og:site_name["\']',
+                        raw_html,
+                        re.IGNORECASE | re.DOTALL,
+                    )
+                    if m_site:
+                        og_site = re.sub(r"\s+", " ", m_site.group(1)).strip()
+
+                if not og_image:
+                    m_img = re.search(
+                        r'<meta\s+[^>]*?(?:property|name)=["\'](?:og:image|twitter:image)["\'][^>]*?content=["\'](.*?)["\']',
+                        raw_html,
+                        re.IGNORECASE | re.DOTALL,
+                    ) or re.search(
+                        r'<meta\s+[^>]*?content=["\'](.*?)["\'][^>]*?(?:property|name)=["\'](?:og:image|twitter:image)["\']',
+                        raw_html,
+                        re.IGNORECASE | re.DOTALL,
+                    )
+                    if m_img:
+                        raw_img = m_img.group(1).strip()
+                        og_image = urllib.parse.urljoin(sanitized_url, raw_img)
 
     except Exception as e:
         log.warning("Live website fetch encountered exception, using fallback", domain=domain, error=str(e))

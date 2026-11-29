@@ -67,6 +67,7 @@ simpleeval
 
 # --- Token / Utilities ---
 tiktoken
+beautifulsoup4
 
 # --- Google Integrations ---
 google-auth

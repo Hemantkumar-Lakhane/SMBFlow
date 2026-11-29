@@ -13,7 +13,7 @@ import {
   Calendar,
   RefreshCw,
   Loader2,
-  Sparkles,
+  Rocket,
   Share2,
   FileText,
   Image as ImageIcon,
@@ -184,7 +184,7 @@ export default function ProductLaunchDeliverablesView({
           
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
-              <Sparkles className="w-4 h-4" />
+              <Rocket className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">

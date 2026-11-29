@@ -6,7 +6,6 @@ import {
   Flame,
   GitBranch,
   Settings,
-  Sparkles,
   LayoutGrid,
   FileText,
   BarChart3,

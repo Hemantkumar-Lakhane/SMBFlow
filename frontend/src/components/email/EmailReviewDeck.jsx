@@ -27,7 +27,6 @@ import {
   FileText,
   Archive,
   CheckSquare,
-  Sparkles,
   Star,
   CornerUpRight,
   MoreHorizontal,
@@ -450,8 +449,8 @@ export default function EmailReviewDeck({
           {/* ── Section 1: AI Summary (Clean Box with Bullets) ── */}
           <div className="mb-3.5 rounded-2xl bg-indigo-50/50 dark:bg-[#192238] border border-indigo-100 dark:border-indigo-900/40 p-3.5 no-drag">
             <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-300 mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>AI Summary</span>
+              <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Executive Summary</span>
             </div>
             <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed list-disc list-inside">
               {activeEmail.summaryBullets && activeEmail.summaryBullets.length > 0 ? (

@@ -16,7 +16,7 @@ import {
   ChevronDown, ChevronUp, Eye, CheckCircle, AlertCircle, MessageSquare, Link2, Lock,
   CreditCard, UserCheck, AlertTriangle, GitFork, RotateCcw, BrainCircuit,
   Image as ImageIcon, Loader2, Database, GitBranch, Activity, User, Star, TrendingUp,
-  Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck, Sparkles
+  Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck, Rocket
 } from 'lucide-react'
 import AutomaticIngestionModal from './AutomaticIngestionModal'
 import { GlowExpandButton, InteractiveRating, VerticalStepper } from '../../components/ui'
@@ -29,7 +29,7 @@ const VISUAL_STYLE_OPTIONS = [
   { id: 'photorealistic', label: 'Realistic', icon: '📷', desc: '8K studio photo' },
   { id: '3d', label: '3D Render', icon: '🧊', desc: 'Isometric Octane 3D' },
   { id: 'animated', label: 'Animated', icon: '🎨', desc: 'Vector tech art' },
-  { id: 'minimalist', label: 'Minimalist', icon: '✨', desc: 'Clean Bauhaus' },
+  { id: 'minimalist', label: 'Minimalist', icon: '📐', desc: 'Clean Bauhaus' },
   { id: 'cinematic', label: 'Cinematic', icon: '🎬', desc: '35mm anamorphic' },
   { id: 'cyberpunk', label: 'Cyberpunk', icon: '⚡', desc: 'Neon glowing sci-fi' },
 ]
@@ -5344,7 +5344,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start md:items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
-                <Sparkles className="w-5 h-5" />
+                <Rocket className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -7574,7 +7574,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="w-6 h-6 rounded-md bg-purple-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                            ✨
+                            <Bot size={13} />
                           </div>
                           <span className="text-xs font-bold text-purple-950 dark:text-purple-200 uppercase tracking-wide">
                             AI Suggested Actions ({executionResult.actions.ai_suggestions?.length || 0})
