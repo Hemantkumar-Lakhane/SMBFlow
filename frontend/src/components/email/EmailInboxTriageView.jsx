@@ -49,15 +49,14 @@ export default function EmailInboxTriageView({
 }) {
   const { api } = useAuth()
   const [emails, setEmails] = useState(initialEmails)
-  const [activeSubTab, setActiveSubTab] = useState('inbox') // 'inbox' | 'analytics' | 'automation' | 'logs'
   const [listTab, setListTab] = useState('all') // 'all' | 'priority' | 'unread'
   const [searchQuery, setSearchQuery] = useState('')
   const [currentIndex, setCurrentIndex] = useState(0)
 
-  // Trigger Settings State
+  // Trigger Settings State — default to 'all' (Recent Inbox) so all active inbox emails load
   const [showSettingsModal, setShowSettingsModal] = useState(false)
   const [triggerConfig, setTriggerConfig] = useState({
-    dateRange: '24h', // '24h' | '7d' | 'all'
+    dateRange: 'all', // 'all' | '24h' | '7d'
     scope: 'inbox',   // 'inbox' | 'unread'
     batchSize: 25,    // 10 | 25 | 50
   })
@@ -68,13 +67,9 @@ export default function EmailInboxTriageView({
   const [savingDraft, setSavingDraft] = useState(false)
   const [sendingEmail, setSendingEmail] = useState(false)
   
-  // Undo Stack & Activity Logs
+  // Undo Stack
   const [undoStack, setUndoStack] = useState([])
   const [toastMessage, setToastMessage] = useState(null)
-  const [activityLogs, setActivityLogs] = useState([
-    { id: 1, action: 'AI Triage Complete', detail: 'Fetched and prioritized unread messages from last 24h', timestamp: 'Just now', type: 'success' },
-    { id: 2, action: 'Draft Prepared', detail: 'Smart reply drafted for latest thread', timestamp: '2m ago', type: 'info' },
-  ])
 
   useEffect(() => {
     if (initialEmails && initialEmails.length > 0) {
@@ -290,33 +285,27 @@ export default function EmailInboxTriageView({
 
   return (
     <div className="w-full bg-white dark:bg-[#0c121e] border border-slate-200 dark:border-[#202c42] rounded-3xl shadow-xl overflow-hidden flex flex-col min-h-[780px] max-w-7xl mx-auto">
-      {/* ── Top Header Section (Matching Reference Design) ── */}
-      <div className="px-6 pt-5 pb-3 border-b border-slate-200 dark:border-[#1e2a3f] bg-white dark:bg-[#0c121e]">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium mb-3">
-          <span>Workflows</span>
-          <ChevronRight className="w-3.5 h-3.5" />
-          <span className="text-slate-700 dark:text-slate-300 font-semibold">Email Summarizer</span>
-        </div>
-
-        {/* Title Row with Action Buttons */}
-        <div className="flex items-center justify-between gap-4 flex-wrap pb-3">
+      {/* ── Top Header Section (Clean & Streamlined) ── */}
+      <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1e2a3f] bg-white dark:bg-[#0c121e]">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-white dark:bg-[#151c2a] border border-slate-200 dark:border-[#233048] flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-white dark:bg-[#151c2a] border border-slate-200 dark:border-[#233048] flex items-center justify-center shadow-xs shrink-0">
               <ToolLogo name="gmail" className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                   Email Summarizer
                 </h1>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Active
+                  Live Sync
                 </span>
-                <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
-                  • {triggerConfig.dateRange === '24h' ? 'Last 24 Hours' : triggerConfig.dateRange === '7d' ? 'Last 7 Days' : 'All Inbox'} ({triggerConfig.batchSize} limit)
-                </span>
+                {connectedEmail && (
+                  <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
+                    • {connectedEmail}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Summarizes, prioritizes, and drafts intelligent replies for your emails.
@@ -324,14 +313,49 @@ export default function EmailInboxTriageView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Quick Time Horizon / Date Scope Selector */}
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#151c2a] p-1 rounded-xl border border-slate-200 dark:border-[#233048]">
+              {[
+                { id: 'all', label: 'Recent Inbox' },
+                { id: '24h', label: 'Last 24h' },
+                { id: '7d', label: 'Last 7d' },
+                { id: 'unread', label: 'Unread Only' },
+              ].map(opt => {
+                const isSelected = opt.id === 'unread'
+                  ? triggerConfig.scope === 'unread'
+                  : (triggerConfig.scope === 'inbox' && triggerConfig.dateRange === opt.id)
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      const newCfg = opt.id === 'unread'
+                        ? { ...triggerConfig, scope: 'unread', dateRange: 'all' }
+                        : { ...triggerConfig, scope: 'inbox', dateRange: opt.id }
+                      setTriggerConfig(newCfg)
+                      onScanInbox?.(newCfg)
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs font-bold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+
             <button
               type="button"
               onClick={() => setShowSettingsModal(true)}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#151c2a] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1e2a3f] transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#151c2a] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1e2a3f] transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              title="Custom batch size and filters"
             >
               <Settings className="w-3.5 h-3.5 text-slate-400" />
-              <span>Trigger Settings</span>
+              <span className="hidden sm:inline">Settings</span>
             </button>
 
             <button
@@ -354,30 +378,6 @@ export default function EmailInboxTriageView({
             </button>
           </div>
         </div>
-
-        {/* ── Sub-tabs Navigation Bar ── */}
-        <div className="flex items-center gap-6 mt-1 text-xs font-semibold border-t border-slate-100 dark:border-[#1a2436] pt-2.5">
-          {[
-            { id: 'inbox', label: 'Inbox & Review', icon: Inbox },
-            { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-            { id: 'automation', label: 'Automation', icon: GitBranch },
-            { id: 'logs', label: 'Activity Logs', icon: Clock },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`flex items-center gap-1.5 pb-2.5 pt-1 transition-all border-b-2 cursor-pointer ${
-                activeSubTab === tab.id
-                  ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-bold'
-                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <tab.icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* ── Toast Notification Bar ── */}
@@ -399,150 +399,45 @@ export default function EmailInboxTriageView({
         </div>
       )}
 
-      {/* ── Tab 1: Inbox & Review (2-Column Exact Layout from Reference) ── */}
-      {activeSubTab === 'inbox' && (
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-          {/* Left Column: Email List Feeder */}
-          <div className="w-full md:w-80 lg:w-96 shrink-0 h-full border-r border-slate-200 dark:border-[#1e2a3f]">
-            <EmailListView
-              emails={filteredEmails}
-              allEmailsCount={emails.length}
-              priorityCount={priorityCount}
-              unreadCount={unreadCount}
-              selectedEmailId={activeEmail?.id}
-              onSelectEmail={(e) => {
-                const idx = filteredEmails.findIndex(item => item.id === e.id)
-                if (idx !== -1) setCurrentIndex(idx)
-              }}
-              filterTab={listTab}
-              onFilterChange={setListTab}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              onPrioritize={handlePrioritize}
-            />
-          </div>
-
-          {/* Right Column: AI Review Card Deck */}
-          <div className="flex-1 flex flex-col bg-slate-50/40 dark:bg-[#0c121e] overflow-hidden min-h-[640px]">
-            <EmailReviewDeck
-              emails={filteredEmails}
-              currentIndex={currentIndex}
-              onIndexChange={setCurrentIndex}
-              onArchive={handleArchive}
-              onMarkRead={handleMarkRead}
-              onPrioritize={handlePrioritize}
-              onUndo={handleUndo}
-              canUndo={undoStack.length > 0}
-              onOpenEmail={setDetailModalEmail}
-              onDraftReply={setDraftModalEmail}
-              onRefresh={handleTriggerRun}
-            />
-          </div>
+      {/* ── Dedicated Email Triage & Review Workspace (2-Column Layout) ── */}
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+        {/* Left Column: Email List Feeder */}
+        <div className="w-full md:w-80 lg:w-96 shrink-0 h-full border-r border-slate-200 dark:border-[#1e2a3f]">
+          <EmailListView
+            emails={filteredEmails}
+            allEmailsCount={emails.length}
+            priorityCount={priorityCount}
+            unreadCount={unreadCount}
+            selectedEmailId={activeEmail?.id}
+            onSelectEmail={(e) => {
+              const idx = filteredEmails.findIndex(item => item.id === e.id)
+              if (idx !== -1) setCurrentIndex(idx)
+            }}
+            filterTab={listTab}
+            onFilterChange={setListTab}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onPrioritize={handlePrioritize}
+          />
         </div>
-      )}
 
-      {/* ── Tab 2: Analytics ── */}
-      {activeSubTab === 'analytics' && (
-        <div className="flex-1 p-6 sm:p-8 overflow-y-auto space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] shadow-2xs">
-              <span className="text-xs text-slate-400 font-medium">Scanned Emails</span>
-              <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{emails.length}</div>
-              <span className="text-[11px] text-emerald-600 font-medium mt-1 inline-block">100% processed</span>
-            </div>
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] shadow-2xs">
-              <span className="text-xs text-slate-400 font-medium">High Priority</span>
-              <div className="text-2xl font-bold text-rose-600 mt-1">{priorityCount}</div>
-              <span className="text-[11px] text-slate-400 mt-1 inline-block">Requires urgent review</span>
-            </div>
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] shadow-2xs">
-              <span className="text-xs text-slate-400 font-medium">Draft Replies Prepared</span>
-              <div className="text-2xl font-bold text-blue-600 mt-1">{emails.filter(e => e.draftReply).length || emails.length}</div>
-              <span className="text-[11px] text-blue-600 font-medium mt-1 inline-block">Ready to send</span>
-            </div>
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] shadow-2xs">
-              <span className="text-xs text-slate-400 font-medium">Estimated Time Saved</span>
-              <div className="text-2xl font-bold text-purple-600 mt-1">2.4 hrs</div>
-              <span className="text-[11px] text-purple-600 font-medium mt-1 inline-block">~85% triage speedup</span>
-            </div>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42]">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Email Category Breakdown</h3>
-            <p className="text-xs text-slate-500 mb-4">Categorization performed by local AI NLP classifier</p>
-            <div className="space-y-3">
-              {[
-                { name: 'Customer & Inbound Inquiries', pct: 40, color: 'bg-blue-600' },
-                { name: 'Engineering & Code Notifications', pct: 25, color: 'bg-indigo-600' },
-                { name: 'Orders & Transaction Receipts', pct: 20, color: 'bg-emerald-600' },
-                { name: 'General Digests & Updates', pct: 15, color: 'bg-amber-500' },
-              ].map(item => (
-                <div key={item.name} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-300">{item.name}</span>
-                    <span className="font-mono text-slate-500">{item.pct}%</span>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+        {/* Right Column: AI Review Card Deck */}
+        <div className="flex-1 flex flex-col bg-slate-50/40 dark:bg-[#0c121e] overflow-hidden min-h-[640px]">
+          <EmailReviewDeck
+            emails={filteredEmails}
+            currentIndex={currentIndex}
+            onIndexChange={setCurrentIndex}
+            onArchive={handleArchive}
+            onMarkRead={handleMarkRead}
+            onPrioritize={handlePrioritize}
+            onUndo={handleUndo}
+            canUndo={undoStack.length > 0}
+            onOpenEmail={setDetailModalEmail}
+            onDraftReply={setDraftModalEmail}
+            onRefresh={handleTriggerRun}
+          />
         </div>
-      )}
-
-      {/* ── Tab 3: Automation ── */}
-      {activeSubTab === 'automation' && (
-        <div className="flex-1 p-6 sm:p-8 overflow-y-auto space-y-4 max-w-4xl">
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] flex items-center justify-between">
-            <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Auto-Draft Replies</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Generate contextual smart drafts for all incoming emails</p>
-            </div>
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] flex items-center justify-between">
-            <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Human-in-the-Loop Safeguard</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Require explicit human approval before any outgoing email is dispatched</p>
-            </div>
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">Enforced</span>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#202c42] flex items-center justify-between">
-            <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">Escalate Urgent Inquiries</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Automatically surface critical support tickets and high-risk emails in Action Center</p>
-            </div>
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">Active</span>
-          </div>
-        </div>
-      )}
-
-      {/* ── Tab 4: Activity Logs ── */}
-      {activeSubTab === 'logs' && (
-        <div className="flex-1 p-6 sm:p-8 overflow-y-auto max-w-4xl">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Recent Workflow Actions</h3>
-          <div className="divide-y divide-slate-100 dark:divide-[#1e2a3f]">
-            {activityLogs.map((log) => (
-              <div key={log.id} className="py-3.5 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center font-bold text-xs">
-                    <Check className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">{log.action}</span>
-                    <p className="text-[11px] text-slate-500">{log.detail}</p>
-                  </div>
-                </div>
-                <span className="text-[11px] text-slate-400 font-mono">{log.timestamp}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      </div>
 
       {/* ── Trigger Settings Modal ── */}
       {showSettingsModal && (

@@ -4471,7 +4471,7 @@ export default function UniversalWorkflowRunner() {
 
         // Fetch trigger info with dynamic scope, date_range, and batch size
         const scope = currentData?.scope || 'inbox'
-        const dateRange = currentData?.dateRange || '24h'
+        const dateRange = currentData?.dateRange || 'all'
         const batchSize = currentData?.batchSize || 25
         const triggerInfo = await api.get(`/workflows/email_summarizer/trigger-info?scope=${scope}&batch_size=${batchSize}&date_range=${dateRange}`).catch(err => {
           throw new Error(err?.response?.data?.detail || err?.message || 'Failed to fetch Gmail trigger information')

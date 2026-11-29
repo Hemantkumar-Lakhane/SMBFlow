@@ -2093,7 +2093,7 @@ async def get_workflow_trigger_info(
     connected_email = None
     preview_messages = []
 
-    def _build_gmail_query(dr: str = "24h", sc: str = "Inbox") -> str:
+    def _build_gmail_query(dr: str = "all", sc: str = "inbox") -> str:
         parts = []
         sc_lower = (sc or "").lower()
         if sc_lower == "unread":
@@ -2106,12 +2106,13 @@ async def get_workflow_trigger_info(
             parts.append("in:inbox")
 
         dr_lower = (dr or "").lower()
-        if "today" in dr_lower or "20" in dr_lower or "24" in dr_lower or "1d" in dr_lower:
-            parts.append("newer_than:1d")
-        elif "7" in dr_lower or "week" in dr_lower:
+        if dr_lower in ("24h", "today", "1d", "20h", "last_24h"):
+            parts.append("newer_than:2d")  # 48h window to account for timezone shifts
+        elif dr_lower in ("7d", "week", "last_7d"):
             parts.append("newer_than:7d")
-        elif "30" in dr_lower or "month" in dr_lower:
+        elif dr_lower in ("30d", "month", "last_30d"):
             parts.append("newer_than:30d")
+        # For "all", "recent", or anything else -> do not filter by date, return recent inbox messages
         
         return " ".join(parts)
 
@@ -2171,19 +2172,22 @@ async def get_workflow_trigger_info(
                         else:
                             filter_stubs = await gc.read("messages", {"q": query_q, "limit": 100})
                         
-                        # Graceful query fallback if restrictive filters return 0 messages
-                        if not filter_stubs and "newer_than" in query_q:
+                        # Smart query widening: if strict time window yielded fewer than 5 messages (e.g. only 1 email arrived today),
+                        # broaden to recent inbox threads so the user gets their full inbox triage deck
+                        if len(filter_stubs) < 5 and "newer_than" in query_q:
                             fallback_q = "is:unread in:inbox" if "unread" in query_q else "in:inbox"
-                            filter_stubs = await gc.read("messages", {"q": fallback_q, "limit": 100})
-                            if filter_stubs:
+                            broader_stubs = await gc.read("messages", {"q": fallback_q, "limit": 100})
+                            if len(broader_stubs) > len(filter_stubs):
+                                filter_stubs = broader_stubs
                                 query_q = fallback_q
+
                         if not filter_stubs:
                             filter_stubs = inbox_stubs or await gc.read("messages", {"q": "in:inbox", "limit": 100})
                             if filter_stubs:
                                 query_q = "in:inbox"
 
                         real_messages_count = len(filter_stubs)
-                        prev_limit = min(max(1, batch_size or 20), 50)
+                        prev_limit = min(max(1, batch_size or 25), 50)
                         preview_messages = await gc.read_detailed_messages(query=query_q, limit=prev_limit)
         except Exception as ex:
             log.warning("Failed to query real Gmail count for trigger info", error=str(ex))
