@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Autonomous Operations Copilot & Workflow Orchestrator
  * Enterprise conversational assistant coordinating multi-agent workflows,
  * live SVG graph pipelines, voice directives, and verified system execution.

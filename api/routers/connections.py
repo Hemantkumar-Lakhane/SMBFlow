@@ -914,14 +914,17 @@ def _validate_redirect_uri(redirect_uri: str) -> str:
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://smb-flow.vercel.app",
     }
     extra = os.getenv("ALLOWED_OAUTH_REDIRECT_ORIGINS", "")
     for item in extra.split(","):
         if item.strip():
             allowed_origins.add(item.strip().rstrip("/").lower())
 
+    is_allowed_vercel = parsed.netloc.lower().endswith(".vercel.app") and parsed.scheme in ("https", "http")
+
     allowed_paths = {"/integrations", "/setup/connections", "/settings/integrations"}
-    if origin not in allowed_origins or parsed.path.rstrip("/") not in allowed_paths:
+    if (origin not in allowed_origins and not is_allowed_vercel) or parsed.path.rstrip("/") not in allowed_paths:
         raise HTTPException(
             status_code=400,
             detail=f"Disallowed OAuth redirect_uri '{redirect_uri}'. Must target an authorized app origin.",
