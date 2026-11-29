@@ -4674,6 +4674,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           const existingHistory = JSON.parse(localStorage.getItem(historyKey) || '[]')
           const updatedHistory = [liveDeliverable, ...existingHistory.filter(h => h.runId !== instanceId)].slice(0, 10)
           localStorage.setItem(historyKey, JSON.stringify(updatedHistory))
+          localStorage.setItem('smbflow_runs_history_email_summarizer', JSON.stringify(updatedHistory))
+          localStorage.setItem('smbflow_latest_email_triage', JSON.stringify(liveDeliverable))
         } catch (_) {}
 
         setTimeout(() => {
