@@ -901,6 +901,31 @@ export default function EscalationsPage() {
                             <span>Open Triage Workspace</span>
                             <ArrowRight className="w-3 h-3" />
                           </button>
+                          {isPending && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  const key = 'smbflow_runs_history_email_summarizer'
+                                  const h = JSON.parse(localStorage.getItem(key) || '[]')
+                                  const updated = h.map(r => ((r.runId || r.instance_id) === item.instance_id ? { ...r, status: 'approved' } : r))
+                                  localStorage.setItem(key, JSON.stringify(updated))
+                                  const latest = JSON.parse(localStorage.getItem('smbflow_latest_email_triage') || 'null')
+                                  if (latest && (latest.runId || latest.instance_id) === item.instance_id) {
+                                    latest.status = 'approved'
+                                    localStorage.setItem('smbflow_latest_email_triage', JSON.stringify(latest))
+                                  }
+                                } catch (_) {}
+                                setToastMsg('Email triage briefing acknowledged.')
+                                loadActionItems()
+                                setTimeout(() => setToastMsg(null), 3000)
+                              }}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#233048] text-slate-700 dark:text-slate-300 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>Acknowledge</span>
+                            </button>
+                          )}
                         </div>
                       ) : item.runnerUrl ? (
                         <button
