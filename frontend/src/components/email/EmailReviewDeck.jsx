@@ -304,34 +304,30 @@ export default function EmailReviewDeck({
 
       {/* ── Interactive Card Deck Area ── */}
       <div className="relative w-full flex-1 min-h-0 flex items-center justify-center my-auto">
-        {/* Left Swipe Wing (Matching Reference Design) */}
+        {/* Left Arrow Indicator (Subtle, No Text) */}
         <div
-          className={`hidden sm:flex absolute -left-6 lg:-left-12 z-30 transition-all pointer-events-none flex-col items-center justify-center p-2.5 lg:p-3.5 rounded-3xl border ${
-            leftOpacity > 0.4
-              ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
-              : 'bg-rose-50/90 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/40 shadow-xs'
+          className={`hidden sm:flex absolute -left-5 lg:-left-9 z-30 transition-all pointer-events-none items-center justify-center w-8 h-8 rounded-full border ${
+            leftOpacity > 0.3
+              ? 'bg-rose-500 text-white border-rose-600 shadow-sm scale-110'
+              : 'bg-slate-100/70 dark:bg-[#151c2a]/70 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-[#233048] shadow-2xs'
           }`}
-          style={{ opacity: Math.max(0.65, leftOpacity) }}
+          style={{ opacity: Math.max(0.35, leftOpacity) }}
+          title="Swipe left to archive"
         >
-          <ArrowLeft className="w-3.5 h-3.5 mb-0.5 text-rose-500" />
-          <Archive className="w-4 h-4 text-rose-600 dark:text-rose-400 mb-0.5" />
-          <span className="text-xs font-bold text-rose-700 dark:text-rose-300">Archive</span>
-          <span className="text-[10px] text-rose-500 dark:text-rose-400 font-medium whitespace-nowrap">(Swipe Left)</span>
+          <ArrowLeft className="w-4 h-4" />
         </div>
 
-        {/* Right Swipe Wing (Matching Reference Design) */}
+        {/* Right Arrow Indicator (Subtle, No Text) */}
         <div
-          className={`hidden sm:flex absolute -right-6 lg:-right-12 z-30 transition-all pointer-events-none flex-col items-center justify-center p-2.5 lg:p-3.5 rounded-3xl border ${
-            rightOpacity > 0.4
-              ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
-              : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-900/40 shadow-xs'
+          className={`hidden sm:flex absolute -right-5 lg:-right-9 z-30 transition-all pointer-events-none items-center justify-center w-8 h-8 rounded-full border ${
+            rightOpacity > 0.3
+              ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm scale-110'
+              : 'bg-slate-100/70 dark:bg-[#151c2a]/70 text-slate-400 dark:text-slate-500 border-slate-200/60 dark:border-[#233048] shadow-2xs'
           }`}
-          style={{ opacity: Math.max(0.65, rightOpacity) }}
+          style={{ opacity: Math.max(0.35, rightOpacity) }}
+          title="Swipe right to mark as read"
         >
-          <ArrowRight className="w-3.5 h-3.5 mb-0.5 text-emerald-500" />
-          <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-0.5" />
-          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Mark as Read</span>
-          <span className="text-[10px] text-emerald-500 dark:text-emerald-400 font-medium whitespace-nowrap">(Swipe Right)</span>
+          <ArrowRight className="w-4 h-4" />
         </div>
 
         {/* ── Background Stacked Card 3 (Lowest) ── */}

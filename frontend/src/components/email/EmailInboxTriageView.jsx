@@ -40,6 +40,56 @@ import EmailDetailModal from './EmailDetailModal'
 import EmailDraftModal from './EmailDraftModal'
 import { useAuth } from '../../contexts/AuthContext'
 
+// Fast in-memory time window evaluator to avoid re-running full pipeline on horizon change
+function isWithinTimeWindow(email, dateRange) {
+  if (!dateRange || dateRange === 'all' || dateRange === 'recent') return true
+
+  const dateCandidates = [email.date, email.receivedAt, email.timestamp, email.internalDate]
+  let emailTime = null
+
+  for (const candidate of dateCandidates) {
+    if (!candidate) continue
+    if (typeof candidate === 'number') {
+      emailTime = candidate
+      break
+    }
+    const parsed = Date.parse(candidate)
+    if (!isNaN(parsed)) {
+      emailTime = parsed
+      break
+    }
+  }
+
+  const now = Date.now()
+
+  if (!emailTime) {
+    const rawStr = String(email.receivedAt || email.date || '').toLowerCase()
+    if (dateRange === '24h') {
+      return rawStr.includes('today') || rawStr.includes('min') || rawStr.includes('hour') || rawStr.includes('just now')
+    }
+    if (dateRange === '7d') {
+      return (
+        rawStr.includes('today') ||
+        rawStr.includes('yesterday') ||
+        rawStr.includes('nov') ||
+        rawStr.includes('day') ||
+        rawStr.includes('hour')
+      )
+    }
+    return true
+  }
+
+  const diffHours = (now - emailTime) / (1000 * 60 * 60)
+  if (dateRange === '24h') {
+    // 48h to accommodate timezone offsets comfortably
+    return diffHours <= 48
+  }
+  if (dateRange === '7d') {
+    return diffHours <= 7 * 24
+  }
+  return true
+}
+
 export default function EmailInboxTriageView({
   initialEmails = [],
   connectedEmail = '',
@@ -82,10 +132,22 @@ export default function EmailInboxTriageView({
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // ── Filtered Email Computation ─────────────────────────────────────────────
+  // ── Filtered Email Computation (Instant In-Memory Cache) ───────────────────
   const filteredEmails = useMemo(() => {
     return emails.filter((email) => {
-      // Tab filter
+      // 1. Time horizon / dateRange filtering from in-memory cache
+      if (triggerConfig.dateRange === '24h') {
+        if (!isWithinTimeWindow(email, '24h')) return false
+      } else if (triggerConfig.dateRange === '7d') {
+        if (!isWithinTimeWindow(email, '7d')) return false
+      }
+
+      // 2. Scope filtering (Unread vs Inbox)
+      if (triggerConfig.scope === 'unread' && email.isRead) {
+        return false
+      }
+
+      // 3. Tab filter
       if (listTab === 'priority' && email.priority !== 'urgent' && email.priority !== 'high') {
         return false
       }
@@ -93,7 +155,7 @@ export default function EmailInboxTriageView({
         return false
       }
 
-      // Search Query
+      // 4. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase()
         return (
@@ -106,7 +168,7 @@ export default function EmailInboxTriageView({
 
       return true
     })
-  }, [emails, listTab, searchQuery])
+  }, [emails, listTab, searchQuery, triggerConfig.dateRange, triggerConfig.scope])
 
   // Keep currentIndex bounded
   useEffect(() => {
@@ -129,21 +191,19 @@ export default function EmailInboxTriageView({
   const handleArchive = async (email) => {
     if (!email) return
     const prevEmails = [...emails]
-    setUndoStack(prev => [{ type: 'archive', email, index: currentIndex }, ...prev])
+    const prevIndex = currentIndex
+    setUndoStack(prev => [{ type: 'archive', email, index: prevIndex }, ...prev])
     setEmails(prev => prev.filter(e => e.id !== email.id))
-    setActivityLogs(prev => [
-      { id: Date.now(), action: 'Archived Email', detail: `Archived "${email.subject.slice(0, 30)}..."`, timestamp: 'Just now', type: 'archive' },
-      ...prev
-    ])
+    showToast(`Archived in Gmail: "${email.subject.slice(0, 36)}..."`)
 
     try {
       await api.post('/workflows/email_summarizer/action', {
         action: 'archive',
         message_id: email.id,
       })
-      showToast(`Archived in Gmail: "${email.subject.slice(0, 36)}..."`)
     } catch (err) {
       setEmails(prevEmails)
+      setCurrentIndex(prevIndex)
       setUndoStack(prev => prev.filter(u => u.email?.id !== email.id))
       const detail = err?.response?.data?.detail || err?.message || 'Failed to archive in Gmail'
       showToast(`Error: ${detail}`)
@@ -153,21 +213,24 @@ export default function EmailInboxTriageView({
   const handleMarkRead = async (email) => {
     if (!email) return
     const prevEmails = [...emails]
-    setUndoStack(prev => [{ type: 'mark_read', email, index: currentIndex }, ...prev])
+    const prevIndex = currentIndex
+    setUndoStack(prev => [{ type: 'mark_read', email, index: prevIndex }, ...prev])
     setEmails(prev => prev.map(e => e.id === email.id ? { ...e, isRead: true } : e))
-    setActivityLogs(prev => [
-      { id: Date.now(), action: 'Marked as Read', detail: `Marked "${email.subject.slice(0, 30)}..." as read`, timestamp: 'Just now', type: 'read' },
-      ...prev
-    ])
+
+    // In review deck, advance index to show the NEXT email immediately
+    if (listTab !== 'unread' && triggerConfig.scope !== 'unread') {
+      setCurrentIndex(prev => prev + 1)
+    }
+    showToast('Marked as read in Gmail')
 
     try {
       await api.post('/workflows/email_summarizer/action', {
         action: 'mark_read',
         message_id: email.id,
       })
-      showToast(`Marked as read in Gmail`)
     } catch (err) {
       setEmails(prevEmails)
+      setCurrentIndex(prevIndex)
       setUndoStack(prev => prev.filter(u => u.email?.id !== email.id))
       const detail = err?.response?.data?.detail || err?.message || 'Failed to mark as read in Gmail'
       showToast(`Error: ${detail}`)
@@ -179,18 +242,20 @@ export default function EmailInboxTriageView({
     const isCurrentlyUrgent = email.priority === 'urgent' || email.priority === 'high'
     const newPriority = isCurrentlyUrgent ? 'normal' : 'urgent'
     const prevEmails = [...emails]
+    const prevIndex = currentIndex
     
-    setUndoStack(prev => [{ type: 'prioritize', email, previousPriority: email.priority, index: currentIndex }, ...prev])
+    setUndoStack(prev => [{ type: 'prioritize', email, previousPriority: email.priority, index: prevIndex }, ...prev])
     setEmails(prev => prev.map(e => e.id === email.id ? { ...e, priority: newPriority } : e))
+    showToast(newPriority === 'urgent' ? `Starred in Gmail as High Priority` : `Removed star in Gmail`)
 
     try {
       await api.post('/workflows/email_summarizer/action', {
         action: newPriority === 'urgent' ? 'star' : 'unstar',
         message_id: email.id,
       })
-      showToast(newPriority === 'urgent' ? `Starred in Gmail as High Priority` : `Removed star in Gmail`)
     } catch (err) {
       setEmails(prevEmails)
+      setCurrentIndex(prevIndex)
       setUndoStack(prev => prev.filter(u => u.email?.id !== email.id))
       const detail = err?.response?.data?.detail || err?.message || 'Failed to update priority in Gmail'
       showToast(`Error: ${detail}`)
@@ -203,13 +268,27 @@ export default function EmailInboxTriageView({
     setUndoStack(remainingUndo)
 
     if (lastAction.type === 'archive') {
-      setEmails(prev => [lastAction.email, ...prev])
+      setEmails(prev => {
+        const copy = [...prev]
+        const restoreIdx = typeof lastAction.index === 'number' ? Math.min(lastAction.index, copy.length) : 0
+        copy.splice(restoreIdx, 0, lastAction.email)
+        return copy
+      })
+      if (typeof lastAction.index === 'number') {
+        setCurrentIndex(lastAction.index)
+      }
       showToast(`Restored "${lastAction.email.subject.slice(0, 32)}..."`)
     } else if (lastAction.type === 'mark_read') {
       setEmails(prev => prev.map(e => e.id === lastAction.email.id ? { ...e, isRead: false } : e))
-      showToast(`Marked as unread`)
+      if (typeof lastAction.index === 'number') {
+        setCurrentIndex(lastAction.index)
+      }
+      showToast(`Marked as unread & restored`)
     } else if (lastAction.type === 'prioritize') {
       setEmails(prev => prev.map(e => e.id === lastAction.email.id ? { ...e, priority: lastAction.previousPriority } : e))
+      if (typeof lastAction.index === 'number') {
+        setCurrentIndex(lastAction.index)
+      }
       showToast(`Priority reverted`)
     }
   }
@@ -232,10 +311,6 @@ export default function EmailInboxTriageView({
       } else {
         showToast('Draft successfully saved to Gmail!')
       }
-      setActivityLogs(prev => [
-        { id: Date.now(), action: 'Draft Created', detail: `Saved draft for "${emailObj?.subject.slice(0, 30)}..." in Gmail`, timestamp: 'Just now', type: 'draft' },
-        ...prev
-      ])
       return { success: true, draftId }
     } catch (err) {
       const detail = err?.response?.data?.detail || err?.message || 'Failed to save draft to Gmail'
@@ -260,10 +335,6 @@ export default function EmailInboxTriageView({
       })
       setEmails(prev => prev.map(e => e.id === emailId ? { ...e, status: 'sent', draftReply: draftBody } : e))
       showToast(`Email sent via Gmail to ${emailObj?.senderEmail || 'recipient'}!`)
-      setActivityLogs(prev => [
-        { id: Date.now(), action: 'Sent Email', detail: `Sent reply to ${emailObj?.senderEmail}`, timestamp: 'Just now', type: 'sent' },
-        ...prev
-      ])
       return { success: true }
     } catch (err) {
       const detail = err?.response?.data?.detail || err?.message || 'Failed to send email'
@@ -314,7 +385,7 @@ export default function EmailInboxTriageView({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Quick Time Horizon / Date Scope Selector */}
+            {/* Quick Time Horizon / Date Scope Selector (Instant in-memory cache) */}
             <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#151c2a] p-1 rounded-xl border border-slate-200 dark:border-[#233048]">
               {[
                 { id: 'all', label: 'Recent Inbox' },
@@ -334,7 +405,7 @@ export default function EmailInboxTriageView({
                         ? { ...triggerConfig, scope: 'unread', dateRange: 'all' }
                         : { ...triggerConfig, scope: 'inbox', dateRange: opt.id }
                       setTriggerConfig(newCfg)
-                      onScanInbox?.(newCfg)
+                      setCurrentIndex(0)
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       isSelected
