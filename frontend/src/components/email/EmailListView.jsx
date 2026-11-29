@@ -2,7 +2,6 @@ import React from 'react'
 import {
   Mail,
   Flame,
-  Sparkles,
   Check,
   X,
   Archive,
@@ -128,9 +127,8 @@ export default function EmailListView({
                       <span>{isHighPriority ? 'High' : 'Medium'}</span>
                     </span>
 
-                    <span className="inline-flex items-center gap-1 text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">
-                      <Sparkles className="w-2.5 h-2.5" />
-                      <span>AI Triaged</span>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                      <span>Reviewed</span>
                     </span>
                   </div>
                 </div>

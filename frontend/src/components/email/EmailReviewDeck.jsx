@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  Sparkles,
   ArrowLeft,
   ArrowRight,
   RotateCcw,
@@ -23,6 +22,7 @@ import {
   ShoppingBag,
   Briefcase,
   Layers,
+  FileText,
 } from 'lucide-react'
 
 // Helper to get category icon and color
@@ -60,6 +60,7 @@ export default function EmailReviewDeck({
   const [summaryExpanded, setSummaryExpanded] = useState(true)
   const [copiedDraft, setCopiedDraft] = useState(false)
   const [showMoreActions, setShowMoreActions] = useState(false)
+  const [expandedBody, setExpandedBody] = useState(false)
 
   const cardRef = useRef(null)
   const SWIPE_THRESHOLD = 90
@@ -243,7 +244,7 @@ export default function EmailReviewDeck({
             onClick={onRefresh}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Scan Inbox Now</span>
           </button>
         </div>
@@ -298,30 +299,28 @@ export default function EmailReviewDeck({
       <div className="relative w-full flex items-center justify-center my-auto min-h-[500px]">
         {/* Left Swipe Indicator Capsule */}
         <div
-          className={`absolute -left-3 sm:-left-6 z-30 transition-all pointer-events-none flex flex-col items-center justify-center p-3 rounded-2xl border ${
+          className={`absolute -left-2 sm:-left-4 z-30 transition-all pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-xl border ${
             leftOpacity > 0.4
-              ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
-              : 'bg-rose-50/80 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/40'
+              ? 'bg-rose-500 text-white border-rose-600 shadow-md scale-105'
+              : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/40'
           }`}
           style={{ opacity: Math.max(0.2, leftOpacity) }}
         >
-          <ArrowLeft className="w-5 h-5 mb-1" />
-          <span className="text-[10px] font-bold tracking-tight">Archive</span>
-          <span className="text-[9px] opacity-80 font-mono">(Swipe Left)</span>
+          <ArrowLeft className="w-4 h-4" />
+          <span className="text-xs font-bold">Archive</span>
         </div>
 
         {/* Right Swipe Indicator Capsule */}
         <div
-          className={`absolute -right-3 sm:-right-6 z-30 transition-all pointer-events-none flex flex-col items-center justify-center p-3 rounded-2xl border ${
+          className={`absolute -right-2 sm:-right-4 z-30 transition-all pointer-events-none flex items-center gap-1.5 px-3 py-1.5 rounded-xl border ${
             rightOpacity > 0.4
-              ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
-              : 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/40'
+              ? 'bg-emerald-500 text-white border-emerald-600 shadow-md scale-105'
+              : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/40'
           }`}
           style={{ opacity: Math.max(0.2, rightOpacity) }}
         >
-          <ArrowRight className="w-5 h-5 mb-1" />
-          <span className="text-[10px] font-bold tracking-tight">Mark Read</span>
-          <span className="text-[9px] opacity-80 font-mono">(Swipe Right)</span>
+          <span className="text-xs font-bold">Mark Read</span>
+          <ArrowRight className="w-4 h-4" />
         </div>
 
         {/* ── Background Stacked Card 3 (Lowest) ── */}
@@ -414,6 +413,24 @@ export default function EmailReviewDeck({
             </span>
           </div>
 
+          {/* ── Email Message Body with "Read Full Email" Toggle ── */}
+          <div className="mb-4 text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-[#0f172a] p-3.5 rounded-2xl border border-slate-200/80 dark:border-[#233048] no-drag">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wider">Email Message</span>
+              <button
+                type="button"
+                onClick={() => setExpandedBody(prev => !prev)}
+                className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold hover:underline flex items-center gap-0.5 cursor-pointer"
+              >
+                <span>{expandedBody ? 'Show less' : 'Read full email'}</span>
+                {expandedBody ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            </div>
+            <p className={`leading-relaxed whitespace-pre-line font-sans ${expandedBody ? 'max-h-60 overflow-y-auto pr-1' : 'line-clamp-3'}`}>
+              {activeEmail.body || '(No preview content available)'}
+            </p>
+          </div>
+
           {/* ── AI Summary Box ── */}
           <div className="mb-4 rounded-2xl bg-indigo-50/40 dark:bg-[#192238] border border-indigo-100 dark:border-indigo-900/40 overflow-hidden no-drag">
             <button
@@ -422,8 +439,8 @@ export default function EmailReviewDeck({
               className="w-full flex items-center justify-between p-3 text-left hover:bg-indigo-50/60 dark:hover:bg-[#1c2740] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span className="text-xs font-bold text-slate-900 dark:text-white">AI Summary</span>
+                <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-xs font-bold text-slate-900 dark:text-white">Summary & Action Points</span>
               </div>
               {summaryExpanded ? (
                 <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
@@ -434,13 +451,19 @@ export default function EmailReviewDeck({
 
             {summaryExpanded && (
               <div className="px-3.5 pb-3.5 pt-0.5 text-xs text-slate-700 dark:text-slate-300 leading-relaxed border-t border-indigo-100/60 dark:border-indigo-900/30">
-                {activeEmail.keyInsight ? (
+                {activeEmail.summaryBullets && activeEmail.summaryBullets.length > 0 ? (
+                  <ul className="space-y-1 mt-1 list-disc list-inside">
+                    {activeEmail.summaryBullets.map((bullet, idx) => (
+                      <li key={idx} className="leading-relaxed">{bullet}</li>
+                    ))}
+                  </ul>
+                ) : activeEmail.keyInsight ? (
                   <p className="mt-1">{activeEmail.keyInsight}</p>
                 ) : (
                   <ul className="space-y-1 mt-1 list-disc list-inside">
                     <li>Thread from {activeEmail.senderName} regarding "{activeEmail.subject}".</li>
                     <li>Automated classification assigned to {catBadge.label}.</li>
-                    <li>Priority scored as {activeEmail.priorityLabel || 'Urgent review recommended'}.</li>
+                    <li>Priority scored as {activeEmail.priorityLabel || 'Standard review'}.</li>
                   </ul>
                 )}
               </div>
@@ -541,7 +564,7 @@ export default function EmailReviewDeck({
             className="w-12 h-12 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-all shadow-xs active:scale-95 cursor-pointer hover:shadow-indigo-500/20"
             title="Mark as Priority / Star (ArrowUp)"
           >
-            <Sparkles className="w-5 h-5 fill-current" />
+            <Bookmark className="w-5 h-5 fill-current" />
           </button>
           <span className="text-[10px] font-semibold text-slate-500">Prioritize</span>
         </div>

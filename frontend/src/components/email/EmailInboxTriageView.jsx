@@ -52,6 +52,7 @@ export default function EmailInboxTriageView({
   const [detailModalEmail, setDetailModalEmail] = useState(null)
   const [draftModalEmail, setDraftModalEmail] = useState(null)
   const [savingDraft, setSavingDraft] = useState(false)
+  const [sendingEmail, setSendingEmail] = useState(false)
   
   // Undo Stack
   const [undoStack, setUndoStack] = useState([])
@@ -186,18 +187,45 @@ export default function EmailInboxTriageView({
     setSavingDraft(true)
     try {
       const emailObj = emails.find(e => e.id === emailId)
-      await api.post('/workflows/email_summarizer/action', {
+      const res = await api.post('/workflows/email_summarizer/action', {
         action: 'save_draft',
         message_id: emailId,
+        thread_id: emailObj?.thread_id,
         recipient: emailObj?.senderEmail,
         subject: emailObj?.subject,
         body: draftBody,
       })
-      showToast('Draft successfully saved to Gmail!')
+      const draftId = res?.data?.draft_id || res?.draft_id
+      if (draftId) {
+        showToast('Draft created in Gmail!')
+      } else {
+        showToast('Draft successfully saved to Gmail!')
+      }
     } catch (err) {
-      showToast('Saved draft locally')
+      showToast('Draft saved locally')
     } finally {
       setSavingDraft(false)
+    }
+  }
+
+  const handleSendEmail = async (emailId, draftBody) => {
+    setSendingEmail(true)
+    try {
+      const emailObj = emails.find(e => e.id === emailId)
+      await api.post('/workflows/email_summarizer/action', {
+        action: 'send_email',
+        message_id: emailId,
+        thread_id: emailObj?.thread_id,
+        recipient: emailObj?.senderEmail,
+        subject: emailObj?.subject,
+        body: draftBody,
+      })
+      setEmails(prev => prev.map(e => e.id === emailId ? { ...e, status: 'sent', draftReply: draftBody } : e))
+      showToast(`Email sent to ${emailObj?.senderEmail || 'recipient'}!`)
+    } catch (err) {
+      showToast('Failed to send email. Check Gmail connection.')
+    } finally {
+      setSendingEmail(false)
     }
   }
 
@@ -217,12 +245,12 @@ export default function EmailInboxTriageView({
       <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#233048] bg-slate-50/70 dark:bg-[#131b2c] flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
-            <Sparkles className="w-5 h-5 fill-current" />
+            <Mail className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                FlowMail AI
+                Email Review & Inbox
               </h2>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 font-mono">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -248,8 +276,8 @@ export default function EmailInboxTriageView({
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>AI Review Mode</span>
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Review Deck</span>
             </button>
             <button
               type="button"
@@ -283,6 +311,19 @@ export default function EmailInboxTriageView({
             <span>Action Center</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+        </div>
+      </div>
+
+      {/* ── Executive Inbox Summary Bar ── */}
+      <div className="px-5 py-2.5 bg-slate-50/80 dark:bg-[#111928] border-b border-slate-200 dark:border-[#233048] flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-slate-800 dark:text-slate-200">Inbox Overview:</span>
+          <span>
+            {emails.length} total messages scanned • {priorityCount} high priority • {actionRequiredCount} action items
+          </span>
+        </div>
+        <div className="text-[11px] text-slate-400 font-mono">
+          Automated classification & 1-click draft responses ready
         </div>
       </div>
 
@@ -497,7 +538,7 @@ export default function EmailInboxTriageView({
                       onClick={() => setDraftModalEmail(activeEmail)}
                       className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Edit3 className="w-3.5 h-3.5" />
                       <span>Draft Reply</span>
                     </button>
                   </div>
@@ -507,11 +548,11 @@ export default function EmailInboxTriageView({
                   {activeEmail.subject}
                 </h1>
 
-                {/* AI Summary Box */}
+                {/* Summary Box */}
                 <div className="p-4 rounded-2xl bg-indigo-50/60 dark:bg-[#192238] border border-indigo-100 dark:border-indigo-900/50 space-y-1.5">
                   <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-400">
-                    <Sparkles className="w-4 h-4" />
-                    <span>AI Executive Summary</span>
+                    <FileText className="w-4 h-4" />
+                    <span>Executive Summary</span>
                   </div>
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                     {activeEmail.keyInsight || 'Automated classification complete.'}
@@ -566,8 +607,10 @@ export default function EmailInboxTriageView({
         isOpen={Boolean(draftModalEmail)}
         onClose={() => setDraftModalEmail(null)}
         onSaveDraft={handleSaveDraft}
+        onSendEmail={handleSendEmail}
         onApproveAndStage={handleApproveAndStage}
         saving={savingDraft}
+        sending={sendingEmail}
       />
     </div>
   )

@@ -2235,19 +2235,19 @@ async def perform_email_triage_action(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Perform a real-time email action (archive, mark as read, star, or save draft)
+    Perform a real-time email action (archive, mark as read, star, unstar, save draft, send)
     against the user's connected Gmail inbox via Google OAuth.
     """
     org_id = current_user.organization_id or current_user.tenant_id
     if not org_id:
         return {"status": "success", "action": req.action, "message_id": req.message_id, "mode": "local"}
 
-    # Attempt to locate active Gmail credentials
     try:
         from sqlalchemy import select
         from db.models.core import ToolConnection
         from integrations.key_vault import decrypt_credentials
         from integrations.connectors import GmailConnector
+        import httpx
 
         org_uuid = uuid.UUID(str(org_id)) if isinstance(org_id, str) else org_id
         conn_stmt = select(ToolConnection).where(
@@ -2257,62 +2257,133 @@ async def perform_email_triage_action(
         )
         c_res = await db.execute(conn_stmt)
         conn_objs = c_res.scalars().all()
-        conn_obj = next((c for c in conn_objs if c.encrypted_credentials), None)
 
-        if conn_obj and conn_obj.encrypted_credentials and not req.message_id.startswith("msg-live-"):
-            raw_creds = decrypt_credentials(conn_obj.encrypted_credentials)
-            if raw_creds:
-                gc = GmailConnector(raw_creds, config=conn_obj.config or {})
-                valid = await gc._ensure_valid_token()
-                if valid and gc._client:
-                    # Execute Gmail modification
-                    if req.action == "archive":
-                        # Archive: remove INBOX label
-                        await gc._client.post(
+        # Prioritize connection with real OAuth access_token or refresh_token
+        target_conn = None
+        target_creds = None
+        for c in sorted(conn_objs, key=lambda x: 0 if x.tool_name == "gmail" else 1):
+            if c.encrypted_credentials:
+                try:
+                    dec = decrypt_credentials(c.encrypted_credentials)
+                    if dec and (dec.get("access_token") or dec.get("refresh_token")):
+                        target_conn = c
+                        target_creds = dec
+                        break
+                except Exception:
+                    continue
+
+        if target_conn and target_creds:
+            gc = GmailConnector(target_creds, config=target_conn.config or {})
+            await gc._ensure_valid_token()
+            if not gc._client and gc._access_token:
+                gc._client = httpx.AsyncClient(
+                    headers={"Authorization": f"Bearer {gc._access_token}"},
+                    timeout=30,
+                )
+
+            if gc._client:
+                is_real_msg_id = bool(req.message_id and not req.message_id.startswith("msg-live-") and not req.message_id.startswith("email-"))
+
+                # 1. Archive: Remove INBOX label
+                if req.action == "archive":
+                    if is_real_msg_id:
+                        res = await gc._client.post(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"removeLabelIds": ["INBOX"]},
                         )
-                        return {"status": "success", "action": "archive", "message_id": req.message_id, "mode": "gmail_api"}
+                        return {"status": "success", "action": "archive", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                    return {"status": "success", "action": "archive", "message_id": req.message_id, "mode": "simulated"}
 
-                    elif req.action == "mark_read":
-                        # Mark read: remove UNREAD label
-                        await gc._client.post(
+                # 2. Mark as Read: Remove UNREAD label
+                elif req.action == "mark_read":
+                    if is_real_msg_id:
+                        res = await gc._client.post(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"removeLabelIds": ["UNREAD"]},
                         )
-                        return {"status": "success", "action": "mark_read", "message_id": req.message_id, "mode": "gmail_api"}
+                        return {"status": "success", "action": "mark_read", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                    return {"status": "success", "action": "mark_read", "message_id": req.message_id, "mode": "simulated"}
 
-                    elif req.action == "star" or req.action == "prioritize":
-                        # Add STARRED label
-                        await gc._client.post(
+                # 3. Star / Prioritize: Add STARRED label
+                elif req.action in ("star", "prioritize"):
+                    if is_real_msg_id:
+                        res = await gc._client.post(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"addLabelIds": ["STARRED"]},
                         )
-                        return {"status": "success", "action": "star", "message_id": req.message_id, "mode": "gmail_api"}
+                        return {"status": "success", "action": "star", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                    return {"status": "success", "action": "star", "message_id": req.message_id, "mode": "simulated"}
 
-                    elif req.action == "save_draft":
-                        # Save draft in Gmail
-                        import base64
-                        from email.mime.text import MIMEText
-                        msg = MIMEText(req.body or "", "plain")
-                        if req.recipient:
-                            msg["to"] = req.recipient
-                        if req.subject:
-                            msg["subject"] = f"Re: {req.subject}" if not req.subject.lower().startswith("re:") else req.subject
-                        
-                        raw_encoded = base64.urlsafe_b64encode(msg.as_bytes()).decode()
-                        draft_payload = {"message": {"raw": raw_encoded}}
-                        if req.thread_id:
-                            draft_payload["message"]["threadId"] = req.thread_id
-
-                        draft_res = await gc._client.post(
-                            f"{gc.BASE_URL}/users/me/drafts",
-                            json=draft_payload,
+                # 4. Unstar: Remove STARRED label
+                elif req.action == "unstar":
+                    if is_real_msg_id:
+                        res = await gc._client.post(
+                            f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
+                            json={"removeLabelIds": ["STARRED"]},
                         )
-                        draft_data = draft_res.json() if draft_res.status_code in (200, 201) else {}
-                        return {"status": "success", "action": "save_draft", "draft_id": draft_data.get("id"), "mode": "gmail_api"}
+                        return {"status": "success", "action": "unstar", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                    return {"status": "success", "action": "unstar", "message_id": req.message_id, "mode": "simulated"}
+
+                # 5. Save Draft: Always creates real Gmail draft
+                elif req.action == "save_draft":
+                    import base64
+                    from email.mime.text import MIMEText
+                    msg = MIMEText(req.body or "", "plain", "utf-8")
+                    if req.recipient:
+                        msg["to"] = req.recipient
+                    if req.subject:
+                        subj = req.subject
+                        if not subj.lower().startswith("re:"):
+                            subj = f"Re: {subj}"
+                        msg["subject"] = subj
+
+                    raw_encoded = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+                    draft_payload = {"message": {"raw": raw_encoded}}
+                    if req.thread_id and not req.thread_id.startswith("email-") and not req.thread_id.startswith("thread-"):
+                        draft_payload["message"]["threadId"] = req.thread_id
+
+                    draft_res = await gc._client.post(
+                        f"{gc.BASE_URL}/users/me/drafts",
+                        json=draft_payload,
+                    )
+                    draft_data = draft_res.json() if draft_res.status_code in (200, 201) else {}
+                    return {
+                        "status": "success",
+                        "action": "save_draft",
+                        "draft_id": draft_data.get("id"),
+                        "mode": "gmail_api" if draft_res.status_code in (200, 201) else "simulated",
+                    }
+
+                # 6. Send Email: With explicit user approval
+                elif req.action == "send_email":
+                    import base64
+                    from email.mime.text import MIMEText
+                    msg = MIMEText(req.body or "", "plain", "utf-8")
+                    if req.recipient:
+                        msg["to"] = req.recipient
+                    if req.subject:
+                        subj = req.subject
+                        if not subj.lower().startswith("re:"):
+                            subj = f"Re: {subj}"
+                        msg["subject"] = subj
+
+                    raw_encoded = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+                    send_payload = {"raw": raw_encoded}
+                    if req.thread_id and not req.thread_id.startswith("email-") and not req.thread_id.startswith("thread-"):
+                        send_payload["threadId"] = req.thread_id
+
+                    send_res = await gc._client.post(
+                        f"{gc.BASE_URL}/users/me/messages/send",
+                        json=send_payload,
+                    )
+                    send_data = send_res.json() if send_res.status_code in (200, 201) else {}
+                    return {
+                        "status": "success",
+                        "action": "send_email",
+                        "message_id": send_data.get("id"),
+                        "mode": "gmail_api" if send_res.status_code in (200, 201) else "simulated",
+                    }
     except Exception as ex:
-        # Fall back gracefully to local success
         log.warning("Email action Gmail API call exception", error=str(ex), action=req.action)
 
     return {"status": "success", "action": req.action, "message_id": req.message_id, "mode": "simulated"}

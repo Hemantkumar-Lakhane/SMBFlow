@@ -62,7 +62,7 @@ export default function EmailDetailModal({ email, isOpen, onClose, onDraftReply 
           {/* AI Key Insight Banner */}
           {email.keyInsight && (
             <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-[#192238] border border-indigo-100 dark:border-indigo-900/50 text-xs text-slate-700 dark:text-slate-300">
-              <span className="font-bold text-indigo-700 dark:text-indigo-400 block mb-1">✦ AI Summary Insight:</span>
+              <span className="font-bold text-indigo-700 dark:text-indigo-400 block mb-1">AI Summary & Action Insight:</span>
               <p>{email.keyInsight}</p>
             </div>
           )}
