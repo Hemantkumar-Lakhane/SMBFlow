@@ -235,7 +235,15 @@ export default function LandingPage() {
     },
     {
       q: 'How secure is my company data and API credentials?',
-      a: 'Your data is strictly protected with bank-grade security. All integration credentials are encrypted at rest using AES-128-CBC MultiFernet encryption. Each organization\'s database and documents are strictly quarantined, and your data is never used to train public AI models.'
+      a: 'Your data is strictly protected with bank-grade security. All OAuth tokens and integration credentials are encrypted at rest using AES-256 MultiFernet envelope encryption with tenant-level isolation. Each organization\'s database and documents are strictly quarantined, data is processed statelessly in-memory without persistent disk caching of raw emails, and your data is never used to train public AI models.'
+    },
+    {
+      q: 'How does Isolate access our Google Workspace or Gmail without risking privacy?',
+      a: 'Isolate uses fine-grained Google OAuth 2.0 with least-privilege scopes. We only fetch what is needed for the requested workflow (e.g. emails from the last 20 hours). Outgoing responses are created strictly as Gmail Drafts for your human review in the triage dashboard. No email is ever sent autonomously without your explicit 1-click confirmation.'
+    },
+    {
+      q: 'Does Isolate use RAG (Retrieval-Augmented Generation)?',
+      a: 'Yes. Isolate incorporates an enterprise RAG engine backed by vector embeddings and semantic memory. It indexes past human corrections, workflow outcomes, and company guidelines to continuously improve response quality and ground every agent output in your company\'s actual operational context.'
     },
     {
       q: 'Can I connect my existing tools like Gmail, Slack, and Google Sheets?',

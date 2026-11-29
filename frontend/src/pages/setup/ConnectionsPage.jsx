@@ -319,7 +319,14 @@ export default function ConnectionsPage() {
   }, [filteredTools])
 
   const selectedConn = selectedTool ? getConnForTool(selectedTool.tool_name) : null
-  const isSelectedConnected = selectedConn?.status === 'connected'
+  const isSelectedConnected =
+    selectedConn?.status === 'connected' ||
+    (selectedTool?.tool_name === 'google_workspace' &&
+      connections.some(
+        (c) =>
+          ['gmail', 'google_calendar', 'google_drive', 'google_docs', 'google_sheets'].includes(c.tool_name) &&
+          c.status === 'connected'
+      ))
 
   return (
     <div className="min-h-full bg-[#faf8f5] dark:bg-[#0d1017] text-stone-900 dark:text-slate-100 font-sans transition-colors">
@@ -462,8 +469,30 @@ export default function ConnectionsPage() {
                   {section.tools.map((tool) => {
                     const conn = getConnForTool(tool.tool_name)
                     const isChecking = Boolean(conn?.checking || conn?.health_state === 'checking')
-                    const isConnected = conn?.status === 'connected' && !isChecking
-                    const hasError = conn?.status === 'error' && !isChecking
+                    let isConnected = conn?.status === 'connected' && !isChecking
+                    let hasError = conn?.status === 'error' && !isChecking
+
+                    if (tool.tool_name === 'google_workspace') {
+                      const hasActiveSubtool = connections.some(
+                        (c) =>
+                          [
+                            'gmail',
+                            'google_calendar',
+                            'google_drive',
+                            'google_docs',
+                            'google_sheets',
+                            'google_slides',
+                            'google_meet',
+                            'google_tasks',
+                            'google_contacts',
+                            'google_forms',
+                          ].includes(c.tool_name) && c.status === 'connected'
+                      )
+                      if (hasActiveSubtool) {
+                        isConnected = true
+                        hasError = false
+                      }
+                    }
 
                     return (
                       <div

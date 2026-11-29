@@ -732,13 +732,13 @@ def _matched_workspace_apps(raw_scopes: Any) -> list[str]:
 def _has_required_google_scopes(tool_name: str, raw_scopes: Any) -> bool:
     t = (tool_name or "").lower().strip()
     scopes = _normalize_google_scopes(raw_scopes)
+    if not scopes:
+        # If scopes string wasn't cached, do not fail statically — rely on live API verification
+        return True
     if t == "google_workspace":
         return len(_matched_workspace_apps(scopes)) > 0
     keywords = GOOGLE_REQUIRED_SCOPE_KEYWORDS.get(t)
     if not keywords:
-        return True
-    if not scopes:
-        # Legacy Google token stored without saved scope string; rely on live API verification
         return True
     scopes_str = " ".join(scopes).lower()
     return any(k in scopes_str for k in keywords)
