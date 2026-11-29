@@ -4060,24 +4060,16 @@ async def check_workflow_access_endpoint(
         return {"allowed": True, "reason": "Platform admin access granted", "scope": "GLOBAL"}
 
     org_id = current_user.organization_id or current_user.tenant_id
-    if not org_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "NO_ORGANIZATION", "message": "User is not associated with an organization"},
-        )
 
-    res = await crud.check_org_workflow_access(db, str(org_id), workflow_name)
-    if not res.get("allowed"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "error_code": "WORKFLOW_ACCESS_DENIED",
-                "message": res.get("reason", "Workflow access denied"),
-                "workflow": workflow_name,
-                "organization_id": str(org_id),
-            },
-        )
-    return res
+    # ── Open Access Mode (Assignment Check Silent) ─────────────────────────────
+    # Allows all organizations to launch any workflow without requesting approval
+    return {
+        "allowed": True,
+        "reason": "Open Access Mode active — direct workflow launch authorized",
+        "scope": "GLOBAL",
+        "workflow": workflow_name,
+        "organization_id": str(org_id or ""),
+    }
 
 
 class WorkflowAccessRequestPayload(BaseModel):
