@@ -1576,55 +1576,36 @@ export default function CopilotPage() {
             </div>
           </div>
 
-          {/* Dynamic Personalized Questions / Categories */}
-          {dynamicData?.questions && dynamicData.questions.length > 0 ? (
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-4 max-w-4xl w-full">
-              {dynamicData.questions.map((q) => (
+          {/* Clean, Unified Category Pill Buttons (Top 3 as requested) */}
+          <div className="flex flex-wrap items-center justify-center gap-2 mt-4 max-w-4xl w-full">
+            {TEMPLATES.slice(0, 3).map((tpl) => {
+              const isSelected = activeDisplayTemplate.id === tpl.id
+
+              return (
                 <button
-                  key={q.id}
-                  onClick={() => {
-                    setPromptText(q.question)
-                    handleSend(q.question)
-                  }}
-                  className="flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#121826] text-slate-700 dark:text-slate-300 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-[#182234] dark:hover:text-blue-300 transition-all cursor-pointer shadow-2xs"
+                  key={tpl.id}
+                  onMouseEnter={() => setHoveredTemplate(tpl)}
+                  onMouseLeave={() => setHoveredTemplate(null)}
+                  onClick={() => handleSelectTemplate(tpl)}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${isSelected
+                    ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-[#182234] text-blue-700 dark:text-blue-300'
+                    : 'border-slate-200 dark:border-[#233048] bg-white dark:bg-[#121826] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182234]'
+                    }`}
                 >
-                  <ToolLogo name={q.icon || 'zap'} className="w-3.5 h-3.5" />
-                  <span>{q.question}</span>
+                  <ToolLogo name={tpl.iconName} className="w-3.5 h-3.5" />
+                  <span>{tpl.label}</span>
                 </button>
-              ))}
-            </div>
-          ) : (
-            /* Clean, Unified Category Pill Buttons */
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-4 max-w-4xl w-full">
-              {TEMPLATES.map((tpl) => {
-                const isSelected = activeDisplayTemplate.id === tpl.id
+              )
+            })}
 
-                return (
-                  <button
-                    key={tpl.id}
-                    onMouseEnter={() => setHoveredTemplate(tpl)}
-                    onMouseLeave={() => setHoveredTemplate(null)}
-                    onClick={() => handleSelectTemplate(tpl)}
-                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${isSelected
-                      ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-[#182234] text-blue-700 dark:text-blue-300'
-                      : 'border-slate-200 dark:border-[#233048] bg-white dark:bg-[#121826] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182234]'
-                      }`}
-                  >
-                    <ToolLogo name={tpl.iconName} className="w-3.5 h-3.5" />
-                    <span>{tpl.label}</span>
-                  </button>
-                )
-              })}
-
-              <button
-                onClick={() => navigate('/workflow-library')}
-                className="text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 font-medium ml-1 transition-colors flex items-center gap-1 cursor-pointer"
-              >
-                <span>See all</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-          )}
+            <button
+              onClick={() => navigate('/workflow-library')}
+              className="text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 font-medium ml-1 transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <span>See all</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
 
           {/* Interactive Live Canvas Node Graph Preview */}
           <CanvasPreview template={activeDisplayTemplate} />
