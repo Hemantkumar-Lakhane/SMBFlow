@@ -189,12 +189,13 @@ export default function WorkflowStepTimeline({
               <div
                 key={`desc-${stepId}`}
                 className={`flex flex-col items-center text-center ${
-                  compact ? 'w-16 -mx-3' : 'w-24 -mx-5'
+                  compact ? 'w-16 -mx-3' : 'w-28 -mx-4'
                 }`}
+                title={step.fullTitle || step.title || step.label}
               >
                 <p
-                  className={`font-bold text-slate-900 dark:text-white leading-tight line-clamp-1 ${
-                    compact ? 'text-[9px]' : 'text-xs'
+                  className={`font-bold text-slate-900 dark:text-white leading-tight ${
+                    compact ? 'text-[9px] line-clamp-1' : 'text-xs line-clamp-2'
                   }`}
                 >
                   {step.title || step.label || step.name}

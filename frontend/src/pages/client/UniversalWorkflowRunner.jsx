@@ -13,15 +13,16 @@ import {
   Calendar, Clock, Download, Share2, Layers, Terminal,
   ExternalLink, Mic, Square, ArrowUp, Edit3, Shield, Sliders,
   ZoomIn, ZoomOut, Maximize2, Minimize2, ChevronRight,
-  ChevronDown, Eye, CheckCircle, AlertCircle, MessageSquare, Link2, Lock,
+  ChevronDown, ChevronUp, Eye, CheckCircle, AlertCircle, MessageSquare, Link2, Lock,
   CreditCard, UserCheck, AlertTriangle, GitFork, RotateCcw, BrainCircuit,
   Image as ImageIcon, Loader2, Database, GitBranch, Activity, User, Star, TrendingUp,
-  Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck
+  Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck, Sparkles
 } from 'lucide-react'
 import AutomaticIngestionModal from './AutomaticIngestionModal'
 import { GlowExpandButton, InteractiveRating, VerticalStepper } from '../../components/ui'
 import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 import EmailInboxTriageView from '../../components/email/EmailInboxTriageView'
+import ProductLaunchDeliverablesView from '../../components/workflow/ProductLaunchDeliverablesView'
 
 // ── Visual Style Presets for Prompt Enhancer ──────────────────────────────────
 const VISUAL_STYLE_OPTIONS = [
@@ -526,18 +527,33 @@ function computeDatePreset(presetId) {
 function formatDateReadable(dateStr) {
   if (!dateStr) return ''
   try {
-    const parts = dateStr.split('-')
+    const str = String(dateStr).trim()
+    const parts = str.split('-')
     if (parts.length === 3) {
-      const d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]))
-      if (!isNaN(d.getTime())) {
-        return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+      let y, m, d
+      if (parts[0].length === 4) {
+        y = parseInt(parts[0], 10)
+        m = parseInt(parts[1], 10) - 1
+        d = parseInt(parts[2], 10)
+      } else if (parts[2].length === 4) {
+        d = parseInt(parts[0], 10)
+        m = parseInt(parts[1], 10) - 1
+        y = parseInt(parts[2], 10)
+      } else {
+        y = parseInt(parts[0], 10)
+        m = parseInt(parts[1], 10) - 1
+        d = parseInt(parts[2], 10)
+      }
+      const dateObj = new Date(y, m, d)
+      if (!isNaN(dateObj.getTime())) {
+        return dateObj.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
       }
     }
-    const d = new Date(dateStr)
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+    const dateObj = new Date(str)
+    if (!isNaN(dateObj.getTime())) {
+      return dateObj.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
     }
-    return dateStr
+    return str
   } catch (e) {
     return dateStr
   }
@@ -1723,12 +1739,12 @@ const WORKFLOW_REGISTRY = {
       { id: 'has_images', label: 'Product Images & Visual Assets', prompt: 'Do you have product photos/screenshots to upload, or should our platform generate visual assets with AI?', placeholder: 'Select image preference...', type: 'image_option', defaultValue: 'ai_generate' },
     ],
     nodes: [
-      { id: 'n1', title: 'PRODUCT BRIEF', subtitle: 'Spec & Asset Ingest', tool: 'spec', color: '#3B82F6', x: 20, y: 70 },
-      { id: 'n2', title: 'Market & Intel', subtitle: 'Gemini 1.5 Research', tool: 'gemini', color: '#6366F1', x: 220, y: 70 },
-      { id: 'n3', title: 'Synthesize Copy', subtitle: 'Claude 3.5 Sonnet', tool: 'claude', color: '#D97706', x: 420, y: 70 },
-      { id: 'n4', title: 'Visual Generator', subtitle: 'ImageRouter Engine', tool: 'imagerouter', color: '#EC4899', x: 620, y: 70 },
-      { id: 'n5a', title: 'Social Broadcast', subtitle: 'Multi-Channel Dispatch', tool: 'multichannel', color: '#0A66C2', x: 840, y: 15, branch: 'top' },
-      { id: 'n5b', title: 'Calendar & Ops', subtitle: 'Google Calendar Ops', tool: 'calendar', color: '#4285F4', x: 840, y: 125, branch: 'bottom' },
+      { id: 'n1', title: 'Brief', subtitle: 'Spec & Ingest', fullTitle: 'Product Brief & Spec Ingest', tool: 'spec', color: '#3B82F6', x: 20, y: 70 },
+      { id: 'n2', title: 'Research', subtitle: 'Market & Intel', fullTitle: 'Market & Competitor Intel', tool: 'gemini', color: '#6366F1', x: 220, y: 70 },
+      { id: 'n3', title: 'Strategy', subtitle: 'Content Plan', fullTitle: 'Content Strategy & Synthesis', tool: 'claude', color: '#D97706', x: 420, y: 70 },
+      { id: 'n4', title: 'Visuals', subtitle: 'ImageRouter', fullTitle: 'Visual Assets & Creatives', tool: 'imagerouter', color: '#EC4899', x: 620, y: 70 },
+      { id: 'n5a', title: 'Social Copy', subtitle: 'Multi-Channel', fullTitle: 'Social Broadcast & Outreach', tool: 'multichannel', color: '#0A66C2', x: 840, y: 15, branch: 'top' },
+      { id: 'n5b', title: 'Scheduling', subtitle: 'Calendar Ops', fullTitle: 'Calendar & Dispatch Ops', tool: 'calendar', color: '#4285F4', x: 840, y: 125, branch: 'bottom' },
     ],
   },
   product_launch_sprint: {
@@ -1755,12 +1771,12 @@ const WORKFLOW_REGISTRY = {
       { id: 'has_images', label: 'Product Images & Visual Assets', prompt: 'Do you have product photos/screenshots to upload, or should our platform generate visual assets with AI?', placeholder: 'Select image preference...', type: 'image_option', defaultValue: 'ai_generate' },
     ],
     nodes: [
-      { id: 'n1', title: 'PRODUCT BRIEF', subtitle: 'Spec & Asset Ingest', tool: 'spec', color: '#3B82F6', x: 20, y: 70 },
-      { id: 'n2', title: 'Market & Intel', subtitle: 'Gemini 1.5 Research', tool: 'gemini', color: '#6366F1', x: 220, y: 70 },
-      { id: 'n3', title: 'Synthesize Copy', subtitle: 'Claude 3.5 Sonnet', tool: 'claude', color: '#D97706', x: 420, y: 70 },
-      { id: 'n4', title: 'Visual Generator', subtitle: 'ImageRouter Engine', tool: 'imagerouter', color: '#EC4899', x: 620, y: 70 },
-      { id: 'n5a', title: 'Social Broadcast', subtitle: 'Multi-Channel Dispatch', tool: 'multichannel', color: '#0A66C2', x: 840, y: 15, branch: 'top' },
-      { id: 'n5b', title: 'Calendar & Ops', subtitle: 'Google Calendar Ops', tool: 'calendar', color: '#4285F4', x: 840, y: 125, branch: 'bottom' },
+      { id: 'n1', title: 'Brief', subtitle: 'Spec & Ingest', fullTitle: 'Product Brief & Spec Ingest', tool: 'spec', color: '#3B82F6', x: 20, y: 70 },
+      { id: 'n2', title: 'Research', subtitle: 'Market & Intel', fullTitle: 'Market & Competitor Intel', tool: 'gemini', color: '#6366F1', x: 220, y: 70 },
+      { id: 'n3', title: 'Strategy', subtitle: 'Content Plan', fullTitle: 'Content Strategy & Synthesis', tool: 'claude', color: '#D97706', x: 420, y: 70 },
+      { id: 'n4', title: 'Visuals', subtitle: 'ImageRouter', fullTitle: 'Visual Assets & Creatives', tool: 'imagerouter', color: '#EC4899', x: 620, y: 70 },
+      { id: 'n5a', title: 'Social Copy', subtitle: 'Multi-Channel', fullTitle: 'Social Broadcast & Outreach', tool: 'multichannel', color: '#0A66C2', x: 840, y: 15, branch: 'top' },
+      { id: 'n5b', title: 'Scheduling', subtitle: 'Calendar Ops', fullTitle: 'Calendar & Dispatch Ops', tool: 'calendar', color: '#4285F4', x: 840, y: 125, branch: 'bottom' },
     ],
   },
   invoice_processing: {
@@ -2314,6 +2330,7 @@ export default function UniversalWorkflowRunner() {
   const [copiedCaptionId, setCopiedCaptionId] = useState(null)
   const [expandedPromptCards, setExpandedPromptCards] = useState({})
   const [promptToast, setPromptToast] = useState(null)
+  const [showAssistantInDeliverables, setShowAssistantInDeliverables] = useState(false)
 
   // Dedicated AI Inbox Triage Workstation State
   const [showEmailDag, setShowEmailDag] = useState(false)
@@ -2552,78 +2569,16 @@ export default function UniversalWorkflowRunner() {
     return toolConnectionStatus.filter(t => !t.isBuiltin && !t.isConnected)
   }, [toolConnectionStatus, isEmailSummarizer])
 
-  const handleConnectGoogleOAuth = async () => {
-    try {
-      setConnectingTool('google')
-      const redirectUri = window.location.origin + window.location.pathname
-      const res = await api.get(`/connections/oauth/google/authorize?redirect_uri=${encodeURIComponent(redirectUri)}`)
-      if (res && res.url) {
-        window.location.href = res.url
-      } else {
-        throw new Error('OAuth authorization URL was not returned')
-      }
-    } catch (err) {
-      setConnectionErrorToast(err?.response?.data?.detail || err.message || 'Failed to start Google OAuth')
-      setTimeout(() => setConnectionErrorToast(null), 4000)
-    } finally {
-      setConnectingTool(null)
-    }
+  const handleConnectGoogleOAuth = () => {
+    navigate('/integrations', { state: { returnTo: window.location.pathname, highlight: 'gmail' } })
   }
 
-  const handleQuickConnectTool = async (toolKey) => {
-    try {
-      setConnectingTool(toolKey)
-      const mappedToolName = toolKey === 'sheet' || toolKey === 'calendar' ? 'google_workspace' : toolKey
-      const displayNameMap = {
-        gmail: 'Gmail / Email',
-        google_workspace: 'Google Workspace (Sheets & Calendar)',
-        sheet: 'Google Workspace & Sheets',
-        calendar: 'Google Calendar',
-        google_meet: 'Google Meet',
-        slack: 'Slack Notifications (#alerts)',
-        hubspot: 'HubSpot CRM',
-        stripe: 'Stripe Billing API',
-        telegram: 'Telegram Bot Assistant',
-      }
-
-      await api.post('/connections', {
-        tool_name: mappedToolName,
-        display_name: displayNameMap[mappedToolName] || displayNameMap[toolKey] || toolKey,
-        credentials: {
-          type: 'sandbox',
-          sandbox: true,
-          email: 'workspace@isolate.ai',
-          connected_at: new Date().toISOString(),
-        },
-        config: {
-          connected_email: 'workspace@isolate.ai',
-          sender_alias: 'workspace@isolate.ai',
-          sender_name: 'Isolate Auto-Coordinator',
-          channel: '#inbox-alerts',
-        },
-      })
-      await loadConnections()
-      setConnectionSuccessToast(`Connected and verified ${displayNameMap[toolKey] || toolKey}!`)
-      setTimeout(() => setConnectionSuccessToast(null), 4000)
-    } catch (err) {
-      setConnectionErrorToast(err?.response?.data?.detail || err.message || `Failed to connect ${toolKey}`)
-      setTimeout(() => setConnectionErrorToast(null), 4000)
-    } finally {
-      setConnectingTool(null)
-    }
+  const handleQuickConnectTool = (toolKey) => {
+    navigate('/integrations', { state: { returnTo: window.location.pathname, highlight: toolKey } })
   }
 
-  const handleQuickConnectAllMissing = async () => {
-    try {
-      setConnectingTool('all')
-      for (const t of missingExternalTools) {
-        await handleQuickConnectTool(t.app)
-      }
-      setConnectionSuccessToast('All required workflow tools connected & verified!')
-      setTimeout(() => setConnectionSuccessToast(null), 4000)
-    } finally {
-      setConnectingTool(null)
-    }
+  const handleQuickConnectAllMissing = () => {
+    navigate('/integrations', { state: { returnTo: window.location.pathname } })
   }
 
   // Verify that the user's organization has an active assignment for this workflow
@@ -4299,18 +4254,48 @@ export default function UniversalWorkflowRunner() {
         liveApiResponse = res
         
         if (Array.isArray(res.posts) && res.posts.length > 0) {
-          campaignPosts = res.posts.map(p => ({
-            id: p.id,
-            platform: p.platform,
-            tool: getToolForPlatform(p.platform),
-            scheduledTime: p.scheduledTime || `${formatDateReadable(launchDate)} • 9:00 AM`,
-            caption: p.caption,
-            hashtags: Array.isArray(p.hashtags) ? p.hashtags : [`#${productName.replace(/[^a-zA-Z0-9]/g, '')}`, '#ProductLaunch', '#Isolate'],
-            status: p.status || 'Needs review',
-            visualRole: p.content_role || 'Launch',
-            visual_id: p.visual_id || 'vis-hero-1',
-            generated_asset_url: p.generated_asset_url || null,
-          }))
+          const platformPostCounts = {}
+          campaignPosts = res.posts.map(p => {
+            const plat = p.platform || 'General'
+            const postIdxOnPlat = platformPostCounts[plat] || 0
+            platformPostCounts[plat] = postIdxOnPlat + 1
+
+            // Harmonize scheduledTime strictly with user-configured launchDate
+            let postScheduledTime = p.scheduledTime
+            if (!postScheduledTime || postScheduledTime.includes('Oct 1')) {
+              try {
+                let baseDate = new Date()
+                if (launchDate) {
+                  if (typeof launchDate === 'string' && launchDate.includes('-')) {
+                    const parts = launchDate.split('-')
+                    baseDate = parts[0].length === 4 ? new Date(launchDate) : new Date(`${parts[2]}-${parts[1]}-${parts[0]}`)
+                  } else {
+                    baseDate = new Date(launchDate)
+                  }
+                }
+                if (isNaN(baseDate.getTime())) baseDate = new Date()
+                const offsetDays = postIdxOnPlat === 0 ? 0 : postIdxOnPlat === 1 ? 2 : 5
+                const targetD = new Date(baseDate.getTime() + offsetDays * 24 * 60 * 60 * 1000)
+                const timeString = postIdxOnPlat === 0 ? '9:00 AM' : postIdxOnPlat === 1 ? '2:00 PM' : '11:00 AM'
+                postScheduledTime = `${formatDateReadable(targetD.toISOString().split('T')[0])} • ${timeString}`
+              } catch (_) {
+                postScheduledTime = `${formatDateReadable(launchDate)} • 9:00 AM`
+              }
+            }
+
+            return {
+              id: p.id,
+              platform: p.platform,
+              tool: getToolForPlatform(p.platform),
+              scheduledTime: postScheduledTime,
+              caption: p.caption,
+              hashtags: Array.isArray(p.hashtags) ? p.hashtags : [`#${productName.replace(/[^a-zA-Z0-9]/g, '')}`, '#ProductLaunch', '#Isolate'],
+              status: p.status || 'Needs review',
+              visualRole: p.content_role || 'Launch',
+              visual_id: p.visual_id || 'vis-hero-1',
+              generated_asset_url: p.generated_asset_url || null,
+            }
+          })
         } else {
           throw new Error('No campaign posts generated from the model. Please check platform configurations.')
         }
@@ -5352,9 +5337,58 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         </div>
       )}
 
-      {/* ── Workflow Header (Clean layout: hidden on Email Summarizer review) ── */}
-      {!isEmailSummarizer && (
+      {/* ── Workflow Header (Clean layout: hidden on Email Summarizer review or completed Product Launch) ── */}
+      {(!isEmailSummarizer && (!isProductLaunch || !executionResult || showFormWhenDone)) && (
       <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5 pb-1">
+        {isProductLaunch ? (
+          <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start md:items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                    {workflow.displayTitle || workflow.title}
+                  </h1>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Active
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#182234]">
+                    {workflow.category || 'Marketing'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl leading-relaxed">
+                  {workflow.description}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/workflows/builder?workflow=${targetKey}`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#233048] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+                  title="Edit workflow definition in DAG Builder"
+                >
+                  <Edit3 className="w-3.5 h-3.5 text-blue-500" />
+                  <span>Edit in Builder</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => executeActivePipeline()}
+                disabled={synthesizing || !isFormValid}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" />
+                <span>Start Product Launch</span>
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
@@ -5428,6 +5462,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             </div>
           )}
         </div>
+        )}
 
         {assignmentRequestedToast && (
           <div className="mt-3 p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-xl text-xs text-blue-700 dark:text-blue-300 font-medium flex items-center justify-between animate-in fade-in">
@@ -5443,7 +5478,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       </div>
       )}
 
-      {!isMeetingIntelligence && (!isEmailSummarizer || showEmailDag) && (
+      {!isMeetingIntelligence && (!isEmailSummarizer || showEmailDag) && !synthesizing && (!executionResult || showFormWhenDone) && (
       <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5">
         <div className="bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] rounded-2xl shadow-xs overflow-hidden transition-all relative">
           <div ref={canvasContainerRef} className="relative bg-[#faf8f5]/40 dark:bg-[#0b0f17]/60 py-2 px-2 sm:px-4 select-none">
@@ -5516,8 +5551,47 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       {/* ── Section 2: Conversational AI Assistant (Rendered when configuring parameters) ── */}
       {uiSections.showAssistantChat && !synthesizing && (
         <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5 space-y-3">
-          
-          {/* Chat Stream Card */}
+          {isProductLaunch && executionResult && !showFormWhenDone ? (
+            <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl shadow-2xs overflow-hidden transition-all">
+              <button
+                type="button"
+                onClick={() => setShowAssistantInDeliverables(!showAssistantInDeliverables)}
+                className="w-full px-4 py-3 flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182234] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <img src="/robot.png" alt="Bot" className="w-4 h-4 object-contain" />
+                  <span className="font-semibold text-slate-900 dark:text-white">Product Launch Assistant</span>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    • Execution Complete ({showAssistantInDeliverables ? 'Click to collapse' : 'Click to expand assistant for questions & refinement'})
+                  </span>
+                </div>
+                {showAssistantInDeliverables ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+              </button>
+              {showAssistantInDeliverables && (
+                <div className="p-4 border-t border-slate-100 dark:border-[#1a2336] bg-slate-50/50 dark:bg-[#0b0f17]/40 space-y-3 animate-in fade-in">
+                  <MarkdownRenderer content={activePrompt.content} />
+                  <div className="flex items-center gap-2 pt-2">
+                    <input
+                      type="text"
+                      value={inputText}
+                      onChange={(e) => setInputText(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                      placeholder="Ask the assistant to tweak campaign copy or refine angles..."
+                      className="flex-1 bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSend()}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      Send
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+          /* Chat Stream Card */
           <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl shadow-xs overflow-hidden flex flex-col transition-colors">
             
             <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#233048] bg-slate-50/70 dark:bg-[#0b0f17]/50 flex items-center justify-between">
@@ -5553,14 +5627,16 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                         <CheckCircle2 className="w-4 h-4" />
                         <span>Ready to start workflow</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => executeActivePipeline()}
-                        className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-white" />
-                        <span>Start Workflow Now →</span>
-                      </button>
+                      {!isProductLaunch && (
+                        <button
+                          type="button"
+                          onClick={() => executeActivePipeline()}
+                          className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md flex items-center gap-2 transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-white" />
+                          <span>Start Workflow Now →</span>
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -5912,9 +5988,10 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
 
             </div>
           </div>
+          </div>
+          )}
 
         </div>
-      </div>
       )}
 
 
@@ -5925,20 +6002,26 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         {/* ── Tool Integration Readiness & In-Screen Connect Bar ── */}
         <div>
           {missingExternalTools.length > 0 ? (
-            <div className="p-3.5 bg-amber-500/10 dark:bg-amber-950/20 border border-amber-500/30 dark:border-amber-700/40 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-              <div className="flex items-start md:items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <Plug className="w-4 h-4" />
+            <div className={`rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs border ${
+              isProductLaunch
+                ? 'p-2.5 px-3.5 bg-amber-50/60 dark:bg-amber-950/20 border-amber-300/50 dark:border-amber-800/40'
+                : 'p-3.5 bg-amber-500/10 dark:bg-amber-950/20 border-amber-500/30 dark:border-amber-700/40'
+            }`}>
+              <div className="flex items-center gap-2.5">
+                <div className={`rounded-lg flex items-center justify-center shrink-0 ${
+                  isProductLaunch ? 'w-7 h-7 bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                }`}>
+                  <Plug className="w-3.5 h-3.5" />
                 </div>
                 <div>
                   <div className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
-                    <span>Tool Authorization Required</span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-200/50 dark:bg-amber-800/40 text-amber-800 dark:text-amber-300">
-                      {missingExternalTools.length} {missingExternalTools.length === 1 ? 'integration' : 'integrations'} offline
+                    <span>{isProductLaunch ? 'Google Workspace Integration Offline (Optional)' : 'Tool Authorization Required'}</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-200/50 dark:bg-amber-800/40 text-amber-800 dark:text-amber-300">
+                      {missingExternalTools.length} {missingExternalTools.length === 1 ? 'integration' : 'integrations'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
-                    Authorize required integrations below to enable live multi-agent execution.
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    {isProductLaunch ? 'Connect Google Calendar in Integrations for automated background dispatch, or run workflow directly with 1-Click calendar links.' : 'Authorize required integrations below or in the Integrations tab to enable live multi-agent execution.'}
                   </p>
                 </div>
               </div>
@@ -5954,7 +6037,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                         onClick={handleConnectGoogleOAuth}
                         disabled={connectingTool !== null}
                         className="ml-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer flex items-center gap-0.5"
-                        title="Authorize via Google OAuth"
+                        title="Authorize via Google OAuth or Integrations"
                       >
                         OAuth <ExternalLink className="w-2.5 h-2.5" />
                       </button>
@@ -5962,10 +6045,11 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                     <button
                       type="button"
                       onClick={() => handleQuickConnectTool(t.app)}
-                      disabled={connectingTool !== null}
-                      className="ml-1 px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] rounded-lg cursor-pointer transition-colors"
+                      className="ml-1 px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] rounded-lg cursor-pointer transition-colors flex items-center gap-1 shadow-2xs"
+                      title="Open Integrations settings"
                     >
-                      {connectingTool === t.app ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Connect'}
+                      <span>Connect</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
                     </button>
                   </div>
                 ))}
@@ -5973,11 +6057,10 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   <button
                     type="button"
                     onClick={handleQuickConnectAllMissing}
-                    disabled={connectingTool !== null}
                     className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-1.5 transition-all"
                   >
-                    {connectingTool === 'all' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
-                    <span>Connect All</span>
+                    <Plug className="w-3.5 h-3.5" />
+                    <span>Manage Integrations →</span>
                   </button>
                 )}
               </div>
@@ -6056,14 +6139,15 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 {!connections.some(c => (c.tool_name === 'gmail' || c.tool_name === 'google_workspace') && (c.status === 'connected' || c.status === 'active')) ? (
                   <button
                     type="button"
-                    onClick={handleConnectGoogleOAuth}
-                    disabled={connectingTool !== null}
+                    onClick={() => navigate('/integrations', { state: { returnTo: window.location.pathname, highlight: 'gmail' } })}
                     className="relative inline-flex items-center justify-center px-5 py-2.5 overflow-hidden tracking-tighter text-white bg-red-600 hover:bg-red-500 rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2"
+                    title="Connect Google Workspace in Integrations"
                   >
                     <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                       <path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
                     </svg>
                     <span>Connect Google / Gmail</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 ) : (
                   <button
@@ -6277,14 +6361,14 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                               onClick={() => handleToggleChannel(ch.name)}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${
                                 isSelected
-                                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/30'
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-500/20'
                                   : 'bg-white dark:bg-[#0b0f17] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 hover:border-slate-400 hover:bg-slate-50 dark:hover:bg-[#182234]'
                               }`}
                             >
                               <ToolLogo name={ch.tool} className="w-3.5 h-3.5 shrink-0" />
                               <span>{ch.name}</span>
                               {isSelected ? (
-                                <Check className="w-3 h-3 text-blue-600 dark:text-blue-400 stroke-[3]" />
+                                <Check className="w-3 h-3 text-white stroke-[3]" />
                               ) : (
                                 <Plus className="w-3 h-3 text-slate-400" />
                               )}
@@ -6322,14 +6406,14 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                                 onClick={() => handleToggleChannel(ch.name)}
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${
                                   isSelected
-                                    ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/30'
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs ring-2 ring-blue-500/20'
                                     : 'bg-white dark:bg-[#0b0f17] border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 hover:border-slate-400 hover:bg-slate-50 dark:hover:bg-[#182234]'
                                 }`}
                               >
                                 <ToolLogo name={ch.tool} className="w-3.5 h-3.5 shrink-0" />
                                 <span>{ch.name}</span>
                                 {isSelected ? (
-                                  <Check className="w-3 h-3 text-blue-600 dark:text-blue-400 stroke-[3]" />
+                                  <Check className="w-3 h-3 text-white stroke-[3]" />
                                 ) : (
                                   <Plus className="w-3 h-3 text-slate-400" />
                                 )}
@@ -8277,6 +8361,24 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </div>
 
             </div>
+          ) : isProductLaunch ? (
+            <ProductLaunchDeliverablesView
+              executionResult={executionResult}
+              setExecutionResult={setExecutionResult}
+              formData={formData}
+              runsHistory={runsHistory}
+              onSelectRun={handleSelectRun}
+              onStartNewRun={handleStartNewRun}
+              onNavigateToActionCenter={() => navigate('/escalations')}
+              calendarSyncResult={calendarSyncResult}
+              schedulingCalendar={schedulingCalendar}
+              onScheduleToGoogleCalendar={handleScheduleToGoogleCalendar}
+              onOpenAllCalendarTabs={handleOpenAllCalendarTabs}
+              onDownloadAsset={downloadCampaignAsset}
+              onDirectPost={handleDirectPostToPlatform}
+              formatDateReadable={formatDateReadable}
+              getISTTime={getISTTime}
+            />
           ) : (
             <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 shadow-xs transition-colors flex flex-col space-y-4 animate-in fade-in duration-200">
             

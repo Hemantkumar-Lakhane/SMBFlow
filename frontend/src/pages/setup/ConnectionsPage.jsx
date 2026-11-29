@@ -5,9 +5,10 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Search, Plus, MoreVertical, X, CheckCircle2, AlertCircle, Loader2,
-  ShieldCheck, LogOut, ExternalLink, RefreshCw, KeyRound
+  ShieldCheck, LogOut, ExternalLink, RefreshCw, KeyRound, ArrowLeft
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
@@ -40,6 +41,9 @@ const CATEGORY_META = [
 const handledOAuthCodes = new Set()
 
 export default function ConnectionsPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const returnTo = location.state?.returnTo
   const { api } = useAuth()
   const { status: wsStatus, subscribe } = useWebSocket()
   const [available, setAvailable] = useState([])
@@ -324,6 +328,16 @@ export default function ConnectionsPage() {
         {/* ── Top Header ─────────────────────────────────────────────────── */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
+            {returnTo && (
+              <button
+                type="button"
+                onClick={() => navigate(returnTo)}
+                className="mr-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#1a2336] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#233048] hover:bg-slate-50 dark:hover:bg-[#222d44] transition-colors cursor-pointer shadow-2xs"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Workflow</span>
+              </button>
+            )}
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
               Integrations
             </h1>
