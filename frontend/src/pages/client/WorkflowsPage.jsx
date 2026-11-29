@@ -38,18 +38,17 @@ const TECH_STACK_APPS = [
 const CANONICAL_WORKFLOWS = [
   {
     name: 'email_summarizer',
-    display_name: 'AI Inbox Triage & Email Summarizer',
+    display_name: 'Email Inbox Triage & Summary',
     title: 'Scan incoming emails, extract action items with Claude, and draft auto-replies',
     category: 'AI & LLMs',
-    description: 'Autonomous inbox pipeline that fetches unread emails, summarizes threads, scores urgency, and stages replies in Action Center.',
-    apps: ['gmail', 'claude', 'slack'],
+    description: 'Reads unread emails, summarizes threads with AI, categorizes priority, and prepares smart draft replies.',
+    apps: ['gmail', 'claude'],
     creator: 'Core Automation',
     status: 'active',
     nodes: [
-      { name: 'Gmail Trigger', type: 'trigger', tool: 'gmail' },
+      { name: 'Gmail Inbox', type: 'trigger', tool: 'gmail' },
       { name: 'Claude 3.5 Sonnet', type: 'ai_llm', tool: 'claude' },
       { name: 'Action Center Review', type: 'action', tool: 'webhook' },
-      { name: 'Slack Notification', type: 'output', tool: 'slack' },
     ],
   },
   {

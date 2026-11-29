@@ -1981,11 +1981,11 @@ async def trigger_workflow(
                     org_uuid = uuid.UUID(str(org_id))
                     conn_stmt = select(ToolConnection).where(
                         ToolConnection.organization_id == org_uuid,
-                        ToolConnection.tool_name == "gmail",
-                        ToolConnection.status == "connected",
+                        ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
+                        ToolConnection.status.in_(["connected", "active"]),
                     )
                     tc_res = await db.execute(conn_stmt)
-                    if tc_res.scalar_one_or_none():
+                    if tc_res.scalars().first():
                         gmail_conn_ok = True
                 except Exception as _check_err:
                     log.warning("Failed checking Gmail connection status", error=str(_check_err))
@@ -2092,7 +2092,7 @@ async def get_workflow_trigger_info(
     connected_email = None
     preview_messages = []
 
-    def _build_gmail_query(dr: str = "Today", sc: str = "Inbox") -> str:
+    def _build_gmail_query(dr: str = "All", sc: str = "Inbox") -> str:
         parts = []
         sc_lower = (sc or "").lower()
         if sc_lower == "unread":
@@ -2125,10 +2125,11 @@ async def get_workflow_trigger_info(
             conn_stmt = select(ToolConnection).where(
                 ToolConnection.organization_id == org_uuid,
                 ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
-                ToolConnection.status == "connected"
+                ToolConnection.status.in_(["connected", "active"]),
             )
             c_res = await db.execute(conn_stmt)
-            conn_obj = c_res.scalar_one_or_none()
+            conn_objs = c_res.scalars().all()
+            conn_obj = next((c for c in conn_objs if c.encrypted_credentials), None)
 
             if conn_obj and conn_obj.encrypted_credentials:
                 raw_creds = decrypt_credentials(conn_obj.encrypted_credentials)
@@ -2154,8 +2155,19 @@ async def get_workflow_trigger_info(
                         else:
                             filter_stubs = await gc.read("messages", {"q": query_q, "limit": 100})
                         
+                        # Graceful query fallback if restrictive filters return 0 messages
+                        if not filter_stubs and "newer_than" in query_q:
+                            fallback_q = "is:unread in:inbox" if "unread" in query_q else "in:inbox"
+                            filter_stubs = await gc.read("messages", {"q": fallback_q, "limit": 100})
+                            if filter_stubs:
+                                query_q = fallback_q
+                        if not filter_stubs:
+                            filter_stubs = inbox_stubs or await gc.read("messages", {"q": "in:inbox", "limit": 100})
+                            if filter_stubs:
+                                query_q = "in:inbox"
+
                         real_messages_count = len(filter_stubs)
-                        prev_limit = min(max(1, batch_size or 10), 5)
+                        prev_limit = min(max(1, batch_size or 10), 10)
                         preview_messages = await gc.read_detailed_messages(query=query_q, limit=prev_limit)
         except Exception as ex:
             log.warning("Failed to query real Gmail count for trigger info", error=str(ex))

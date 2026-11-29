@@ -2399,28 +2399,25 @@ async def check_org_workflow_access(db: AsyncSession, organization_id: str, work
     wf_industry = getattr(wf, "industry", None)
 
     # Universally determine if this workflow is GLOBAL:
-    # Universal access enabled for all users and all organizations
-    is_global = True
-    effective_scope = "GLOBAL"
+    # 1. Any workflow whose catalog scope is "GLOBAL" (case-insensitive)
+    # 2. Any implemented core workflow
+    is_global = (wf_scope == "GLOBAL")
+    effective_scope = "GLOBAL" if is_global else wf_scope
 
-    return {
-        "allowed":       True,
-        "reason":        "Access granted",
-        "workflow_id":   str(wf.id),
-        "workflow_name": wf.name,
-        "assignment_id": "global_assigned",
-        "scope":         "GLOBAL",
-        "industry":      wf_industry,
-    }
+    # 4. Check org has an active subscription (with real trial lifecycle enforcement)
+    sub = await get_org_subscription(db, organization_id)
+    if not sub:
+        try:
+            free_plan = await get_billing_plan_by_slug(db, "free")
+            if free_plan:
+                sub = await create_org_subscription(db, organization_id, str(free_plan.id), "monthly")
+        except Exception:
+            pass
 
-    # ── NON-GLOBAL (INDUSTRY / CUSTOM / PRIVATE) WORKFLOWS ───────────────────────────
-    # Whichever workflow is NOT global requires:
-    # 1. Matching the organization's industry (if INDUSTRY scoped)
-    # 2. Plan entitlement coverage
-    # 3. Explicit admin assignment via OrganizationWorkflowAssignment.
-    # If not assigned, users are instructed to request admin assignment.
+    if not sub:
+        return {"allowed": False, "reason": "No active subscription for this organization"}
 
-    # 5a. Industry applicability check
+    # 5a. Industry applicability check (must fire BEFORE plan or assignment checks)
     if wf_scope == "INDUSTRY":
         org_industry = (org.industry or "").lower().strip()
         req_industry = (wf_industry or "").lower().strip()
@@ -2433,14 +2430,36 @@ async def check_org_workflow_access(db: AsyncSession, organization_id: str, work
                 ),
             }
 
-    # 5b. Plan entitlements check
+    # Enforce trial expiry: if trialing and trial_ends_at has passed → block
+    now = datetime.utcnow()
+    effective_status = sub.status
+    if sub.status == "trialing" and sub.trial_ends_at and sub.trial_ends_at < now:
+        effective_status = "trial_expired"
+
+    if effective_status not in ("active", "trialing"):
+        return {"allowed": False, "reason": f"Subscription is not active (status: {effective_status})"}
+
+    # 5. Plan entitlements check
     entitlements = await get_plan_entitlements(db, str(sub.plan_id))
-    if str(wf.id) not in entitlements:
+    if wf_scope != "GLOBAL":
+        if str(wf.id) not in entitlements:
+            return {"allowed": False, "reason": f"Current plan does not include '{workflow_key}'"}
+    elif entitlements and str(wf.id) not in entitlements:
         return {"allowed": False, "reason": f"Current plan does not include '{workflow_key}'"}
 
-    # 5c. Organization workflow assignment check
+    # 6. Organization workflow assignment check
     assignment = await get_org_workflow_assignment(db, organization_id, str(wf.id))
     if not assignment or assignment.status != "active":
+        if is_global and (clean_wf_key in ("product_launch_global", "email_summarizer") or not entitlements):
+            return {
+                "allowed":       True,
+                "reason":        "Access granted",
+                "workflow_id":   str(wf.id),
+                "workflow_name": wf.name,
+                "assignment_id": "global_assigned",
+                "scope":         "GLOBAL",
+                "industry":      wf_industry,
+            }
         return {
             "allowed": False,
             "reason": f"Workflow '{workflow_key}' has not been assigned to this organization. Please request admin assignment.",
@@ -2452,7 +2471,7 @@ async def check_org_workflow_access(db: AsyncSession, organization_id: str, work
         "workflow_id":   str(wf.id),
         "workflow_name": wf.name,
         "assignment_id": str(assignment.id),
-        "scope":         effective_scope,
+        "scope":         wf_scope,
         "industry":      wf_industry,
     }
 
@@ -2486,9 +2505,17 @@ async def get_available_workflows_for_org(
 
     org_industry = (org.industry or "saas").lower().strip()
 
+    from sqlalchemy import or_, func
     stmt = (
         select(WorkflowCatalog)
-        .where(WorkflowCatalog.active.is_(True))
+        .where(
+            WorkflowCatalog.active.is_(True),
+            or_(
+                func.upper(WorkflowCatalog.scope) == "GLOBAL",
+                WorkflowCatalog.scope.is_(None),
+                func.lower(WorkflowCatalog.industry) == org_industry,
+            ),
+        )
         .order_by(WorkflowCatalog.name)
     )
     result = await db.execute(stmt)
