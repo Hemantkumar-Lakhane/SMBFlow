@@ -27,9 +27,6 @@ export default function WorkflowStepTimeline({
   const totalItems = steps.length + (showOutcome ? 1 : 0)
   const progressRatio = totalItems > 1 ? Math.min(1, Math.max(0, completedCount / (totalItems - 1))) : 1
 
-  const nodeCenterOffset = compact ? 20 : 28
-  const totalBeadSpan = nodeCenterOffset * 2
-
   return (
     <div className={`w-full overflow-x-auto ${className}`}>
       <div
@@ -79,22 +76,15 @@ export default function WorkflowStepTimeline({
 
         {/* ── 2. The Beads Row with Perfectly Centered Horizontal Track ── */}
         <div className="relative flex items-center justify-between">
-          {/* Background Grey Track Line (starts & ends at exact bead centers) */}
+          {/* Background Grey Track Line (Centered at top-1/2 -translate-y-1/2) */}
           <div
-            className="absolute top-1/2 -translate-y-1/2 h-[3px] bg-slate-200 dark:bg-[#1e293b] rounded-full pointer-events-none z-0"
-            style={{
-              left: `${nodeCenterOffset}px`,
-              right: `${nodeCenterOffset}px`,
-            }}
+            className="absolute top-1/2 -translate-y-1/2 left-5 right-5 h-[3px] bg-slate-200 dark:bg-[#1e293b] rounded-full pointer-events-none z-0"
           />
 
-          {/* Filled Vibrant Purple Progress Line (Mathematically terminates at active bead center) */}
+          {/* Filled Vibrant Purple Progress Line */}
           <div
-            className="absolute top-1/2 -translate-y-1/2 h-[3.5px] bg-[#7c3aed] rounded-full pointer-events-none z-0 transition-all duration-500 ease-out shadow-[0_0_8px_rgba(124,58,237,0.6)]"
-            style={{
-              left: `${nodeCenterOffset}px`,
-              width: `calc(${progressRatio} * (100% - ${totalBeadSpan}px))`,
-            }}
+            className="absolute top-1/2 -translate-y-1/2 left-5 h-[3px] bg-gradient-to-r from-purple-600 via-purple-600 to-indigo-600 rounded-full pointer-events-none z-0 transition-all duration-500 ease-out shadow-[0_0_8px_rgba(147,51,234,0.5)]"
+            style={{ width: `calc(${progressRatio * 100}% - 40px)` }}
           />
 
           {/* Circular Nodes */}
@@ -122,11 +112,11 @@ export default function WorkflowStepTimeline({
                     isFailed
                       ? 'border-2.5 border-red-500 shadow-red-500/20'
                       : isRunning
-                      ? 'border-2.5 border-[#7c3aed] ring-4 ring-purple-500/30 animate-pulse'
+                      ? 'border-2.5 border-purple-600 ring-4 ring-purple-500/30 animate-pulse'
                       : isCompleted
-                      ? 'border-2.5 border-[#7c3aed] shadow-[0_0_10px_rgba(124,58,237,0.25)]'
+                      ? 'border-2.5 border-purple-600 dark:border-purple-500 shadow-purple-500/20'
                       : isSelected
-                      ? 'border-2.5 border-[#7c3aed] ring-4 ring-purple-500/20'
+                      ? 'border-2.5 border-purple-600 ring-4 ring-purple-500/20'
                       : 'border-2 border-slate-300 dark:border-slate-700'
                   }`}
                   style={{
@@ -134,7 +124,7 @@ export default function WorkflowStepTimeline({
                   }}
                 >
                   {isRunning ? (
-                    <Loader2 className={`${compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} text-[#7c3aed] animate-spin`} />
+                    <Loader2 className={`${compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} text-purple-600 animate-spin`} />
                   ) : isFailed ? (
                     <AlertCircle className={`${compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} text-red-500`} />
                   ) : (
@@ -148,7 +138,7 @@ export default function WorkflowStepTimeline({
                 {/* Bottom-right Small Checkmark Badge */}
                 {isCompleted && !isFailed && !isRunning && (
                   <div
-                    className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-[#7c3aed] text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#0f172a] ${
+                    className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#0f172a] ${
                       compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
                     }`}
                   >

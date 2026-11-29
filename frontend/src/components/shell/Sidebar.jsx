@@ -5,7 +5,7 @@ import {
   Activity, LogOut, Building2, GitBranch, FileText, Cpu,
   ReceiptText, Layers, User, Cloud, Box, ChevronRight, Plus, Search,
   Terminal, AlertTriangle, DollarSign, Receipt, Compass, Settings, ShieldCheck,
-  X
+  X, PanelLeftClose
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -86,7 +86,7 @@ const adminNav = [
   },
 ]
 
-function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobile = false }) {
+function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobile = false, onCollapse }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
 
@@ -164,6 +164,16 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
           >
             <Search className="w-3.5 h-3.5" />
           </button>
+          {!isMobile && (
+            <button
+              onClick={onCollapse}
+              className="w-6 h-6 rounded hover:bg-slate-100 dark:hover:bg-[#182234] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer hidden md:flex"
+              title="Collapse Sidebar (Ctrl+B)"
+              aria-label="Collapse Sidebar"
+            >
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            </button>
+          )}
           {isMobile && (
             <button
               onClick={onClose}
@@ -345,7 +355,15 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
   )
 }
 
-export function Sidebar({ isAdmin = false, getBadge, onNavClick, mobileOpen = false, onCloseMobile }) {
+export function Sidebar({
+  isAdmin = false,
+  getBadge,
+  onNavClick,
+  mobileOpen = false,
+  onCloseMobile,
+  collapsed = false,
+  onToggleCollapse,
+}) {
   // Close drawer on Escape key press
   useEffect(() => {
     if (!mobileOpen) return
@@ -358,12 +376,19 @@ export function Sidebar({ isAdmin = false, getBadge, onNavClick, mobileOpen = fa
 
   return (
     <>
-      {/* ── Desktop Sidebar: hidden on mobile (<md), fixed flex column on desktop (md+) ── */}
-      <aside className="hidden md:flex md:w-[230px] md:shrink-0 flex-col bg-white dark:bg-[#0b0f17] border-r border-slate-200 dark:border-[#233048] h-full select-none transition-colors">
+      {/* ── Desktop Sidebar: transitions smoothly between 230px and 0px ── */}
+      <aside
+        className={`hidden md:flex flex-col bg-white dark:bg-[#0b0f17] border-slate-200 dark:border-[#233048] h-full select-none transition-all duration-300 ease-in-out shrink-0 overflow-hidden ${
+          collapsed
+            ? 'w-0 border-r-0 opacity-0 -translate-x-full pointer-events-none'
+            : 'w-[230px] border-r opacity-100 translate-x-0'
+        }`}
+      >
         <SidebarContent
           isAdmin={isAdmin}
           getBadge={getBadge}
           onNavClick={onNavClick}
+          onCollapse={onToggleCollapse}
         />
       </aside>
 

@@ -55,7 +55,7 @@ function WSDot({ status }) {
   )
 }
 
-export function TopHeader({ onMenuToggle, mobileMenuOpen = false }) {
+export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollapsed = false }) {
   const location = useLocation()
   const { user, isAdmin } = useAuth()
   const { status } = useWebSocket()
@@ -82,13 +82,13 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false }) {
   return (
     <header className="h-14 shrink-0 flex items-center justify-between px-3 sm:px-6 bg-white dark:bg-[#0b0f17] border-b border-slate-200 dark:border-[#233048] transition-colors">
       <div className="flex items-center min-w-0 mr-2">
-        {/* Mobile Hamburger Menu Toggle */}
+        {/* 3 Horizontal Bars Hamburger / Sidebar Toggle Button */}
         <button
           type="button"
           onClick={onMenuToggle}
-          className="md:hidden p-1.5 -ml-1 mr-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182234] focus:outline-none transition-colors cursor-pointer shrink-0"
-          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          title="Toggle navigation"
+          className="p-1.5 -ml-1 mr-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182234] focus:outline-none transition-colors cursor-pointer shrink-0"
+          aria-label={sidebarCollapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
+          title="Toggle sidebar (Ctrl+B)"
         >
           <Menu size={20} />
         </button>

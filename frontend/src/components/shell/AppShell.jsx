@@ -16,12 +16,43 @@ export function AppShell({ children }) {
   const { subscribe } = useWebSocket()
   const [accessRequestsCount, setAccessRequestsCount] = useState(0)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('smbflow_sidebar_collapsed') === 'true'
+    } catch (_) {
+      return false
+    }
+  })
   const location = useLocation()
 
   // Auto-close mobile drawer when user navigates
   useEffect(() => {
     setMobileMenuOpen(false)
   }, [location.pathname])
+
+  const handleToggleSidebar = useCallback(() => {
+    if (window.innerWidth < 768) {
+      setMobileMenuOpen(prev => !prev)
+    } else {
+      setSidebarCollapsed(prev => {
+        const next = !prev
+        try { localStorage.setItem('smbflow_sidebar_collapsed', String(next)) } catch (_) {}
+        return next
+      })
+    }
+  }, [])
+
+  // Keyboard shortcut Ctrl+B / Cmd+B to toggle sidebar
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        handleToggleSidebar()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [handleToggleSidebar])
 
   const {
     escalations, a2a, emails, patterns,
@@ -85,11 +116,14 @@ export function AppShell({ children }) {
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavClick={() => setMobileMenuOpen(false)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
       />
       <div className="flex flex-col flex-1 min-w-0">
         <TopHeader
-          onMenuToggle={() => setMobileMenuOpen(prev => !prev)}
+          onMenuToggle={handleToggleSidebar}
           mobileMenuOpen={mobileMenuOpen}
+          sidebarCollapsed={sidebarCollapsed}
         />
         <main className="flex-1 overflow-y-auto bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern transition-colors">{children}</main>
       </div>
