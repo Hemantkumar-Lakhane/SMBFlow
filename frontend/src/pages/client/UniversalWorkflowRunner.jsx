@@ -8700,4 +8700,120 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   </button>
 
                   <a
-... [truncated for diff preview]
+                    href="https://calendar.google.com/calendar/u/0/r"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#233048] text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Open Calendar</span>
+                    <ExternalLink className="w-3 h-3 text-slate-400" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Staged Calendar Event Cards with Strict Safe Length URLs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                {(executionResult.posts || []).map((post, idx) => {
+                  const targetTime = post.scheduledTime || `${formatDateReadable(formData.date)} • 9:00 AM`
+                  const eventSummary = `[Isolate] ${post.platform} Post: ${formData.name || 'Product Launch'}`.slice(0, 90)
+                  const cleanDate = (formData.date || new Date().toISOString().split('T')[0]).replace(/-/g, '')
+                  
+                  // Safe length truncated caption (max 500 chars) to strictly prevent Google Calendar 413 error
+                  let cleanCap = (post.caption || '').trim()
+                  if (cleanCap.length > 500) {
+                    cleanCap = cleanCap.slice(0, 500) + '...'
+                  }
+                  const safeImgUrl = (post.generated_asset_url && !post.generated_asset_url.startsWith('data:'))
+                    ? `\n\nVisual Asset: ${post.generated_asset_url}`
+                    : ''
+                  const safeDetails = `${cleanCap}${safeImgUrl}\n\n---\nScheduled via Isolate Campaign Automation`
+                  const webLink = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventSummary)}&details=${encodeURIComponent(safeDetails)}&dates=${cleanDate}T090000Z/${cleanDate}T093000Z`
+
+                  return (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] flex flex-col justify-between space-y-2"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-1.5">
+                            <ToolLogo name={post.tool} className="w-3.5 h-3.5" />
+                            <span className="text-xs font-bold text-slate-900 dark:text-white">
+                              {post.platform}
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[9px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 font-semibold">
+                            Ready
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          {targetTime}
+                        </div>
+                        <p className="text-[10px] text-slate-600 dark:text-slate-300 line-clamp-1 mt-1 font-medium">
+                          {post.caption}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1 pt-1 border-t border-slate-200/60 dark:border-[#1a2336]">
+                        <button
+                          type="button"
+                          onClick={() => handleDirectPostToPlatform(post, idx)}
+                          className="py-1.5 px-1.5 text-center bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[10px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs truncate"
+                          title={`Download asset, copy text & open ${post.platform}`}
+                        >
+                          <Send className="w-2.5 h-2.5 shrink-0" />
+                          <span className="truncate">Post on {post.platform.split(' ')[0]}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDirectPostToPlatform(post, idx, true)}
+                          className="py-1.5 px-1.5 text-center bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#223048] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] rounded-lg text-[10px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs truncate"
+                          title="Download asset & copy caption text"
+                        >
+                          <Download className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                          <span className="truncate">Download & Copy</span>
+                        </button>
+
+                        <a
+                          href={webLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="py-1.5 px-1.5 text-center bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#1f2c42] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] rounded-lg text-[10px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs truncate"
+                          title="Schedule on Google Calendar"
+                        >
+                          <Calendar className="w-2.5 h-2.5 text-blue-500 shrink-0" />
+                          <span className="truncate">Schedule</span>
+                          <ExternalLink className="w-2 h-2 text-slate-400 shrink-0" />
+                        </a>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )
+      )}
+
+      {/* ── Automatic Ingestion & Webhooks Hub Modal ── */}
+      {showAutoIngestionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-6 shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <AutomaticIngestionModal
+              onClose={() => setShowAutoIngestionModal(false)}
+              onLoadRun={(run) => {
+                setShowAutoIngestionModal(false)
+                handleSelectRun(run)
+              }}
+              initialTab="google_meet"
+            />
+          </div>
+        </div>
+      )}
+
+    </div>
+  )
+}
+
+

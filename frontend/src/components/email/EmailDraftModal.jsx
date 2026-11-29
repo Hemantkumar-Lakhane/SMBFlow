@@ -18,6 +18,7 @@ export default function EmailDraftModal({
   const [savedSuccess, setSavedSuccess] = useState(false)
   const [sentSuccess, setSentSuccess] = useState(false)
   const [confirmingSend, setConfirmingSend] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
 
   const handleCopy = () => {
     navigator.clipboard.writeText(draftText)
@@ -27,24 +28,34 @@ export default function EmailDraftModal({
 
   const handleSaveToGmail = async () => {
     if (onSaveDraft) {
-      await onSaveDraft(email.id, draftText)
-      setSavedSuccess(true)
-      setTimeout(() => {
-        setSavedSuccess(false)
-        onClose()
-      }, 1500)
+      setErrorMessage('')
+      const res = await onSaveDraft(email.id, draftText)
+      if (res?.success) {
+        setSavedSuccess(true)
+        setTimeout(() => {
+          setSavedSuccess(false)
+          onClose()
+        }, 1500)
+      } else {
+        setErrorMessage(res?.error || 'Failed to save draft to Gmail. Please ensure Gmail is connected.')
+      }
     }
   }
 
   const handleConfirmSend = async () => {
     if (onSendEmail) {
-      await onSendEmail(email.id, draftText)
-      setSentSuccess(true)
-      setTimeout(() => {
-        setSentSuccess(false)
-        setConfirmingSend(false)
-        onClose()
-      }, 1500)
+      setErrorMessage('')
+      const res = await onSendEmail(email.id, draftText)
+      if (res?.success) {
+        setSentSuccess(true)
+        setTimeout(() => {
+          setSentSuccess(false)
+          setConfirmingSend(false)
+          onClose()
+        }, 1500)
+      } else {
+        setErrorMessage(res?.error || 'Failed to send email via Gmail.')
+      }
     }
   }
 
@@ -140,6 +151,13 @@ export default function EmailDraftModal({
             <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
               <span>Email successfully sent to {email.senderEmail}!</span>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300 rounded-xl flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+              <span>{errorMessage}</span>
             </div>
           )}
         </div>

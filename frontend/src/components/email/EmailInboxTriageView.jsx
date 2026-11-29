@@ -220,9 +220,11 @@ export default function EmailInboxTriageView({
       } else {
         showToast('Draft successfully saved to Gmail!')
       }
+      return { success: true, draftId }
     } catch (err) {
       const detail = err?.response?.data?.detail || err?.message || 'Failed to save draft to Gmail'
       showToast(`Error: ${detail}`)
+      return { success: false, error: detail }
     } finally {
       setSavingDraft(false)
     }
@@ -242,9 +244,11 @@ export default function EmailInboxTriageView({
       })
       setEmails(prev => prev.map(e => e.id === emailId ? { ...e, status: 'sent', draftReply: draftBody } : e))
       showToast(`Email sent via Gmail to ${emailObj?.senderEmail || 'recipient'}!`)
+      return { success: true }
     } catch (err) {
-      const detail = err?.response?.data?.detail || err?.message || 'Failed to send email via Gmail'
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to send email'
       showToast(`Error: ${detail}`)
+      return { success: false, error: detail }
     } finally {
       setSendingEmail(false)
     }

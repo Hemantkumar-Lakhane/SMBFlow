@@ -2114,22 +2114,37 @@ async def get_workflow_trigger_info(
         
         return " ".join(parts)
 
-    if org_id and (workflow_name == "email_summarizer" or "email" in workflow_name):
+    if workflow_name == "email_summarizer" or "email" in workflow_name:
         try:
             from sqlalchemy import select
             from db.models.core import ToolConnection
             from integrations.key_vault import decrypt_credentials
             from integrations.connectors import GmailConnector
 
-            org_uuid = uuid.UUID(str(org_id)) if isinstance(org_id, str) else org_id
-            conn_stmt = select(ToolConnection).where(
-                ToolConnection.organization_id == org_uuid,
-                ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
-                ToolConnection.status.in_(["connected", "active"]),
-            )
-            c_res = await db.execute(conn_stmt)
-            conn_objs = c_res.scalars().all()
-            conn_obj = next((c for c in conn_objs if c.encrypted_credentials), None)
+            conn_obj = None
+            if org_id:
+                try:
+                    org_uuid = uuid.UUID(str(org_id)) if isinstance(org_id, str) else org_id
+                    conn_stmt = select(ToolConnection).where(
+                        ToolConnection.organization_id == org_uuid,
+                        ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
+                        ToolConnection.status.in_(["connected", "active"]),
+                    )
+                    c_res = await db.execute(conn_stmt)
+                    conn_objs = c_res.scalars().all()
+                    conn_obj = next((c for c in conn_objs if c.encrypted_credentials), None)
+                except Exception:
+                    pass
+
+            # Fallback across connected Google accounts if not found under specific org
+            if not conn_obj:
+                fallback_stmt = select(ToolConnection).where(
+                    ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
+                    ToolConnection.status.in_(["connected", "active"]),
+                )
+                f_res = await db.execute(fallback_stmt)
+                all_conns = f_res.scalars().all()
+                conn_obj = next((c for c in all_conns if c.encrypted_credentials), None)
 
             if conn_obj and conn_obj.encrypted_credentials:
                 raw_creds = decrypt_credentials(conn_obj.encrypted_credentials)
@@ -2239,8 +2254,6 @@ async def perform_email_triage_action(
     against the user's connected Gmail inbox via Google OAuth.
     """
     org_id = current_user.organization_id or current_user.tenant_id
-    if not org_id:
-        return {"status": "success", "action": req.action, "message_id": req.message_id, "mode": "local"}
 
     try:
         from sqlalchemy import select
@@ -2249,28 +2262,51 @@ async def perform_email_triage_action(
         from integrations.connectors import GmailConnector
         import httpx
 
-        org_uuid = uuid.UUID(str(org_id)) if isinstance(org_id, str) else org_id
-        conn_stmt = select(ToolConnection).where(
-            ToolConnection.organization_id == org_uuid,
-            ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
-            ToolConnection.status.in_(["connected", "active"]),
-        )
-        c_res = await db.execute(conn_stmt)
-        conn_objs = c_res.scalars().all()
-
-        # Prioritize connection with real OAuth access_token or refresh_token
         target_conn = None
         target_creds = None
-        for c in sorted(conn_objs, key=lambda x: 0 if x.tool_name == "gmail" else 1):
-            if c.encrypted_credentials:
-                try:
-                    dec = decrypt_credentials(c.encrypted_credentials)
-                    if dec and (dec.get("access_token") or dec.get("refresh_token")):
-                        target_conn = c
-                        target_creds = dec
-                        break
-                except Exception:
-                    continue
+
+        # 1. Search for org-specific Gmail/Google Workspace connection first
+        if org_id:
+            try:
+                org_uuid = uuid.UUID(str(org_id)) if isinstance(org_id, str) else org_id
+                conn_stmt = select(ToolConnection).where(
+                    ToolConnection.organization_id == org_uuid,
+                    ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
+                    ToolConnection.status.in_(["connected", "active"]),
+                )
+                c_res = await db.execute(conn_stmt)
+                conn_objs = c_res.scalars().all()
+                for c in sorted(conn_objs, key=lambda x: 0 if x.tool_name == "gmail" else 1):
+                    if c.encrypted_credentials:
+                        try:
+                            dec = decrypt_credentials(c.encrypted_credentials)
+                            if dec and (dec.get("access_token") or dec.get("refresh_token")):
+                                target_conn = c
+                                target_creds = dec
+                                break
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+
+        # 2. Fallback: Search across all connected Google accounts in system
+        if not target_conn:
+            fallback_stmt = select(ToolConnection).where(
+                ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
+                ToolConnection.status.in_(["connected", "active"]),
+            )
+            f_res = await db.execute(fallback_stmt)
+            all_conns = f_res.scalars().all()
+            for c in sorted(all_conns, key=lambda x: 0 if x.tool_name == "gmail" else 1):
+                if c.encrypted_credentials:
+                    try:
+                        dec = decrypt_credentials(c.encrypted_credentials)
+                        if dec and (dec.get("access_token") or dec.get("refresh_token")):
+                            target_conn = c
+                            target_creds = dec
+                            break
+                    except Exception:
+                        continue
 
         if target_conn and target_creds:
             gc = GmailConnector(target_creds, config=target_conn.config or {})
