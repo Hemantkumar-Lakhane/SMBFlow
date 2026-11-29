@@ -423,6 +423,23 @@ async def create_product_launch_campaign(
     )
     db.add(wf_instance)
 
+    # Extract and normalize Planned Launch Date for consistent campaign scheduling
+    launch_date_raw = brief.get("launchDate") or brief.get("launch_date") or ""
+    launch_date_display = "Launch Day"
+    if launch_date_raw:
+        try:
+            if "-" in str(launch_date_raw):
+                parts = str(launch_date_raw).strip().split("-")
+                if len(parts[0]) == 4:
+                    dt = datetime.strptime(str(launch_date_raw)[:10], "%Y-%m-%d")
+                else:
+                    dt = datetime.strptime(str(launch_date_raw)[:10], "%d-%m-%Y")
+                launch_date_display = dt.strftime("%b %d, %Y")
+            else:
+                launch_date_display = str(launch_date_raw)
+        except Exception:
+            launch_date_display = str(launch_date_raw)
+
     # Build 2-3 CORE VISUAL ASSETS at campaign level with high-fidelity studio prompts
     core_visuals = [
         {
@@ -438,7 +455,7 @@ async def create_product_launch_campaign(
         {
             "visual_id": "vis-workflow-1",
             "visual_role": "Product / Workflow / Feature",
-            "visual_prompt": f"Clean modern tech interface visualization showing {product_name} workflow execution, crisp UI elements, sleek dark studio backdrop, high-end SaaS product photography.",
+            "visual_prompt": f"Crisp, photorealistic SaaS dashboard interface and DAG workflow canvas of {product_name}, displaying connected automation nodes, execution metrics, sleek dark UI with emerald and indigo telemetry indicators, high-resolution enterprise software photography.",
             "aspect_ratio": "16:9",
             "status": "pending_generation",
             "generation_model": "gemini-3.1-flash-image",
@@ -448,7 +465,7 @@ async def create_product_launch_campaign(
         {
             "visual_id": "vis-problem-1",
             "visual_role": "Customer Problem / Founder Context",
-            "visual_prompt": f"Sophisticated architectural editorial photograph illustrating clarity and seamless execution: replacing chaos with {product_name}, cinematic atmospheric lighting, hyperrealistic.",
+            "visual_prompt": f"Authentic, high-impact editorial portrait of a fast-growing tech and operations team in a modern sunlit workspace reviewing {product_name} workflow automation results, atmosphere of focus, collaborative problem-solving, and operational productivity, cinematic 35mm photography.",
             "aspect_ratio": "16:9",
             "status": "pending_generation",
             "generation_model": "gemini-3.1-flash-image",
@@ -466,6 +483,7 @@ PRODUCT BRIEF:
 - One-line Summary: {short_desc}
 - Full Description: {brief.get('launchDescription', '')}
 - Target Audience: {brief.get('targetAudience', '')}
+- Planned Launch Date: {launch_date_display}
 - Customer Problem: {brief.get('customerProblem', '')}
 - Primary Benefit: {brief.get('primaryBenefit') or brief.get('topBenefit1', '')}
 - Top Benefits: {brief.get('topBenefit1', '')}, {brief.get('topBenefit2', '')}, {brief.get('topBenefit3', '')}
@@ -488,7 +506,8 @@ WRITING STYLE RULES (STRICT):
    - Facebook/Instagram: Visual storytelling, relatable.
 5. NEVER invent fake testimonials, false stats, pricing claims, or guarantees not in the brief.
 6. ZERO EMOJIS: Do NOT use ANY emojis anywhere in the captions, headings, or hashtags. Keep text 100% clean, professional, and authentic.
-7. Keep hashtags minimal (2-3 relevant hashtags max per post).
+7. Keep hashtags minimal (2-3 relevant hashtags max per post in the "hashtags" array). DO NOT append hashtags inside the "caption" body text.
+8. SCHEDULE DATES: All posts must be scheduled relative to the planned launch date ({launch_date_display}). For example: Post 1 on {launch_date_display} - 9:00 AM, Post 2 on Day +2, Post 3 on Day +5. DO NOT use placeholder dates like Oct 1.
 
 CONTENT ROLES:
 Classify each post into one of these exact roles:
@@ -509,10 +528,10 @@ Return ONLY JSON array format matching this schema:
     "category": "LAUNCH ANNOUNCEMENT | PRODUCT BENEFIT | FEATURE HIGHLIGHT",
     "content_role": "Launch | Problem | Product benefit | Feature | Educational | Founder perspective | Use case | Reminder | CTA",
     "visual_id": "vis-hero-1 | vis-workflow-1 | vis-problem-1",
-    "scheduledTime": "Oct 1 - 9:00 AM",
-    "dateStr": "Wed 1",
+    "scheduledTime": "{launch_date_display} - 9:00 AM",
+    "dateStr": "{launch_date_display}",
     "timeStr": "9:00 AM",
-    "caption": "Natural human post caption...",
+    "caption": "Natural human post caption without trailing hashtags...",
     "hashtags": ["#Tag1", "#Tag2"],
     "actionLabel": "{cta}"
   }}
