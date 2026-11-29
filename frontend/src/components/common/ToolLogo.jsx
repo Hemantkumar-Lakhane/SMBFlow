@@ -40,6 +40,7 @@ export function normalizeToolKey(name) {
   if (s.includes('action_center') || s.includes('action center') || s.includes('escalat') || s.includes('hitl') || s.includes('approval')) return 'action_center'
   if (s.includes('switch') || s.includes('filter') || s.includes('classifier') || s.includes('router') || s.includes('branch')) return 'switch'
   if (s.includes('webhook') || s.includes('rest_api') || s.includes('api') || s.includes('http') || s.includes('rest')) return 'webhook'
+  if (s.includes('rocket') || s.includes('product_launch') || s.includes('launch')) return 'rocket'
   if (s.includes('clearbit')) return 'clearbit'
   if (s.includes('quickbooks')) return 'quickbooks'
 
@@ -308,6 +309,15 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="#2CA01C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label="QuickBooks">
         <circle cx="12" cy="12" r="9" fill="#2CA01C" fillOpacity="0.15" />
         <path d="M9 10a3 3 0 1 1 3 3H9V7" />
+      </svg>
+    ),
+    rocket: (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Product Launch">
+        <circle cx="12" cy="12" r="10" fill="#6366F1" fillOpacity="0.15" />
+        <path d="M12 3c0 0 4 2 4 8s-4 10-4 10S8 17 8 11 12 3 12 3z" fill="#6366F1" fillOpacity="0.8" />
+        <path d="M8 11c-2 0-4-1-4-1l2-2 2 3zM16 11c2 0 4-1 4-1l-2-2-2 3z" fill="#6366F1" fillOpacity="0.5" />
+        <circle cx="12" cy="11" r="2" fill="#ffffff" />
+        <path d="M10 18l2 3 2-3" fill="#6366F1" fillOpacity="0.6" />
       </svg>
     ),
   }
