@@ -121,10 +121,10 @@ export default function EmailInboxTriageView({
   // ── Action Handlers ────────────────────────────────────────────────────────
   const handleArchive = async (email) => {
     if (!email) return
+    const prevEmails = [...emails]
     // Optimistic UI update
     setUndoStack(prev => [{ type: 'archive', email, index: currentIndex }, ...prev])
     setEmails(prev => prev.filter(e => e.id !== email.id))
-    showToast(`Archived "${email.subject.slice(0, 36)}..."`)
 
     // Call backend
     try {
@@ -132,38 +132,56 @@ export default function EmailInboxTriageView({
         action: 'archive',
         message_id: email.id,
       })
-    } catch (_) {}
+      showToast(`Archived in Gmail: "${email.subject.slice(0, 36)}..."`)
+    } catch (err) {
+      setEmails(prevEmails)
+      setUndoStack(prev => prev.filter(u => u.email?.id !== email.id))
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to archive in Gmail'
+      showToast(`Error: ${detail}`)
+    }
   }
 
   const handleMarkRead = async (email) => {
     if (!email) return
+    const prevEmails = [...emails]
     setUndoStack(prev => [{ type: 'mark_read', email, index: currentIndex }, ...prev])
     setEmails(prev => prev.map(e => e.id === email.id ? { ...e, isRead: true } : e))
-    showToast(`Marked as read`)
 
     try {
       await api.post('/workflows/email_summarizer/action', {
         action: 'mark_read',
         message_id: email.id,
       })
-    } catch (_) {}
+      showToast(`Marked as read in Gmail`)
+    } catch (err) {
+      setEmails(prevEmails)
+      setUndoStack(prev => prev.filter(u => u.email?.id !== email.id))
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to mark as read in Gmail'
+      showToast(`Error: ${detail}`)
+    }
   }
 
   const handlePrioritize = async (email) => {
     if (!email) return
     const isCurrentlyUrgent = email.priority === 'urgent' || email.priority === 'high'
     const newPriority = isCurrentlyUrgent ? 'normal' : 'urgent'
+    const prevEmails = [...emails]
     
     setUndoStack(prev => [{ type: 'prioritize', email, previousPriority: email.priority, index: currentIndex }, ...prev])
     setEmails(prev => prev.map(e => e.id === email.id ? { ...e, priority: newPriority } : e))
-    showToast(newPriority === 'urgent' ? `Starred as High Priority` : `Removed from Priority`)
 
     try {
       await api.post('/workflows/email_summarizer/action', {
         action: newPriority === 'urgent' ? 'star' : 'unstar',
         message_id: email.id,
       })
-    } catch (_) {}
+      showToast(newPriority === 'urgent' ? `Starred in Gmail as High Priority` : `Removed star in Gmail`)
+    } catch (err) {
+      setEmails(prevEmails)
+      setUndoStack(prev => prev.filter(u => u.email?.id !== email.id))
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to update priority in Gmail'
+      showToast(`Error: ${detail}`)
+    }
   }
 
   const handleUndo = async () => {
@@ -197,12 +215,13 @@ export default function EmailInboxTriageView({
       })
       const draftId = res?.data?.draft_id || res?.draft_id
       if (draftId) {
-        showToast('Draft created in Gmail!')
+        showToast(`Draft created in Gmail (${draftId.slice(0, 8)}...)`)
       } else {
         showToast('Draft successfully saved to Gmail!')
       }
     } catch (err) {
-      showToast('Draft saved locally')
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to save draft to Gmail'
+      showToast(`Error: ${detail}`)
     } finally {
       setSavingDraft(false)
     }
@@ -221,9 +240,10 @@ export default function EmailInboxTriageView({
         body: draftBody,
       })
       setEmails(prev => prev.map(e => e.id === emailId ? { ...e, status: 'sent', draftReply: draftBody } : e))
-      showToast(`Email sent to ${emailObj?.senderEmail || 'recipient'}!`)
+      showToast(`Email sent via Gmail to ${emailObj?.senderEmail || 'recipient'}!`)
     } catch (err) {
-      showToast('Failed to send email. Check Gmail connection.')
+      const detail = err?.response?.data?.detail || err?.message || 'Failed to send email via Gmail'
+      showToast(`Error: ${detail}`)
     } finally {
       setSendingEmail(false)
     }

@@ -2291,8 +2291,10 @@ async def perform_email_triage_action(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"removeLabelIds": ["INBOX"]},
                         )
-                        return {"status": "success", "action": "archive", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
-                    return {"status": "success", "action": "archive", "message_id": req.message_id, "mode": "simulated"}
+                        if res.status_code in (200, 204):
+                            return {"status": "success", "action": "archive", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                        raise HTTPException(status_code=res.status_code, detail=f"Gmail API failed to archive email: {res.text}")
+                    raise HTTPException(status_code=400, detail="Cannot archive: invalid or simulated message ID.")
 
                 # 2. Mark as Read: Remove UNREAD label
                 elif req.action == "mark_read":
@@ -2301,8 +2303,10 @@ async def perform_email_triage_action(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"removeLabelIds": ["UNREAD"]},
                         )
-                        return {"status": "success", "action": "mark_read", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
-                    return {"status": "success", "action": "mark_read", "message_id": req.message_id, "mode": "simulated"}
+                        if res.status_code in (200, 204):
+                            return {"status": "success", "action": "mark_read", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                        raise HTTPException(status_code=res.status_code, detail=f"Gmail API failed to mark email as read: {res.text}")
+                    raise HTTPException(status_code=400, detail="Cannot mark as read: invalid or simulated message ID.")
 
                 # 3. Star / Prioritize: Add STARRED label
                 elif req.action in ("star", "prioritize"):
@@ -2311,8 +2315,10 @@ async def perform_email_triage_action(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"addLabelIds": ["STARRED"]},
                         )
-                        return {"status": "success", "action": "star", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
-                    return {"status": "success", "action": "star", "message_id": req.message_id, "mode": "simulated"}
+                        if res.status_code in (200, 204):
+                            return {"status": "success", "action": "star", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                        raise HTTPException(status_code=res.status_code, detail=f"Gmail API failed to star email: {res.text}")
+                    raise HTTPException(status_code=400, detail="Cannot star: invalid or simulated message ID.")
 
                 # 4. Unstar: Remove STARRED label
                 elif req.action == "unstar":
@@ -2321,8 +2327,10 @@ async def perform_email_triage_action(
                             f"{gc.BASE_URL}/users/me/messages/{req.message_id}/modify",
                             json={"removeLabelIds": ["STARRED"]},
                         )
-                        return {"status": "success", "action": "unstar", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
-                    return {"status": "success", "action": "unstar", "message_id": req.message_id, "mode": "simulated"}
+                        if res.status_code in (200, 204):
+                            return {"status": "success", "action": "unstar", "message_id": req.message_id, "mode": "gmail_api", "code": res.status_code}
+                        raise HTTPException(status_code=res.status_code, detail=f"Gmail API failed to unstar email: {res.text}")
+                    raise HTTPException(status_code=400, detail="Cannot unstar: invalid or simulated message ID.")
 
                 # 5. Save Draft: Always creates real Gmail draft
                 elif req.action == "save_draft":
@@ -2346,13 +2354,15 @@ async def perform_email_triage_action(
                         f"{gc.BASE_URL}/users/me/drafts",
                         json=draft_payload,
                     )
-                    draft_data = draft_res.json() if draft_res.status_code in (200, 201) else {}
-                    return {
-                        "status": "success",
-                        "action": "save_draft",
-                        "draft_id": draft_data.get("id"),
-                        "mode": "gmail_api" if draft_res.status_code in (200, 201) else "simulated",
-                    }
+                    if draft_res.status_code in (200, 201):
+                        draft_data = draft_res.json()
+                        return {
+                            "status": "success",
+                            "action": "save_draft",
+                            "draft_id": draft_data.get("id"),
+                            "mode": "gmail_api",
+                        }
+                    raise HTTPException(status_code=draft_res.status_code, detail=f"Gmail API failed to create draft: {draft_res.text}")
 
                 # 6. Send Email: With explicit user approval
                 elif req.action == "send_email":
@@ -2376,17 +2386,26 @@ async def perform_email_triage_action(
                         f"{gc.BASE_URL}/users/me/messages/send",
                         json=send_payload,
                     )
-                    send_data = send_res.json() if send_res.status_code in (200, 201) else {}
-                    return {
-                        "status": "success",
-                        "action": "send_email",
-                        "message_id": send_data.get("id"),
-                        "mode": "gmail_api" if send_res.status_code in (200, 201) else "simulated",
-                    }
+                    if send_res.status_code in (200, 201):
+                        send_data = send_res.json()
+                        return {
+                            "status": "success",
+                            "action": "send_email",
+                            "message_id": send_data.get("id"),
+                            "mode": "gmail_api",
+                        }
+                    raise HTTPException(status_code=send_res.status_code, detail=f"Gmail API failed to send email: {send_res.text}")
+            else:
+                raise HTTPException(status_code=401, detail="Gmail authentication failed or token expired. Please reconnect in Integrations.")
+        else:
+            raise HTTPException(status_code=400, detail="Google Workspace / Gmail integration is not connected. Please connect it in Integrations.")
+    except HTTPException:
+        raise
     except Exception as ex:
         log.warning("Email action Gmail API call exception", error=str(ex), action=req.action)
+        raise HTTPException(status_code=500, detail=f"Failed to perform {req.action}: {str(ex)}")
 
-    return {"status": "success", "action": req.action, "message_id": req.message_id, "mode": "simulated"}
+    raise HTTPException(status_code=400, detail=f"Unknown or unsupported action '{req.action}'.")
 
 
 @app.get("/api/v1/workflows/estimate-cost", tags=["Workflows"])

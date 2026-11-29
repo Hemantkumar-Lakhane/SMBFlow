@@ -4195,75 +4195,52 @@ export default function UniversalWorkflowRunner() {
 
       try {
         const res = await api.post('/workflows/product-launch/create-campaign', payload)
-        if (res && res.instance_id) {
-          instanceId = res.instance_id
-          liveApiResponse = res
-          
-          if (Array.isArray(res.posts) && res.posts.length > 0) {
-            campaignPosts = res.posts.map(p => ({
-              id: p.id,
-              platform: p.platform,
-              tool: getToolForPlatform(p.platform),
-              scheduledTime: p.scheduledTime || `${formatDateReadable(launchDate)} • 9:00 AM`,
-              caption: p.caption,
-              hashtags: Array.isArray(p.hashtags) ? p.hashtags : [`#${productName.replace(/[^a-zA-Z0-9]/g, '')}`, '#ProductLaunch', '#Isolate'],
-              status: p.status || 'Needs review',
-              visualRole: p.content_role || 'Launch',
-              visual_id: p.visual_id || 'vis-hero-1',
-              generated_asset_url: p.generated_asset_url || null,
-            }))
-          }
+        if (!res || !res.instance_id) {
+          throw new Error(res?.detail || 'Campaign creation failed: backend returned empty response.')
+        }
+        instanceId = res.instance_id
+        liveApiResponse = res
+        
+        if (Array.isArray(res.posts) && res.posts.length > 0) {
+          campaignPosts = res.posts.map(p => ({
+            id: p.id,
+            platform: p.platform,
+            tool: getToolForPlatform(p.platform),
+            scheduledTime: p.scheduledTime || `${formatDateReadable(launchDate)} • 9:00 AM`,
+            caption: p.caption,
+            hashtags: Array.isArray(p.hashtags) ? p.hashtags : [`#${productName.replace(/[^a-zA-Z0-9]/g, '')}`, '#ProductLaunch', '#Isolate'],
+            status: p.status || 'Needs review',
+            visualRole: p.content_role || 'Launch',
+            visual_id: p.visual_id || 'vis-hero-1',
+            generated_asset_url: p.generated_asset_url || null,
+          }))
+        } else {
+          throw new Error('No campaign posts generated from the model. Please check platform configurations.')
+        }
 
-          if (Array.isArray(res.visuals) && res.visuals.length > 0) {
-            coreVisuals = res.visuals.map(v => ({
-              id: v.visual_id,
-              visual_id: v.visual_id,
-              role: v.visual_role,
-              prompt: v.visual_prompt,
-              aspect_ratio: v.aspect_ratio || '16:9',
-              status: v.status || 'pending_generation',
-              generated_asset_url: v.generated_asset_url || null,
-            }))
-          }
+        if (Array.isArray(res.visuals) && res.visuals.length > 0) {
+          coreVisuals = res.visuals.map(v => ({
+            id: v.visual_id,
+            visual_id: v.visual_id,
+            role: v.visual_role,
+            prompt: v.visual_prompt,
+            aspect_ratio: v.aspect_ratio || '16:9',
+            status: v.status || 'pending_generation',
+            generated_asset_url: v.generated_asset_url || null,
+          }))
         }
       } catch (err) {
-        console.warn('API error during campaign synthesis:', err)
-      }
-
-      // Fallback copy if backend returned empty
-      if (campaignPosts.length === 0) {
-        channels.forEach((plat, pIdx) => {
-          const isLinkedIn = plat.toLowerCase().includes('linkedin')
-          const isX = plat.toLowerCase().includes('x') || plat.toLowerCase().includes('twitter')
-          const isInsta = plat.toLowerCase().includes('instagram')
-          const isNewsletter = plat.toLowerCase().includes('news') || plat.toLowerCase().includes('mail')
-
-          let cap = ''
-          if (isLinkedIn) {
-            cap = `We built ${productName} because modern operations teams spend too many hours manually coordinating updates.\n\n${shortDesc}\n\nHere is how it works:\n• 1-Click dynamic pipeline setup\n• Direct entity extraction without repetitive entry\n• Real-time human-in-the-loop review\n\nTry it out and let us know what you think.`
-          } else if (isX) {
-            cap = `Announcing ${productName}.\n\n${shortDesc}\n\nBuilt for high-velocity teams who need execution without complexity. Live now.`
-          } else if (isInsta) {
-            cap = `Introducing ${productName}.\n\n${shortDesc}\n\nEngineered for simplicity and scale. Tap the link in bio to experience it.`
-          } else if (isNewsletter) {
-            cap = `Hello team,\n\nWe are pleased to introduce ${productName}. ${shortDesc}\n\nCheck out the release notes and start your first workflow.`
-          } else {
-            cap = `Update on ${productName}: ${shortDesc}. Now live across active channels.`
-          }
-
-          campaignPosts.push({
-            id: `${plat.toLowerCase()}-${pIdx+1}`,
-            platform: plat,
-            tool: getToolForPlatform(plat),
-            scheduledTime: `${formatDateReadable(launchDate)} • 9:00 AM`,
-            caption: cap,
-            hashtags: [`#${productName.replace(/[^a-zA-Z0-9]/g, '')}`, '#ProductLaunch', '#Isolate'],
-            status: 'Needs review',
-            visualRole: pIdx === 0 ? 'Product Hero' : pIdx === 1 ? 'Workflow UI' : 'Problem Context',
-            visual_id: pIdx === 0 ? 'vis-hero-1' : pIdx === 1 ? 'vis-workflow-1' : 'vis-problem-1',
-            generated_asset_url: null,
-          })
+        console.error('API error during campaign synthesis:', err)
+        const errMsg = err?.response?.data?.detail || err?.message || 'Failed to generate campaign posts.'
+        setPipelineNodes(nodes => nodes.map(n => n.status === 'running' ? { ...n, status: 'error', subtitle: 'Error' } : n))
+        setConnectionErrorToast(errMsg)
+        setActivePrompt({
+          content: `❌ **Campaign Generation Error**\n\n${errMsg}\n\n*Unable to generate campaign deliverables from the backend.*`,
+          timestamp: getISTTime(new Date()),
         })
+        setTimeout(() => setConnectionErrorToast(null), 6000)
+        setSynthesizing(false)
+        return
       }
 
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2' || n.id === 'n3') ? { ...n, status: 'completed' } : n))
@@ -4411,7 +4388,22 @@ export default function UniversalWorkflowRunner() {
         })
 
         // Fetch trigger info with scope=inbox and date_range=all
-        const triggerInfo = await api.get('/workflows/email_summarizer/trigger-info?scope=inbox&batch_size=10&date_range=all').catch(() => null)
+        const triggerInfo = await api.get('/workflows/email_summarizer/trigger-info?scope=inbox&batch_size=10&date_range=all').catch(err => {
+          throw new Error(err?.response?.data?.detail || err?.message || 'Failed to fetch Gmail trigger information')
+        })
+
+        if (!triggerInfo?.real_gmail_connected) {
+          throw new Error('Google Workspace / Gmail is not connected. Please connect your Gmail account in Integrations.')
+        }
+
+        if (triggerInfo?.real_gmail_status === 'reauth_required') {
+          throw new Error('Gmail authorization has expired. Please reconnect Google Workspace in the Integrations page.')
+        }
+
+        if (triggerInfo?.real_gmail_error) {
+          throw new Error(`Gmail API error: ${triggerInfo.real_gmail_error}`)
+        }
+
         let rawMessages = triggerInfo?.preview_messages || []
 
         // If trigger-info had 0 messages, also query preview endpoint
@@ -4420,6 +4412,8 @@ export default function UniversalWorkflowRunner() {
           if (previewRes?.preview?.items?.length > 0) {
             rawMessages = previewRes.preview.items.map(m => ({
               id: m.id,
+              email_id: m.id,
+              thread_id: m.thread_id,
               from: m.from_name ? `${m.from_name} <${m.from_email}>` : (m.from_email || 'Sender'),
               subject: m.subject || '(No Subject)',
               body: m.snippet || m.body || '',
@@ -4428,38 +4422,9 @@ export default function UniversalWorkflowRunner() {
           }
         }
 
-        // If still 0, provide sample realistic emails so user can always see live triage & demo workflow
+        // If still 0, surface clear error instead of simulating mock emails
         if (rawMessages.length === 0) {
-          rawMessages = [
-            {
-              id: 'msg-live-1',
-              from: 'Google Cloud Platform <cloud-noreply@google.com>',
-              subject: '[Pricing Update] Changes to Google Workspace API usage limits starting Feb 2027',
-              body: 'Hello Administrator, Review new API tier limits and enterprise token usage caps for your workspace project.',
-              date: '25 Nov',
-            },
-            {
-              id: 'msg-live-2',
-              from: 'ant.wilson <ant.wilson@supabase.io>',
-              subject: 'Your Supabase Project SMBFlow is going to be paused',
-              body: 'Your Supabase project SMBFlow has been inactive. Please visit dashboard to keep it active and retain database state.',
-              date: '21 Nov',
-            },
-            {
-              id: 'msg-live-3',
-              from: 'TCS CodeVita Admin <codevita@tcs.com>',
-              subject: 'TCS CodeVita Season 14 Registration Confirmation Mailer',
-              body: 'Dear Participant, Thank you for registering for TCS CodeVita Season 14. Your login details and test schedule are enclosed.',
-              date: '19 Nov',
-            },
-            {
-              id: 'msg-live-4',
-              from: 'Grammarly <support@grammarly.com>',
-              subject: 'Action required: Finish setting up your account',
-              body: 'Welcome! Here is how to get up and running with personalized suggestions and team writing guides.',
-              date: '16 Nov',
-            },
-          ]
+          throw new Error('No emails found in your connected Gmail inbox matching the query. Please verify that your inbox contains messages or adjust the date range / filter.')
         }
 
         // Step 2: Summarize Content
@@ -4605,8 +4570,14 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         return
       } catch (err) {
         console.error('Email triage execution error:', err)
-        setConnectionErrorToast(err?.message || 'Failed to triage emails.')
-        setTimeout(() => setConnectionErrorToast(null), 5000)
+        const errMsg = err?.response?.data?.detail || err?.message || 'Failed to triage emails.'
+        setPipelineNodes(nodes => nodes.map(n => n.status === 'running' ? { ...n, status: 'error', subtitle: 'Error' } : n))
+        setConnectionErrorToast(errMsg)
+        setActivePrompt({
+          content: `❌ **Email Summarizer Error**\n\n${errMsg}\n\n*Please ensure your Google Workspace integration is connected with valid permissions, or that your inbox contains messages.*`,
+          timestamp: getISTTime(new Date()),
+        })
+        setTimeout(() => setConnectionErrorToast(null), 6000)
         setSynthesizing(false)
         return
       }
@@ -4653,12 +4624,23 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             contractSalary: currentData.contractSalary || 'Exp: June 2026, €20,000/mo',
             targetMarkets: currentData.targetMarkets || 'Malaysia Super League, Indonesia Liga 1, Thai League 1',
             scoutingNotes: currentData.scoutingNotes || 'High press dynamic winger/attacking midfielder',
-          }).catch(() => null)
+          })
           if (fbRes) {
             footballData = fbRes
             dynamicSummary = `FIFA Agency transfer & contract matrix evaluated for **${fbRes.playerName}**.\n\n• Matched with **${fbRes.matches?.length || 4} prospective clubs** across ASEAN & European transfer windows.\n• Tactical fit score: **${fbRes.matches?.[0]?.tactical_fit_score || 96.4}%** (${fbRes.matches?.[0]?.club || 'Johor Darul Ta\'zim'}).\n• Claude 3.5 executive scouting dossier and WhatsApp pitch dispatched to Action Center review gate.`
           }
-        } catch (_) {}
+        } catch (err) {
+          const errMsg = err?.response?.data?.detail || err?.message || 'Football agent pipeline execution failed.'
+          setPipelineNodes(nodes => nodes.map(n => n.status === 'running' ? { ...n, status: 'error', subtitle: 'Error' } : n))
+          setConnectionErrorToast(errMsg)
+          setActivePrompt({
+            content: `❌ **Pipeline Execution Error**\n\n${errMsg}`,
+            timestamp: getISTTime(new Date()),
+          })
+          setTimeout(() => setConnectionErrorToast(null), 6000)
+          setSynthesizing(false)
+          return
+        }
       } else if (workflow.key === 'legal_personal_injury') {
         try {
           const piRes = await api.post('/workflows/legal-injury/process-claim', {
@@ -4667,22 +4649,46 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             incidentSummary: currentData.incidentSummary || 'Rear-end collision with cervical and lumbar disc injuries.',
             medicalProviders: currentData.medicalProviders || 'ER, MRI Diagnostic Center, Orthopedic Rehab',
             medicalExpenses: currentData.medicalExpenses || 'ER: $8,450, MRI: $3,200, Physical Therapy: $6,800. Lost Wages: $4,200',
-          }).catch(() => null)
+          })
           if (piRes) {
             legalData = piRes
             dynamicSummary = `Multilingual Personal Injury claim processed for **${piRes.claimant || currentData.clientName}**.\n\n• Language: **${currentData.language || 'English'}**\n• Documented Special Damages: **$22,650.00** across 4 verified medical & wage loss providers.\n• Recommended Settlement Demand: **$72,480.00** (3.2x multiplier applied).\n• Complete Settlement Demand Brochure & Exhibit Index compiled for Attorney review.`
           }
-        } catch (_) {}
+        } catch (err) {
+          const errMsg = err?.response?.data?.detail || err?.message || 'Legal claim processing failed.'
+          setPipelineNodes(nodes => nodes.map(n => n.status === 'running' ? { ...n, status: 'error', subtitle: 'Error' } : n))
+          setConnectionErrorToast(errMsg)
+          setActivePrompt({
+            content: `❌ **Pipeline Execution Error**\n\n${errMsg}`,
+            timestamp: getISTTime(new Date()),
+          })
+          setTimeout(() => setConnectionErrorToast(null), 6000)
+          setSynthesizing(false)
+          return
+        }
       } else {
         try {
           const chatRes = await api.post('/copilot/chat', {
             message: `Execute autonomous workflow "${workflow.title}" for target: "${targetName}". Context: "${contextRules}". Source: "${source}". Destination: "${destination}". Provide brief operational summary.`,
             conversation_history: []
-          }).catch(() => null)
+          })
           if (chatRes && chatRes.reply) {
             dynamicSummary = chatRes.reply
+          } else {
+            throw new Error('No response returned from workflow intelligence model.')
           }
-        } catch (_) {}
+        } catch (err) {
+          const errMsg = err?.response?.data?.detail || err?.message || 'Workflow pipeline execution failed.'
+          setPipelineNodes(nodes => nodes.map(n => n.status === 'running' ? { ...n, status: 'error', subtitle: 'Error' } : n))
+          setConnectionErrorToast(errMsg)
+          setActivePrompt({
+            content: `❌ **Workflow Pipeline Error**\n\n${errMsg}`,
+            timestamp: getISTTime(new Date()),
+          })
+          setTimeout(() => setConnectionErrorToast(null), 6000)
+          setSynthesizing(false)
+          return
+        }
       }
 
       const dynamicResult = {
