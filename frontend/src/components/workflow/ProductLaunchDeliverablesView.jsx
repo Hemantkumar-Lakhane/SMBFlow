@@ -1,33 +1,63 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
-  CheckCircle2,
-  Clock,
-  Plus,
+  ArrowLeft,
   ArrowRight,
-  Edit3,
-  Copy,
+  RotateCcw,
   Check,
+  CheckCircle2,
+  X,
+  Clock,
   Send,
-  Download,
+  Copy,
+  Edit3,
   ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Sliders,
   Calendar,
+  Sparkles,
+  Download,
   RefreshCw,
   Loader2,
-  Sparkles,
   Share2,
   FileText,
   Image as ImageIcon,
   BarChart2,
   Layers,
-  ChevronDown,
-  ChevronUp,
-  Sliders,
-  Eye,
-  Activity,
-  CheckCircle,
+  Search,
+  Plus,
   AlertCircle,
+  CheckSquare,
+  Archive,
+  Star,
+  SlidersHorizontal,
+  Eye,
+  Undo2,
+  Play,
+  CheckCheck,
+  Tag,
+  Flame,
+  Globe,
 } from 'lucide-react'
 import ToolLogo from '../common/ToolLogo'
+
+const SWIPE_THRESHOLD = 90
+
+// Platform character limit helper
+function getPlatformCharLimit(plat = '') {
+  const p = plat.toLowerCase()
+  if (p.includes('twitter') || p.includes('x')) return 280
+  if (p.includes('instagram')) return 2200
+  if (p.includes('linkedin')) return 3000
+  if (p.includes('newsletter') || p.includes('email')) return 5000
+  return 3000
+}
+
+// Clean trailing hashtags from caption prose
+function getCleanProse(caption = '') {
+  if (!caption) return ''
+  return caption.replace(/(?:\s*#[a-zA-Z0-9_]+)+\s*$/, '').trim()
+}
 
 export default function ProductLaunchDeliverablesView({
   executionResult,
@@ -47,76 +77,134 @@ export default function ProductLaunchDeliverablesView({
   getISTTime,
 }) {
   // Navigation Tabs matching Email Summarizer style
-  const [activeTab, setActiveTab] = useState('social_copy') // 'social_copy' | 'visual_assets' | 'launch_schedule' | 'execution_details'
+  const [activeTab, setActiveTab] = useState('review') // 'review' | 'visuals' | 'schedule' | 'logs'
 
-  // Social Copy tab state
-  const [selectedPlatform, setSelectedPlatform] = useState('linkedin')
-  const [selectedPostIndexInPlatform, setSelectedPostIndexInPlatform] = useState(0)
-  const [editingPostIndex, setEditingPostIndex] = useState(null)
-  const [editedCaptionText, setEditedCaptionText] = useState('')
-  const [copiedPostId, setCopiedPostId] = useState(null)
-  const [copiedPromptId, setCopiedPromptId] = useState(null)
-  const [selectedTone, setSelectedTone] = useState('Balanced')
-  const [justSavedPost, setJustSavedPost] = useState(false)
+  // Deliverables State
+  const initialPosts = useMemo(() => {
+    const raw = executionResult?.posts || []
+    return raw.map((p, idx) => ({
+      ...p,
+      id: p.id || `post-${idx}`,
+      originalIdx: idx,
+      status: p.status || 'Ready for Review',
+      assignedRole: p.assignedRole || p.visualRole || p.content_role || (idx === 0 ? 'Launch Announcement' : idx === 1 ? 'Product Benefit' : 'Feature CTA'),
+    }))
+  }, [executionResult?.posts])
 
-  // Schedule tab state: expanded post IDs
-  const [expandedScheduleItem, setExpandedScheduleItem] = useState(null)
+  const [posts, setPosts] = useState(initialPosts)
+  useEffect(() => {
+    if (initialPosts.length > 0) {
+      setPosts(initialPosts)
+    }
+  }, [initialPosts])
 
-  const posts = executionResult?.posts || []
   const visuals = executionResult?.visuals || []
 
-  // Character limit reference by platform
-  const getPlatformCharLimit = (plat = '') => {
-    const p = plat.toLowerCase()
-    if (p.includes('twitter') || p.includes('x')) return 280
-    if (p.includes('instagram')) return 2200
-    if (p.includes('linkedin')) return 3000
-    return 5000
-  }
+  // Queue and Filter State
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [channelFilter, setChannelFilter] = useState('all') // 'all' | 'linkedin' | 'twitter' | 'instagram' | 'newsletter'
+  const [searchQuery, setSearchQuery] = useState('')
 
-  // Helper to remove duplicate trailing hashtags from caption prose
-  const getCleanProse = (caption = '') => {
-    if (!caption) return ''
-    return caption.replace(/(?:\s*#[a-zA-Z0-9_]+)+\s*$/, '').trim()
-  }
+  // Undo Stack & Activity Logs
+  const [undoStack, setUndoStack] = useState([])
+  const [toastMessage, setToastMessage] = useState(null)
+  const [activityLogs, setActivityLogs] = useState([
+    {
+      id: 1,
+      action: 'Campaign Synthesized',
+      detail: `Generated tailored posts across configured channels for ${formData.name || 'product'}`,
+      timestamp: 'Just now',
+      type: 'success',
+      platform: 'AI Engine',
+    },
+    {
+      id: 2,
+      action: 'Visuals Rendered',
+      detail: `Synthesized ${visuals.length} high-fidelity studio assets with ImageRouter`,
+      timestamp: '1m ago',
+      type: 'info',
+      platform: 'ImageRouter',
+    },
+  ])
 
-  // Group posts by normalized platform
-  const platformGroups = useMemo(() => {
-    const groups = {
-      linkedin: { key: 'linkedin', label: 'LinkedIn', tool: 'linkedin', posts: [] },
-      twitter: { key: 'twitter', label: 'X / Twitter', tool: 'twitter', posts: [] },
-      instagram: { key: 'instagram', label: 'Instagram', tool: 'instagram', posts: [] },
-      newsletter: { key: 'newsletter', label: 'Newsletter', tool: 'email', posts: [] },
-    }
+  // Modals for Swipe Actions
+  const [showScheduleModal, setShowScheduleModal] = useState(false)
+  const [showReviseModal, setShowReviseModal] = useState(false)
+  const [showPreviewModal, setShowPreviewModal] = useState(false)
 
-    posts.forEach((p, originalIdx) => {
-      const plat = (p.platform || '').toLowerCase()
-      const postWithIdx = { ...p, originalIdx }
-      if (plat.includes('linkedin')) {
-        groups.linkedin.posts.push(postWithIdx)
-      } else if (plat.includes('twitter') || plat.includes('x')) {
-        groups.twitter.posts.push(postWithIdx)
-      } else if (plat.includes('instagram') || plat.includes('insta')) {
-        groups.instagram.posts.push(postWithIdx)
-      } else if (plat.includes('newsletter') || plat.includes('email') || plat.includes('mail')) {
-        groups.newsletter.posts.push(postWithIdx)
-      } else {
-        // Fallback into linkedin or first available
-        groups.linkedin.posts.push(postWithIdx)
+  // Schedule Modal Inputs (Swipe Right)
+  const [selectedChannelsToPost, setSelectedChannelsToPost] = useState([])
+  const [customScheduleTime, setCustomScheduleTime] = useState('')
+  const [directPosting, setDirectPosting] = useState(false)
+
+  // Revise Modal Inputs (Swipe Left)
+  const [selectedReviseTone, setSelectedReviseTone] = useState('Executive & Punchy')
+  const [editedCaptionText, setEditedCaptionText] = useState('')
+  const [isEditingManually, setIsEditingManually] = useState(false)
+
+  // Toast Helper
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg)
+    setTimeout(() => setToastMessage(null), 3500)
+  }, [])
+
+  // Filtered Queue
+  const filteredPosts = useMemo(() => {
+    return posts.filter((post) => {
+      // Channel Filter
+      if (channelFilter !== 'all') {
+        const plat = (post.platform || '').toLowerCase()
+        if (channelFilter === 'linkedin' && !plat.includes('linkedin')) return false
+        if (channelFilter === 'twitter' && (!plat.includes('twitter') && !plat.includes('x'))) return false
+        if (channelFilter === 'instagram' && !plat.includes('instagram') && !plat.includes('insta')) return false
+        if (channelFilter === 'newsletter' && !plat.includes('newsletter') && !plat.includes('email') && !plat.includes('mail')) return false
       }
+
+      // Search Filter
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase()
+        const matchCaption = (post.caption || '').toLowerCase().includes(q)
+        const matchRole = (post.assignedRole || '').toLowerCase().includes(q)
+        const matchPlatform = (post.platform || '').toLowerCase().includes(q)
+        return matchCaption || matchRole || matchPlatform
+      }
+
+      return true
     })
+  }, [posts, channelFilter, searchQuery])
 
-    return groups
-  }, [posts])
+  // Keep currentIndex bounded
+  useEffect(() => {
+    if (currentIndex >= filteredPosts.length && filteredPosts.length > 0) {
+      setCurrentIndex(filteredPosts.length - 1)
+    }
+  }, [filteredPosts.length, currentIndex])
 
-  // Active platform post list
-  const activePlatformPosts = platformGroups[selectedPlatform]?.posts || []
-  const activePost = activePlatformPosts[selectedPostIndexInPlatform] || activePlatformPosts[0] || null
+  const activePost = filteredPosts[currentIndex] || null
+  const nextPost = filteredPosts[currentIndex + 1] || null
+  const thirdPost = filteredPosts[currentIndex + 2] || null
 
-  // Deduplicate hashtags for active post
-  const cleanHashtags = useMemo(() => {
-    const tags = activePost?.hashtags
-    if (!Array.isArray(tags)) return []
+  // Associated Visual Asset for active post
+  const activeVisual = useMemo(() => {
+    if (!activePost) return null
+    if (activePost.generated_asset_url) {
+      return { url: activePost.generated_asset_url, prompt: activePost.visual_prompt || activePost.caption }
+    }
+    if (activePost.visual_id) {
+      const match = visuals.find(v => (v.visual_id === activePost.visual_id || v.id === activePost.visual_id))
+      if (match) return match
+    }
+    // Fallback: visual by index
+    if (visuals.length > 0) {
+      return visuals[currentIndex % visuals.length]
+    }
+    return null
+  }, [activePost, visuals, currentIndex])
+
+  // Hashtags deduplicated
+  const activeHashtags = useMemo(() => {
+    if (!activePost?.hashtags) return []
+    const tags = Array.isArray(activePost.hashtags) ? activePost.hashtags : [activePost.hashtags]
     const set = new Set()
     tags.forEach(t => {
       if (typeof t === 'string') {
@@ -127,859 +215,1293 @@ export default function ProductLaunchDeliverablesView({
     return Array.from(set)
   }, [activePost])
 
-  // Helper to handle Tone Selection for active post
-  const handleApplyTone = (toneName) => {
+  // Drag / Swipe Gestures State
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 })
+  const [swipeDirection, setSwipeDirection] = useState(null) // 'left' | 'right' | null
+  const cardRef = useRef(null)
+
+  // ── Drag Handlers (Mouse & Touch) ──────────────────────────────────────────
+  const handleMouseDown = (e) => {
+    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea') || e.target.closest('.no-drag')) {
+      return
+    }
+    setIsDragging(true)
+    setDragStart({ x: e.clientX, y: e.clientY })
+    setDragOffset({ x: 0, y: 0 })
+  }
+
+  const handleMouseMove = useCallback((e) => {
+    if (!isDragging) return
+    const dx = e.clientX - dragStart.x
+    const dy = (e.clientY - dragStart.y) * 0.25
+    setDragOffset({ x: dx, y: dy })
+  }, [isDragging, dragStart])
+
+  const handleMouseUp = useCallback(() => {
+    if (!isDragging) return
+    setIsDragging(false)
+
+    if (dragOffset.x < -SWIPE_THRESHOLD) {
+      // Swiped Left -> Revise
+      triggerSwipeLeft()
+    } else if (dragOffset.x > SWIPE_THRESHOLD) {
+      // Swiped Right -> Schedule
+      triggerSwipeRight()
+    } else {
+      setDragOffset({ x: 0, y: 0 })
+    }
+  }, [isDragging, dragOffset])
+
+  const handleTouchStart = (e) => {
+    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea') || e.target.closest('.no-drag')) {
+      return
+    }
+    const touch = e.touches[0]
+    setIsDragging(true)
+    setDragStart({ x: touch.clientX, y: touch.clientY })
+    setDragOffset({ x: 0, y: 0 })
+  }
+
+  const handleTouchMove = useCallback((e) => {
+    if (!isDragging) return
+    const touch = e.touches[0]
+    const dx = touch.clientX - dragStart.x
+    const dy = (touch.clientY - dragStart.y) * 0.25
+    setDragOffset({ x: dx, y: dy })
+  }, [isDragging, dragStart])
+
+  const handleTouchEnd = useCallback(() => {
+    if (!isDragging) return
+    setIsDragging(false)
+
+    if (dragOffset.x < -SWIPE_THRESHOLD) {
+      triggerSwipeLeft()
+    } else if (dragOffset.x > SWIPE_THRESHOLD) {
+      triggerSwipeRight()
+    } else {
+      setDragOffset({ x: 0, y: 0 })
+    }
+  }, [isDragging, dragOffset])
+
+  useEffect(() => {
+    if (isDragging) {
+      window.addEventListener('mousemove', handleMouseMove)
+      window.addEventListener('mouseup', handleMouseUp)
+      window.addEventListener('touchmove', handleTouchMove)
+      window.addEventListener('touchend', handleTouchEnd)
+    }
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+      window.removeEventListener('touchmove', handleTouchMove)
+      window.removeEventListener('touchend', handleTouchEnd)
+    }
+  }, [isDragging, handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd])
+
+  // Keyboard navigation
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+      if (showScheduleModal || showReviseModal || showPreviewModal) return
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        triggerSwipeRight()
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        triggerSwipeLeft()
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setCurrentIndex(prev => Math.min(filteredPosts.length - 1, prev + 1))
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setCurrentIndex(prev => Math.max(0, prev - 1))
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [filteredPosts.length, showScheduleModal, showReviseModal, showPreviewModal])
+
+  // ── Trigger Actions ────────────────────────────────────────────────────────
+  const triggerSwipeRight = () => {
     if (!activePost) return
-    setSelectedTone(toneName)
-    const prodName = formData.name || executionResult?.outputs?.name || executionResult?.brief?.productName || 'our product'
-    const desc = formData.desc || formData.description || executionResult?.outputs?.desc || 'Enterprise multi-agent AI orchestration platform.'
+    // Prepare channels for schedule modal
+    const initialChan = [activePost.platform || 'LinkedIn', 'Google Calendar']
+    setSelectedChannelsToPost(Array.from(new Set(initialChan)))
+    setCustomScheduleTime(activePost.scheduledTime || `${formatDateReadable ? formatDateReadable(formData.date) : 'Launch Day'} • 9:00 AM`)
+    setShowScheduleModal(true)
+    setDragOffset({ x: 0, y: 0 })
+  }
+
+  const triggerSwipeLeft = () => {
+    if (!activePost) return
+    setEditedCaptionText(activePost.caption || '')
+    setIsEditingManually(false)
+    setShowReviseModal(true)
+    setDragOffset({ x: 0, y: 0 })
+  }
+
+  // ── Action Handlers ────────────────────────────────────────────────────────
+  const handleConfirmSchedule = async () => {
+    if (!activePost) return
+    setDirectPosting(true)
+
+    const prevPost = { ...activePost }
+    const updatedPost = {
+      ...activePost,
+      status: 'Scheduled',
+      scheduledTime: customScheduleTime,
+      scheduledChannels: selectedChannelsToPost,
+    }
+
+    // Save to Undo Stack
+    setUndoStack(prev => [{ type: 'schedule', post: prevPost, index: currentIndex }, ...prev])
+
+    // Update in posts state
+    setPosts(prev => prev.map(p => p.id === activePost.id ? updatedPost : p))
+
+    // Record activity log
+    setActivityLogs(prev => [
+      {
+        id: Date.now(),
+        action: 'Post Scheduled',
+        detail: `Scheduled ${activePost.platform} deliverable across: ${selectedChannelsToPost.join(', ')}`,
+        timestamp: 'Just now',
+        type: 'success',
+        platform: activePost.platform,
+      },
+      ...prev,
+    ])
+
+    // Google Calendar 1-Click sync if selected
+    if (selectedChannelsToPost.includes('Google Calendar') && onScheduleToGoogleCalendar) {
+      try {
+        await onScheduleToGoogleCalendar()
+      } catch (_) {}
+    }
+
+    setDirectPosting(false)
+    setShowScheduleModal(false)
+    showToast(`✓ Staged & scheduled to ${selectedChannelsToPost.join(', ')}!`)
+
+    // Smoothly animate card and advance
+    setSwipeDirection('right')
+    setTimeout(() => {
+      setSwipeDirection(null)
+      if (currentIndex < filteredPosts.length - 1) {
+        setCurrentIndex(prev => prev + 1)
+      }
+    }, 200)
+  }
+
+  const handleApplyReviseTone = (toneName) => {
+    if (!activePost) return
+    setSelectedReviseTone(toneName)
+    const prodName = formData.name || executionResult?.outputs?.name || 'our product'
+    const desc = formData.desc || formData.description || 'Enterprise multi-agent AI orchestration platform.'
 
     let newCap = activePost.caption || ''
     if (toneName === 'Executive & Punchy') {
-      newCap = `Announcing ${prodName}.\n\nBuilt for operations and growth teams requiring precision at scale. Zero manual overhead, deterministic safety gates, and 10x faster execution.\n\nDeploy your first workflow today.`
+      newCap = `Announcing ${prodName}.\n\nBuilt for operations and growth teams requiring precision at scale. Deterministic safety gates, zero manual overhead, and 10x faster execution.\n\nDeploy your first pipeline today.`
     } else if (toneName === 'Founder Story') {
       newCap = `Why we built ${prodName}:\n\nWe spent months wrestling with brittle scripts and disconnected SaaS tools. Teams shouldn't have to choose between rigid RPA and unpredictable agents.\n\nToday, we're launching the solution we needed. Here's what we learned building it...`
+    } else if (toneName === 'Viral Hook') {
+      newCap = `Most teams waste 20+ hours a week on manual workflow handoffs.\n\nHere is how ${prodName} automates end-to-end execution with deterministic AI agents in under 5 minutes:\n\nThread below 👇`
     } else if (toneName === 'Minimalist') {
       newCap = `${prodName} is live.\n\nAutomate complex cross-platform workflows with deterministic governance.\n\nLink in comments.`
     } else {
-      newCap = `We are excited to introduce ${prodName}.\n\n${desc}\n\nDesigned to automate complex multi-channel workflows effortlessly. Try it out now.`
+      newCap = `Solving the biggest bottleneck in operational workflows: ${prodName}.\n\n${desc}\n\nSay goodbye to manual syncs. Explore the launch release now.`
     }
 
-    const updated = posts.map((p, idx) => idx === activePost.originalIdx ? { ...p, caption: newCap } : p)
-    setExecutionResult(prev => ({ ...prev, posts: updated }))
+    setEditedCaptionText(newCap)
   }
 
-  // Copy active post caption
-  const handleCopyCaption = (caption, id) => {
-    if (!caption) return
-    navigator.clipboard.writeText(caption)
-    setCopiedPostId(id)
-    setTimeout(() => setCopiedPostId(null), 2000)
-  }
-
-  // Copy visual prompt
-  const handleCopyPrompt = (promptText, id) => {
-    if (!promptText) return
-    navigator.clipboard.writeText(promptText)
-    setCopiedPromptId(id)
-    setTimeout(() => setCopiedPromptId(null), 2000)
-  }
-
-  // Save edited caption with instant confirmation
-  const handleSaveEditedCaption = () => {
+  const handleSaveRevise = (saveAsDraftOnly = false) => {
     if (!activePost) return
-    const updated = posts.map((p, idx) => idx === activePost.originalIdx ? { ...p, caption: editedCaptionText } : p)
-    setExecutionResult(prev => ({ ...prev, posts: updated }))
-    setEditingPostIndex(null)
-    setJustSavedPost(true)
-    setTimeout(() => setJustSavedPost(false), 2500)
+
+    const prevPost = { ...activePost }
+    const updatedPost = {
+      ...activePost,
+      caption: isEditingManually || editedCaptionText ? editedCaptionText : activePost.caption,
+      status: saveAsDraftOnly ? 'Draft' : 'Revised',
+    }
+
+    setUndoStack(prev => [{ type: saveAsDraftOnly ? 'draft' : 'revise', post: prevPost, index: currentIndex }, ...prev])
+    setPosts(prev => prev.map(p => p.id === activePost.id ? updatedPost : p))
+
+    setActivityLogs(prev => [
+      {
+        id: Date.now(),
+        action: saveAsDraftOnly ? 'Saved as Draft' : 'Revised Copy',
+        detail: saveAsDraftOnly ? `Saved ${activePost.platform} post to draft queue` : `Re-crafted copy with ${selectedReviseTone} tone`,
+        timestamp: 'Just now',
+        type: saveAsDraftOnly ? 'draft' : 'info',
+        platform: activePost.platform,
+      },
+      ...prev,
+    ])
+
+    setShowReviseModal(false)
+    showToast(saveAsDraftOnly ? 'Saved to drafts' : '✓ Copy revised and saved!')
+
+    setSwipeDirection('left')
+    setTimeout(() => {
+      setSwipeDirection(null)
+      if (currentIndex < filteredPosts.length - 1) {
+        setCurrentIndex(prev => prev + 1)
+      }
+    }, 200)
   }
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return
+    const [lastAction, ...rest] = undoStack
+    setUndoStack(rest)
+
+    setPosts(prev => prev.map(p => p.id === lastAction.post.id ? lastAction.post : p))
+    setCurrentIndex(lastAction.index)
+    showToast(`Undid ${lastAction.type} action for ${lastAction.post.platform}`)
+  }
+
+  const [copiedCaption, setCopiedCaption] = useState(false)
+  const handleCopy = () => {
+    if (!activePost) return
+    const cleanProse = getCleanProse(activePost.caption)
+    const tags = activeHashtags.join(' ')
+    const fullText = tags ? `${cleanProse}\n\n${tags}` : cleanProse
+    navigator.clipboard.writeText(fullText)
+    setCopiedCaption(true)
+    setTimeout(() => setCopiedCaption(false), 2000)
+    showToast('✓ Caption copied to clipboard!')
+  }
+
+  // Calculate rotation and indicator opacities based on drag
+  const rotationDeg = dragOffset.x * 0.05
+  const leftOpacity = Math.min(1, Math.max(0, -dragOffset.x / SWIPE_THRESHOLD))
+  const rightOpacity = Math.min(1, Math.max(0, dragOffset.x / SWIPE_THRESHOLD))
+
+  // Channel summary counts
+  const channelCounts = useMemo(() => {
+    const counts = { all: posts.length, linkedin: 0, twitter: 0, instagram: 0, newsletter: 0 }
+    posts.forEach(p => {
+      const plat = (p.platform || '').toLowerCase()
+      if (plat.includes('linkedin')) counts.linkedin++
+      else if (plat.includes('twitter') || plat.includes('x')) counts.twitter++
+      else if (plat.includes('instagram')) counts.instagram++
+      else if (plat.includes('newsletter') || plat.includes('email')) counts.newsletter++
+    })
+    return counts
+  }, [posts])
+
+  const pendingCount = useMemo(() => {
+    return posts.filter(p => p.status === 'Ready for Review').length
+  }, [posts])
 
   return (
-    <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl shadow-xs overflow-hidden transition-all animate-in fade-in duration-200">
+    <div className="min-h-full flex flex-col bg-[#faf8f5] dark:bg-[#0d1017] text-stone-900 dark:text-slate-100 font-sans transition-colors rounded-3xl overflow-hidden border border-slate-200/80 dark:border-[#1e2a3f] shadow-sm">
       
-      {/* ── 1. Top Header Card (Email Summarizer Reference) ── */}
-      <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#233048]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  Product Launch Campaign Workspace
-                </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold flex items-center gap-1">
-                  <CheckCircle className="w-3 h-3" />
-                  <span>Ready to Publish</span>
-                </span>
-                {executionResult?.expires_at && (
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-amber-500" />
-                    <span>Retained for 7 Days</span>
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Campaign for <span className="font-semibold text-slate-700 dark:text-slate-200">{formData.name || executionResult?.outputs?.name || 'Product'}</span> • {posts.length} posts & {visuals.length} visuals staged across {Object.keys(platformGroups).filter(k => platformGroups[k].posts.length > 0).length || 4} channels.
-              </p>
-            </div>
+      {/* ── Top Header Bar (Matching Email Summarizer) ── */}
+      <div className="bg-white dark:bg-[#121826] border-b border-slate-200 dark:border-[#1e2a3f] px-5 sm:px-8 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
+            <Sparkles className="w-5 h-5" />
           </div>
-
-          {/* Right Header Actions */}
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
-            {runsHistory.length > 1 && (
-              <select
-                value={executionResult?.runId || executionResult?.instance_id || ''}
-                onChange={(e) => {
-                  const selected = runsHistory.find(r => (r.runId || r.instance_id) === e.target.value)
-                  if (selected && onSelectRun) onSelectRun(selected)
-                }}
-                className="bg-slate-100 dark:bg-[#182234] border border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-2.5 py-1.5 font-mono focus:outline-hidden cursor-pointer"
-              >
-                {runsHistory.map((r, rIdx) => {
-                  const rId = r.runId || r.instance_id
-                  const rName = r.product_name || r.outputs?.name || rId?.slice(0, 8) || 'Campaign'
-                  const rTime = getISTTime ? getISTTime(r.timestamp || r.created_at || Date.now()) : ''
-                  return (
-                    <option key={rId} value={rId}>
-                      Run {rIdx + 1}: {rName} {rTime ? `(${rTime})` : ''}
-                    </option>
-                  )
-                })}
-              </select>
-            )}
-
-            <button
-              type="button"
-              onClick={onStartNewRun}
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#233048] text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 border border-slate-200 dark:border-[#233048]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Run</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onNavigateToActionCenter}
-              className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>Action Center Approvals</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                Product Launch Sprint
+              </h2>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Active Campaign
+              </span>
+              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#182234]">
+                Marketing
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Review, edit, and 1-click schedule platform deliverables generated for {formData.name || 'your product'}.
+            </p>
           </div>
         </div>
 
-        {/* ── 2. Top Navigation Tabs (Matching Email Summarizer) ── */}
-        <div className="flex items-center gap-2 mt-5 border-b border-slate-100 dark:border-[#1a2336] overflow-x-auto pb-0.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('social_copy')}
-            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl transition-all cursor-pointer border-b-2 -mb-[2px] shrink-0 ${
-              activeTab === 'social_copy'
-                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Social Copy</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-[#182234] text-slate-600 dark:text-slate-300">
-              {posts.length}
-            </span>
-          </button>
+        {/* Header Tabs & Run Controls */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#182234] border border-slate-200 dark:border-[#223049] text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('review')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'review'
+                  ? 'bg-white dark:bg-[#121826] text-blue-600 dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Campaign & Review</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('visuals')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'visuals'
+                  ? 'bg-white dark:bg-[#121826] text-blue-600 dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Visuals ({visuals.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('schedule')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'schedule'
+                  ? 'bg-white dark:bg-[#121826] text-blue-600 dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Schedule</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('logs')}
+              className={`px-3 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'logs'
+                  ? 'bg-white dark:bg-[#121826] text-blue-600 dark:text-blue-400 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Logs ({activityLogs.length})</span>
+            </button>
+          </div>
+
+          {runsHistory.length > 1 && (
+            <select
+              value={executionResult.runId || executionResult.instance_id}
+              onChange={(e) => {
+                const selected = runsHistory.find(r => (r.runId || r.instance_id) === e.target.value)
+                if (selected && onSelectRun) onSelectRun(selected)
+              }}
+              className="bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#223049] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-2.5 py-1.5 font-mono focus:outline-hidden cursor-pointer shadow-2xs"
+            >
+              {runsHistory.map((r, rIdx) => {
+                const rId = r.runId || r.instance_id
+                const rName = r.product_name || r.outputs?.name || rId?.slice(0, 8) || 'Campaign'
+                return (
+                  <option key={rId} value={rId}>
+                    Run {rIdx + 1}: {rName}
+                  </option>
+                )
+              })}
+            </select>
+          )}
 
           <button
             type="button"
-            onClick={() => setActiveTab('visual_assets')}
-            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl transition-all cursor-pointer border-b-2 -mb-[2px] shrink-0 ${
-              activeTab === 'visual_assets'
-                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
+            onClick={onStartNewRun}
+            className="px-3 py-1.5 bg-white dark:bg-[#182234] hover:bg-slate-50 dark:hover:bg-[#202d44] text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold border border-slate-200 dark:border-[#223049] shadow-2xs transition-all cursor-pointer flex items-center gap-1"
           >
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>Visual Assets</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-[#182234] text-slate-600 dark:text-slate-300">
-              {visuals.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('launch_schedule')}
-            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl transition-all cursor-pointer border-b-2 -mb-[2px] shrink-0 ${
-              activeTab === 'launch_schedule'
-                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Launch Schedule</span>
-            {calendarSyncResult?.success && (
-              <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                Synced
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('execution_details')}
-            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl transition-all cursor-pointer border-b-2 -mb-[2px] shrink-0 ${
-              activeTab === 'execution_details'
-                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20'
-                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            <BarChart2 className="w-3.5 h-3.5" />
-            <span>Execution Details</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Launch</span>
           </button>
         </div>
       </div>
 
-      {/* ── 3. Tab Content Area ── */}
-      <div className="p-5 sm:p-6">
-        
-        {/* ── TAB 1: SOCIAL COPY & DELIVERABLES ── */}
-        {activeTab === 'social_copy' && (
-          <div className="space-y-4">
+      {/* ── Toast Notification Bar ── */}
+      {toastMessage && (
+        <div className="bg-blue-600 text-white text-xs font-semibold px-4 py-2 text-center shadow-md animate-in fade-in flex items-center justify-center gap-2">
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* ── TAB 1: CAMPAIGN & REVIEW (2-Column Exact Layout from Reference) ── */}
+      {activeTab === 'review' && (
+        <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-[640px]">
+          
+          {/* Left Column: Deliverables Queue Feeder */}
+          <div className="w-full md:w-80 lg:w-96 shrink-0 h-full border-r border-slate-200 dark:border-[#1e2a3f] bg-white dark:bg-[#121826] flex flex-col">
             
-            {/* Platform Selector Bar (4 Clean Platform Buttons) */}
-            <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-[#1a2336]">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {Object.values(platformGroups).map((group) => {
-                  const isSelected = selectedPlatform === group.key
-                  const count = group.posts.length
-                  return (
-                    <button
-                      key={group.key}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPlatform(group.key)
-                        setSelectedPostIndexInPlatform(0)
-                        setEditingPostIndex(null)
-                      }}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-slate-100 dark:bg-[#182234] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#233048]'
-                      }`}
-                    >
-                      <ToolLogo name={group.tool} className="w-4 h-4" />
-                      <span>{group.label}</span>
-                      <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-[#233048] text-slate-600 dark:text-slate-400'
-                      }`}>
-                        {count}
-                      </span>
-                    </button>
-                  )
-                })}
+            {/* Feeder Top Bar */}
+            <div className="p-4 border-b border-slate-200 dark:border-[#1e2a3f] space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Deliverables</h3>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    {posts.length} posts staged • {pendingCount} in review
+                  </p>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900/60">
+                  Sprint Queue
+                </span>
               </div>
 
-              {/* Secondary Post Stage Selector (e.g. Teaser, Launch, Deep-Dive) */}
-              {activePlatformPosts.length > 1 && (
-                <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#182234] p-1 rounded-xl border border-slate-200 dark:border-[#233048]">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider px-2 py-0.5 font-semibold">
-                    Angle:
+              {/* Channel Filter Pills */}
+              <div className="flex items-center gap-1 flex-wrap">
+                {[
+                  { key: 'all', label: 'All', count: channelCounts.all },
+                  { key: 'linkedin', label: 'LinkedIn', count: channelCounts.linkedin },
+                  { key: 'twitter', label: 'X / Twitter', count: channelCounts.twitter },
+                  { key: 'instagram', label: 'Instagram', count: channelCounts.instagram },
+                  { key: 'newsletter', label: 'Newsletter', count: channelCounts.newsletter },
+                ].map((ch) => (
+                  <button
+                    key={ch.key}
+                    type="button"
+                    onClick={() => {
+                      setChannelFilter(ch.key)
+                      setCurrentIndex(0)
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                      channelFilter === ch.key
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'bg-slate-100 dark:bg-[#182234] text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-[#202c44]'
+                    }`}
+                  >
+                    <span>{ch.label}</span>
+                    <span className={`text-[10px] font-mono px-1 rounded-full ${
+                      channelFilter === ch.key ? 'bg-white/20 text-white' : 'text-slate-500'
+                    }`}>
+                      {ch.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search copy, angle, hook..."
+                  className="w-full bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#223049] rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:border-blue-500 transition-colors"
+                />
+              </div>
+            </div>
+
+            {/* Scrollable Post Cards List */}
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1a2336]">
+              {filteredPosts.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400">
+                  No deliverables match the selected filter.
+                </div>
+              ) : (
+                filteredPosts.map((post, idx) => {
+                  const isSelected = currentIndex === idx
+                  const cleanProse = getCleanProse(post.caption)
+                  const targetTime = post.scheduledTime || `${formatDateReadable ? formatDateReadable(formData.date) : 'Launch Day'} • 9:00 AM`
+
+                  return (
+                    <div
+                      key={post.id}
+                      onClick={() => setCurrentIndex(idx)}
+                      className={`p-3.5 transition-all cursor-pointer select-none ${
+                        isSelected
+                          ? 'bg-blue-50/70 dark:bg-blue-950/40 border-l-4 border-blue-600 dark:border-blue-500'
+                          : 'hover:bg-slate-50 dark:hover:bg-[#161d2c]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <ToolLogo name={post.platform} className="w-4 h-4 shrink-0" />
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                            {post.platform}
+                          </span>
+                        </div>
+                        <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                          post.status === 'Scheduled'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                            : post.status === 'Draft'
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                            : post.status === 'Revised'
+                            ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                            : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                        }`}>
+                          {post.status}
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mt-1 line-clamp-1">
+                        {post.assignedRole}
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
+                        {cleanProse}
+                      </p>
+
+                      <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                        <span>{targetTime}</span>
+                        <span>{post.caption?.length || 0} chars</span>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+          </div>
+
+          {/* Right Column: AI Campaign Review Card Deck */}
+          <div className="flex-1 flex flex-col bg-slate-50/50 dark:bg-[#0c121e] overflow-hidden p-4 sm:p-6 lg:p-8">
+            
+            {/* Review Deck Header Sub-bar */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-[#1e2a3f]">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  AI Campaign Review Mode
+                </span>
+                <span className="text-xs text-slate-400">•</span>
+                <span className="text-xs text-slate-500 font-mono">
+                  {pendingCount} pending review
+                </span>
+              </div>
+
+              {filteredPosts.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono text-slate-500">
+                    {currentIndex + 1} of {filteredPosts.length}
                   </span>
-                  {activePlatformPosts.map((p, idx) => {
-                    const isSelected = selectedPostIndexInPlatform === idx
-                    const label = p.visualRole || (idx === 0 ? 'Launch' : idx === 1 ? 'Product Benefit' : 'Feature CTA')
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          setSelectedPostIndexInPlatform(idx)
-                          setEditingPostIndex(null)
-                        }}
-                        className={`px-3 py-1 rounded-lg text-xs transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-blue-600 text-white font-bold shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={currentIndex === 0}
+                      onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
+                      className="p-1 rounded-lg border border-slate-200 dark:border-[#223049] text-slate-600 dark:text-slate-400 disabled:opacity-40 hover:bg-white dark:hover:bg-[#182234] transition-colors cursor-pointer"
+                      title="Previous (ArrowUp)"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={currentIndex >= filteredPosts.length - 1}
+                      onClick={() => setCurrentIndex(prev => Math.min(filteredPosts.length - 1, prev + 1))}
+                      className="p-1 rounded-lg border border-slate-200 dark:border-[#223049] text-slate-600 dark:text-slate-400 disabled:opacity-40 hover:bg-white dark:hover:bg-[#182234] transition-colors cursor-pointer"
+                      title="Next (ArrowDown)"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Active Post Preview Card */}
-            {activePost ? (
-              <div className="bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 space-y-4">
-                
-                {/* Meta details */}
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048] flex items-center justify-center">
-                      <ToolLogo name={activePost.tool} className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <span>{activePost.platform} Deliverable</span>
-                        <span className="text-[10px] font-mono text-slate-400 font-normal">
-                          {activePost.scheduledTime}
-                        </span>
-                      </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Assigned Role: <span className="font-semibold text-slate-700 dark:text-slate-300">{activePost.visualRole || 'Launch Campaign'}</span>
-                      </p>
-                    </div>
-                  </div>
+            {/* Interactive Card Deck Center */}
+            <div className="relative w-full flex-1 flex items-center justify-center my-auto min-h-[480px]">
+              
+              {/* Left Swipe Wing (Revise / Draft) */}
+              <div
+                onClick={triggerSwipeLeft}
+                className={`hidden sm:flex absolute -left-2 lg:-left-6 z-30 transition-all cursor-pointer flex-col items-center justify-center p-3 lg:p-4 rounded-3xl border shadow-xs select-none ${
+                  leftOpacity > 0.4
+                    ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
+                    : 'bg-rose-50/90 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/40 hover:scale-105'
+                }`}
+                style={{ opacity: Math.max(0.7, leftOpacity) }}
+              >
+                <ArrowLeft className="w-4 h-4 mb-1 text-rose-500" />
+                <RotateCcw className="w-5 h-5 text-rose-600 dark:text-rose-400 mb-1" />
+                <span className="text-xs font-bold text-rose-700 dark:text-rose-300">Revise / Draft</span>
+                <span className="text-[10px] text-rose-500 dark:text-rose-400 font-medium whitespace-nowrap">(Swipe Left)</span>
+              </div>
 
-                  <div className="flex items-center gap-2">
-                    {activePost.status === 'Scheduled (Direct)' || activePost.status === 'Posted (Direct)' ? (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono font-bold flex items-center gap-1">
-                        <Check className="w-3 h-3 text-emerald-500" />
-                        <span>{activePost.status}</span>
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[10px] font-mono font-semibold">
-                        Ready for Dispatch
-                      </span>
-                    )}
-                  </div>
-                </div>
+              {/* Right Swipe Wing (Schedule Post) */}
+              <div
+                onClick={triggerSwipeRight}
+                className={`hidden sm:flex absolute -right-2 lg:-right-6 z-30 transition-all cursor-pointer flex-col items-center justify-center p-3 lg:p-4 rounded-3xl border shadow-xs select-none ${
+                  rightOpacity > 0.4
+                    ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
+                    : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-900/40 hover:scale-105'
+                }`}
+                style={{ opacity: Math.max(0.7, rightOpacity) }}
+              >
+                <ArrowRight className="w-4 h-4 mb-1 text-emerald-500" />
+                <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mb-1" />
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Schedule Post</span>
+                <span className="text-[10px] text-emerald-500 dark:text-emerald-400 font-medium whitespace-nowrap">(Swipe Right)</span>
+              </div>
 
-                {/* Inline Editor vs Formatted Preview */}
-                {editingPostIndex === activePost.originalIdx ? (
-                  <div className="space-y-2.5">
-                    <div className="relative">
-                      <textarea
-                        rows={6}
-                        value={editedCaptionText}
-                        onChange={(e) => setEditedCaptionText(e.target.value)}
-                        className="w-full bg-white dark:bg-[#121826] border border-blue-500 rounded-xl p-3.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden resize-none leading-relaxed font-sans shadow-inner"
-                        placeholder="Edit post caption text..."
-                      />
-                      <div className="flex items-center justify-between text-[11px] px-1 text-slate-400 mt-1">
-                        <span>{Math.max(0, getPlatformCharLimit(activePost.platform) - editedCaptionText.length)} characters remaining</span>
-                        <span className={`font-mono ${editedCaptionText.length > getPlatformCharLimit(activePost.platform) ? 'text-red-500 font-bold' : editedCaptionText.length > getPlatformCharLimit(activePost.platform) - 30 ? 'text-amber-500 font-semibold' : 'text-slate-400'}`}>
-                          {editedCaptionText.length} / {getPlatformCharLimit(activePost.platform)}
-                        </span>
+              {/* Stacked Background Card 3 (Lowest) */}
+              {thirdPost && (
+                <div
+                  className="absolute w-[92%] h-[90%] rounded-3xl bg-slate-100 dark:bg-[#0f172a] border border-slate-200/60 dark:border-[#1e293b] shadow-xs pointer-events-none"
+                  style={{
+                    transform: 'translateY(16px) scale(0.92) rotate(1deg)',
+                    zIndex: 10,
+                  }}
+                />
+              )}
+
+              {/* Stacked Background Card 2 (Middle) */}
+              {nextPost && (
+                <div
+                  className="absolute w-[96%] h-[95%] rounded-3xl bg-white dark:bg-[#131c2e] border border-slate-200/80 dark:border-[#202d42] shadow-sm pointer-events-none transition-transform"
+                  style={{
+                    transform: `translateY(${isDragging ? 6 : 8}px) scale(${isDragging ? 0.98 : 0.96}) rotate(-1deg)`,
+                    zIndex: 15,
+                  }}
+                />
+              )}
+
+              {/* Active Focused Card (Top) */}
+              {activePost ? (
+                <div
+                  ref={cardRef}
+                  onMouseDown={handleMouseDown}
+                  onTouchStart={handleTouchStart}
+                  className={`relative z-20 w-full max-w-2xl bg-white dark:bg-[#121826] border border-slate-200/90 dark:border-[#233048] rounded-3xl p-5 sm:p-7 shadow-lg transition-transform select-none cursor-grab active:cursor-grabbing ${
+                    isDragging ? 'shadow-2xl' : 'hover:shadow-xl'
+                  }`}
+                  style={{
+                    transform: swipeDirection === 'right'
+                      ? 'translateX(120%) rotate(15deg)'
+                      : swipeDirection === 'left'
+                      ? 'translateX(-120%) rotate(-15deg)'
+                      : `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0) rotate(${rotationDeg}deg)`,
+                    transition: isDragging ? 'none' : 'transform 0.25s ease-out',
+                  }}
+                >
+                  {/* Card Meta Top Header */}
+                  <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-[#1a2336] gap-3 flex-wrap no-drag">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#223049] flex items-center justify-center shrink-0 shadow-2xs">
+                        <ToolLogo name={activePost.platform} className="w-5 h-5" />
                       </div>
-                    </div>
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingPostIndex(null)}
-                        className="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 font-medium cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveEditedCaption}
-                        className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Save Changes</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] shadow-2xs space-y-3">
-                    <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
-                      {getCleanProse(activePost.caption)}
-                    </p>
-                    {cleanHashtags.length > 0 && (
-                      <div className="pt-2 border-t border-slate-100 dark:border-[#1a2336] flex items-center gap-1.5 flex-wrap">
-                        {cleanHashtags.map((h, hIdx) => (
-                          <span key={hIdx} className="text-[11px] font-mono font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-900/40">
-                            {h}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div className="flex items-center justify-end text-[10px] font-mono text-slate-400">
-                      <span>{(activePost.caption || '').length} / {getPlatformCharLimit(activePost.platform)} chars</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Tone Selector & Quick Action Bar */}
-                <div className="pt-2 border-t border-slate-200/60 dark:border-[#1a2336] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  
-                  {/* Tone Options */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1 flex items-center gap-1">
-                      <Sliders className="w-3 h-3" />
-                      <span>Tone:</span>
-                    </span>
-                    {['Balanced', 'Executive & Punchy', 'Founder Story', 'Minimalist'].map((t) => {
-                      const isToneActive = selectedTone === t
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => handleApplyTone(t)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-medium transition-all cursor-pointer border ${
-                            isToneActive
-                              ? 'bg-blue-600 text-white border-blue-600 font-semibold shadow-2xs'
-                              : 'bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#202d44] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#233048]'
-                          }`}
-                        >
-                          {t}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  {/* Actions: Edit, Copy, Schedule */}
-                  <div className="flex items-center gap-2 shrink-0">
-                    {justSavedPost && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 animate-in fade-in">
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Saved</span>
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingPostIndex(activePost.originalIdx)
-                        setEditedCaptionText(activePost.caption)
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors cursor-pointer rounded-lg bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048]"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopyCaption(activePost.caption, activePost.id || activePost.originalIdx)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors cursor-pointer rounded-lg bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048]"
-                    >
-                      {copiedPostId === (activePost.id || activePost.originalIdx) ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                          <span className="text-emerald-600 font-bold">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onDirectPost ? onDirectPost(activePost, activePost.originalIdx) : null}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white rounded-xl shadow-xs transition-all cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Schedule to {activePost.platform}</span>
-                    </button>
-                  </div>
-                </div>
-
-              </div>
-            ) : (
-              <div className="p-8 text-center text-xs text-slate-400">
-                No posts found for this platform.
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ── TAB 2: VISUAL ASSETS ── */}
-        {activeTab === 'visual_assets' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>ImageRouter Generated Assets</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
-                    {visuals.length} of {visuals.length} Assets Ready
-                  </span>
-                </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  High-fidelity photorealistic visuals synthesized for your campaign channels.
-                </p>
-              </div>
-            </div>
-
-            {visuals.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-[#233048] rounded-xl">
-                No visual assets generated for this run.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {visuals.map((vis, vIdx) => {
-                const visId = vis.id || vis.visual_id || `vis-${vIdx}`
-                const imgUrl = vis.generated_asset_url || vis.url
-                const promptText = vis.prompt || vis.visual_prompt || `Commercial showcase for ${formData.name || 'product'}`
-                const role = vis.role || vis.visual_role || (vIdx === 0 ? 'Product Hero' : vIdx === 1 ? 'Workflow UI Action' : 'Value Editorial')
-
-                return (
-                  <div
-                    key={visId}
-                    className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] flex flex-col justify-between space-y-3 shadow-2xs transition-all hover:border-slate-300 dark:hover:border-slate-600"
-                  >
-                    <div>
-                      {/* Image Preview Container */}
-                      <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200/50 dark:border-[#233048] group">
-                        {imgUrl ? (
-                          <img
-                            src={imgUrl}
-                            alt={role}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-slate-500">
-                            <ImageIcon className="w-6 h-6 mb-1 text-slate-600" />
-                            <span className="text-[10px] font-mono">Rendering Asset...</span>
-                          </div>
-                        )}
-                        <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-white text-[9px] font-mono font-semibold">
-                          16:9
-                        </span>
-                        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-emerald-400 text-[9px] font-mono font-semibold flex items-center gap-1">
-                          <Check className="w-2.5 h-2.5" />
-                          <span>Commercial Flux</span>
-                        </span>
-                      </div>
-
-                      {/* Role & Prompt snippet */}
-                      <div className="mt-3 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white">
-                            {role}
-                          </span>
-                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800">
-                            Ready
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {activePost.platform} Deliverable
+                          </h4>
+                          <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                            activePost.status === 'Scheduled'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                              : activePost.status === 'Draft'
+                              ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                              : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                          }`}>
+                            {activePost.status}
                           </span>
                         </div>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono line-clamp-2 leading-relaxed">
-                          {promptText}
+                        <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                          {activePost.scheduledTime || `${formatDateReadable ? formatDateReadable(formData.date) : 'Launch Day'} • 9:00 AM`}
                         </p>
                       </div>
                     </div>
 
-                    {/* Action buttons */}
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/60 dark:border-[#1a2336]">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onDownloadAsset ? onDownloadAsset(imgUrl, `${(formData.name || 'campaign').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}_${visId}.jpg`) : null}
-                        className="py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-2xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                        onClick={handleCopy}
+                        className="p-1.5 rounded-xl border border-slate-200 dark:border-[#223049] hover:bg-slate-50 dark:hover:bg-[#182234] text-slate-600 dark:text-slate-400 transition-colors cursor-pointer"
+                        title="Copy caption to clipboard"
+                      >
+                        {copiedCaption ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Card Title & Role Hook */}
+                  <div className="py-3">
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight leading-snug">
+                      "{activePost.assignedRole}: {formData.name || 'Launch Campaign'}"
+                    </h3>
+                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900/50">
+                        Angle: {activePost.assignedRole}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {activePost.caption?.length || 0} / {getPlatformCharLimit(activePost.platform)} chars
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Visual Asset Preview (if available) */}
+                  {activeVisual?.url && (
+                    <div className="mb-3.5 rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-[#233048] aspect-video relative group no-drag">
+                      <img
+                        src={activeVisual.url}
+                        alt="Campaign Visual"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-3">
+                        <span className="text-[11px] text-white/90 font-medium font-mono drop-shadow-sm">
+                          {activeVisual.role || 'ImageRouter Commercial Visual'}
+                        </span>
+                        {onDownloadAsset && (
+                          <button
+                            type="button"
+                            onClick={() => onDownloadAsset(activeVisual.url, `${activePost.platform.toLowerCase()}_asset.jpg`)}
+                            className="px-2.5 py-1 bg-black/60 hover:bg-black/90 text-white rounded-lg text-xs font-semibold backdrop-blur-md flex items-center gap-1 transition-all cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Download</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Executive Post Copy Box */}
+                  <div className="rounded-2xl bg-slate-50/80 dark:bg-[#0b0f17]/80 border border-slate-200/80 dark:border-[#1a2336] p-4 text-xs sm:text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed font-sans max-h-56 overflow-y-auto no-drag">
+                    {getCleanProse(activePost.caption)}
+                  </div>
+
+                  {/* Hashtags Strip */}
+                  {activeHashtags.length > 0 && (
+                    <div className="pt-2.5 flex items-center gap-1.5 flex-wrap no-drag">
+                      {activeHashtags.map((h, hIdx) => (
+                        <span
+                          key={hIdx}
+                          className="text-[11px] font-mono font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-0.5 rounded-lg border border-blue-200 dark:border-blue-900/40"
+                        >
+                          {h}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Card Bottom Direct Actions */}
+                  <div className="pt-4 mt-3 border-t border-slate-100 dark:border-[#1a2336] flex items-center justify-between gap-3 flex-wrap no-drag">
+                    <button
+                      type="button"
+                      onClick={triggerSwipeLeft}
+                      className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#202d44] text-slate-700 dark:text-slate-200 transition-all cursor-pointer flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-rose-500" />
+                      <span>Revise Copy (← Swipe Left)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={triggerSwipeRight}
+                      className="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all cursor-pointer flex items-center gap-2 hover:scale-[1.02]"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Schedule Post (Swipe Right →)</span>
+                    </button>
+                  </div>
+
+                </div>
+              ) : (
+                <div className="text-center p-12 bg-white dark:bg-[#121826] rounded-3xl border border-slate-200 dark:border-[#233048] max-w-md">
+                  <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">All Deliverables Reviewed!</h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Every staged post has been scheduled or saved. You can review scheduled dispatches in the Schedule tab.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('schedule')}
+                    className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl cursor-pointer"
+                  >
+                    View Launch Schedule
+                  </button>
+                </div>
+              )}
+
+            </div>
+
+            {/* Bottom Controls Bar (Matching Email Summarizer) */}
+            <div className="pt-4 flex items-center justify-center gap-4 no-drag">
+              {/* Undo Button */}
+              <button
+                type="button"
+                disabled={undoStack.length === 0}
+                onClick={handleUndo}
+                className="w-10 h-10 rounded-full bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#223049] flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#202d44] transition-colors cursor-pointer shadow-2xs"
+                title="Undo last action"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+
+              {/* Revise / Edit Button */}
+              <button
+                type="button"
+                onClick={triggerSwipeLeft}
+                className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer shadow-2xs"
+                title="Revise / Options (Swipe Left)"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+
+              {/* Copy Button */}
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="w-10 h-10 rounded-full bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#223049] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#202d44] transition-colors cursor-pointer shadow-2xs"
+                title="Copy caption"
+              >
+                {copiedCaption ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+              </button>
+
+              {/* Schedule Button */}
+              <button
+                type="button"
+                onClick={triggerSwipeRight}
+                className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer shadow-2xs"
+                title="Schedule Post (Swipe Right)"
+              >
+                <Calendar className="w-4 h-4" />
+              </button>
+
+              {/* Google Calendar Web Link */}
+              {activePost && (
+                <a
+                  href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`[Launch] ${activePost.platform}: ${activePost.assignedRole}`)}&details=${encodeURIComponent(activePost.caption || '')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-10 h-10 rounded-full bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#223049] flex items-center justify-center text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer shadow-2xs"
+                  title="Open in Google Calendar"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+            </div>
+
+          </div>
+
+        </div>
+      )}
+
+      {/* ── TAB 2: VISUAL ASSETS GALLERY ── */}
+      {activeTab === 'visuals' && (
+        <div className="flex-1 p-6 sm:p-8 overflow-y-auto space-y-6">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">ImageRouter Studio Assets</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {visuals.length} photorealistic assets synthesized for your multi-channel launch campaign.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {visuals.map((vis, vIdx) => {
+              const imgUrl = vis.generated_asset_url || vis.url
+              const role = vis.role || vis.visual_role || (vIdx === 0 ? 'Product Hero' : vIdx === 1 ? 'Workflow DAG UI' : 'Collaborative Operations')
+              const prompt = vis.prompt || vis.visual_prompt || 'Commercial studio visual.'
+
+              return (
+                <div
+                  key={vIdx}
+                  className="rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] p-4 flex flex-col justify-between space-y-3 shadow-2xs hover:shadow-md transition-shadow"
+                >
+                  <div>
+                    <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200/60 dark:border-[#233048] group">
+                      {imgUrl ? (
+                        <img
+                          src={imgUrl}
+                          alt={role}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 text-xs">
+                          <ImageIcon className="w-6 h-6 mb-1" />
+                          <span>Generating Asset...</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">{role}</span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800">Ready</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed font-mono">
+                        {prompt}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 dark:border-[#1a2336] flex items-center gap-2">
+                    {onDownloadAsset && imgUrl && (
+                      <button
+                        type="button"
+                        onClick={() => onDownloadAsset(imgUrl, `launch_${role.toLowerCase().replace(/[^a-z0-9]/g, '_')}.jpg`)}
+                        className="flex-1 py-1.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Download</span>
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCopyPrompt(promptText, visId)}
-                        className="py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#202d44] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                      >
-                        {copiedPromptId === visId ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            <span className="text-emerald-600 font-bold">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5 text-slate-400" />
-                            <span>Copy Prompt</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(prompt)
+                        showToast('Prompt copied!')
+                      }}
+                      className="py-1.5 px-3 rounded-xl border border-slate-200 dark:border-[#233048] text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182234] transition-colors cursor-pointer"
+                    >
+                      Copy Prompt
+                    </button>
                   </div>
-                )
-              })}
-              </div>
-            )}
+                </div>
+              )
+            })}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* ── TAB 3: LAUNCH SCHEDULE (Chronological Compact Timeline) ── */}
-        {activeTab === 'launch_schedule' && (
-          <div className="space-y-4">
-            
-            {/* Top Calendar Action Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#1a2336]">
-              <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-blue-500" />
-                  <span>Chronological Dispatch Schedule</span>
-                  {calendarSyncResult?.success && (
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800">
-                      Google Calendar Synced
-                    </span>
-                  )}
-                </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Synchronized multi-channel posts staged across campaign launch windows.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={onOpenAllCalendarTabs}
-                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#233048] text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-[#233048]"
-                >
-                  <Calendar className="w-3.5 h-3.5 text-blue-500" />
-                  <span>Schedule All in 1-Click</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={schedulingCalendar}
-                  onClick={onScheduleToGoogleCalendar}
-                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  {schedulingCalendar ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Syncing Calendar...</span>
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>{calendarSyncResult ? 'Re-Sync Google Calendar' : 'Sync to Google Calendar'}</span>
-                    </>
-                  )}
-                </button>
-
-                <a
-                  href="https://calendar.google.com/calendar/u/0/r"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-[#182234] dark:hover:bg-[#233048] text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer border border-slate-200 dark:border-[#233048]"
-                >
-                  <span>Open Calendar</span>
-                  <ExternalLink className="w-3 h-3 text-slate-400" />
-                </a>
-              </div>
+      {/* ── TAB 3: LAUNCH SCHEDULE CALENDAR ── */}
+      {activeTab === 'schedule' && (
+        <div className="flex-1 p-6 sm:p-8 overflow-y-auto space-y-6 max-w-5xl mx-auto w-full">
+          <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-slate-200 dark:border-[#1e2a3f]">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-blue-600" />
+                <span>Chronological Dispatch Schedule</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Staged multi-channel posts aligned with your planned launch date ({formatDateReadable ? formatDateReadable(formData.date) : 'Launch Day'}).
+              </p>
             </div>
 
-            {/* Google Calendar Permission / Auth Notice */}
-            {calendarSyncResult?.calendar_auth_required && (
-              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 animate-in fade-in duration-150">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <div>
-                    <span className="font-bold">Google Calendar Authorization Notice</span>
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                      Connect your Google account in Integrations to enable automated background calendar dispatch. You can still use the 1-Click web links below.
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={onOpenAllCalendarTabs}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#182234] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#202d44] transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              >
+                <Calendar className="w-3.5 h-3.5 text-blue-500" />
+                <span>Schedule All in 1-Click</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={schedulingCalendar}
+                onClick={onScheduleToGoogleCalendar}
+                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                {schedulingCalendar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                <span>Sync Google Calendar</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {posts.map((post, idx) => (
+              <div
+                key={post.id || idx}
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] flex items-center justify-between gap-3 shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#223049] flex items-center justify-center shrink-0">
+                    <ToolLogo name={post.platform} className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        {post.platform}
+                      </span>
+                      <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/40">
+                        {post.scheduledTime || `${formatDateReadable ? formatDateReadable(formData.date) : 'Launch Day'} • 9:00 AM`}
+                      </span>
+                      <span className="text-[10px] font-semibold text-slate-500">
+                        {post.assignedRole}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5 max-w-xl">
+                      {getCleanProse(post.caption)}
                     </p>
                   </div>
                 </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full font-bold ${
+                    post.status === 'Scheduled'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                  }`}>
+                    {post.status}
+                  </span>
+                </div>
               </div>
-            )}
+            ))}
+          </div>
+        </div>
+      )}
 
-            {/* Compact Chronological List (Replaces 12-card wall) */}
-            {posts.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-[#233048] rounded-xl">
-                No scheduled posts staged in this run.
-              </div>
-            ) : (
-            <div className="space-y-2">
-              {posts.map((post, idx) => {
-                const isExpanded = expandedScheduleItem === idx
-                const targetTime = post.scheduledTime || `${formatDateReadable ? formatDateReadable(formData.date) : ''} • 9:00 AM`
-                const cleanCap = (post.caption || '').slice(0, 400).replace(/[#@]/g, '')
-                let cleanDate = new Date().toISOString().split('T')[0].replace(/-/g, '')
-                if (formData.date) {
-                  const parts = String(formData.date).trim().split('-')
-                  if (parts.length === 3) {
-                    cleanDate = parts[0].length === 4 ? `${parts[0]}${parts[1]}${parts[2]}` : `${parts[2]}${parts[1]}${parts[0]}`
-                  }
-                }
-                const eventSummary = `[Isolate Launch] Post on ${post.platform || 'Social'}`
-                const safeImgUrl = (post.generated_asset_url && !post.generated_asset_url.startsWith('data:'))
-                  ? `\n\nVisual Asset: ${post.generated_asset_url}`
-                  : ''
-                const safeDetails = `${cleanCap}${safeImgUrl}\n\n---\nScheduled via Isolate Campaign Automation`
-                const webLink = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventSummary)}&details=${encodeURIComponent(safeDetails)}&dates=${cleanDate}T090000Z/${cleanDate}T093000Z`
+      {/* ── TAB 4: ACTIVITY LOGS ── */}
+      {activeTab === 'logs' && (
+        <div className="flex-1 p-6 sm:p-8 overflow-y-auto space-y-4 max-w-3xl mx-auto w-full">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Campaign Execution Logs</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Live audit trail of generated, revised, and scheduled campaign deliverables.
+            </p>
+          </div>
 
-                return (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] transition-all"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048] flex items-center justify-center shrink-0">
-                          <ToolLogo name={post.tool} className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white">
-                              {post.platform}
-                            </span>
-                            <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-semibold px-2 py-0.2 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/40">
-                              {targetTime}
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-mono">
-                              Role: {post.visualRole || 'Launch'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5 max-w-xl">
-                            {post.caption}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <a
-                          href={webLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold bg-white dark:bg-[#182234] hover:bg-slate-100 dark:hover:bg-[#1f2c42] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048] transition-colors"
-                          title="Schedule event on Google Calendar"
-                        >
-                          <Calendar className="w-3 h-3 text-blue-500" />
-                          <span>Calendar Link</span>
-                          <ExternalLink className="w-2.5 h-2.5 text-slate-400" />
-                        </a>
-
-                        {post.status === 'Scheduled (Direct)' ? (
-                          <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                            Scheduled
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onDirectPost ? onDirectPost(post, idx) : null}
-                            className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer flex items-center gap-1"
-                          >
-                            <Send className="w-3 h-3" />
-                            <span>Schedule</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => setExpandedScheduleItem(isExpanded ? null : idx)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                        >
-                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                        </button>
-                      </div>
-
+          <div className="space-y-2 pt-2">
+            {activityLogs.map((log) => (
+              <div
+                key={log.id}
+                className="p-3 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] flex items-center justify-between gap-3 text-xs shadow-2xs"
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-2 h-2 rounded-full ${
+                    log.type === 'success' ? 'bg-emerald-500' : log.type === 'archive' ? 'bg-rose-500' : 'bg-blue-500'
+                  }`} />
+                  <div>
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <span>{log.action}</span>
+                      {log.platform && (
+                        <span className="text-[10px] font-mono text-slate-400 font-normal">
+                          [{log.platform}]
+                        </span>
+                      )}
                     </div>
-
-                    {/* Expandable Preview */}
-                    {isExpanded && (
-                      <div className="mt-3 pt-3 border-t border-slate-200 dark:border-[#1a2336] p-3 rounded-lg bg-white dark:bg-[#121826] text-xs leading-relaxed text-slate-800 dark:text-slate-200 space-y-2">
-                        <p className="whitespace-pre-wrap">{post.caption}</p>
-                        {Array.isArray(post.hashtags) && (
-                          <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                            {post.hashtags.map((h, hIdx) => (
-                              <span key={hIdx} className="text-[10px] font-mono text-blue-500">
-                                {h}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        <div className="pt-2 border-t border-slate-100 dark:border-[#1a2336] flex sm:hidden items-center justify-end">
-                          <a
-                            href={webLink}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-[#182234] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#233048]"
-                          >
-                            <Calendar className="w-3 h-3 text-blue-500" />
-                            <span>Schedule in Google Calendar</span>
-                            <ExternalLink className="w-2.5 h-2.5 text-slate-400" />
-                          </a>
-                        </div>
-                      </div>
-                    )}
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {log.detail}
+                    </div>
                   </div>
-                )
-              })}
-            </div>
-            )}
+                </div>
+                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                  {log.timestamp}
+                </span>
+              </div>
+            ))}
           </div>
-        )}
+        </div>
+      )}
 
-        {/* ── TAB 4: EXECUTION DETAILS & TELEMETRY (Only Real Verified Data) ── */}
-        {activeTab === 'execution_details' && (
-          <div className="space-y-4">
+      {/* ── MODAL: SCHEDULE & MULTI-CHANNEL DISPATCH (SWIPED RIGHT) ── */}
+      {showScheduleModal && activePost && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
             
-            {/* KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048]">
-                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
-                  Workflow Status
-                </span>
-                <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Success (200)</span>
-                </span>
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#1a2336]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Schedule Deliverable
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Select publishing channels and confirm scheduled dispatch.
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowScheduleModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048]">
-                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
-                  Nodes Executed
-                </span>
-                <span className="text-base font-bold text-slate-900 dark:text-white mt-1">
-                  {executionResult?.nodesExecuted ? `${executionResult.nodesExecuted} Steps` : (posts.length > 0 ? '6 Steps' : '—')}
-                </span>
+            {/* Post Summary Preview */}
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200/80 dark:border-[#1e2a3f] text-xs space-y-1">
+              <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                <ToolLogo name={activePost.platform} className="w-3.5 h-3.5" />
+                <span>{activePost.assignedRole}</span>
               </div>
+              <p className="text-slate-600 dark:text-slate-400 line-clamp-2 text-[11px]">
+                {getCleanProse(activePost.caption)}
+              </p>
+            </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048]">
-                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
-                  Duration
-                </span>
-                <span className="text-base font-bold text-slate-900 dark:text-white mt-1">
-                  {executionResult?.durationMs ? `${executionResult.durationMs}ms` : '—'}
-                </span>
-              </div>
+            {/* "Where to Post" Channels Checklist */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>Select Publishing Destinations:</span>
+              </label>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048]">
-                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
-                  Model Engine
-                </span>
-                <span className="text-base font-bold text-purple-600 dark:text-purple-400 mt-1 truncate">
-                  {executionResult?.model_used || 'Standard AI Router'}
-                </span>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'LinkedIn', label: 'LinkedIn', tool: 'linkedin' },
+                  { id: 'Instagram', label: 'Instagram', tool: 'instagram' },
+                  { id: 'Twitter (X)', label: 'X / Twitter', tool: 'twitter' },
+                  { id: 'YouTube', label: 'YouTube Community', tool: 'youtube' },
+                  { id: 'Newsletter', label: 'Newsletter', tool: 'email' },
+                  { id: 'Google Calendar', label: 'Google Calendar', tool: 'calendar' },
+                ].map((ch) => {
+                  const isChecked = selectedChannelsToPost.includes(ch.id)
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedChannelsToPost(prev =>
+                          prev.includes(ch.id) ? prev.filter(c => c !== ch.id) : [...prev, ch.id]
+                        )
+                      }}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                        isChecked
+                          ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/30'
+                          : 'bg-white dark:bg-[#182234] border-slate-200 dark:border-[#223049] text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <ToolLogo name={ch.tool} className="w-3.5 h-3.5 shrink-0" />
+                        <span>{ch.label}</span>
+                      </div>
+                      <div className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${
+                        isChecked ? 'bg-blue-600 text-white' : 'border border-slate-300 dark:border-slate-600'
+                      }`}>
+                        {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                      </div>
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
-            {/* Run Manifest & Telemetry Table */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] space-y-3">
-              <h5 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-blue-500" />
-                <span>Execution Records & Telemetry</span>
-              </h5>
+            {/* Scheduled Date/Time Input */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-900 dark:text-white">
+                Scheduled Publishing Date & Time:
+              </label>
+              <input
+                type="text"
+                value={customScheduleTime}
+                onChange={(e) => setCustomScheduleTime(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#223049] rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-blue-500"
+                placeholder="e.g. Dec 13, 2026 • 9:00 AM"
+              />
+            </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs font-mono">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-[#1a2336] text-[10px] text-slate-400">
-                      <th className="pb-2">Metric / Attribute</th>
-                      <th className="pb-2">Value</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-[#1a2336] text-[11px]">
-                    <tr>
-                      <td className="py-2 text-slate-500">Run Instance ID</td>
-                      <td className="py-2 font-semibold text-slate-800 dark:text-slate-200">{executionResult?.runId || executionResult?.instance_id || 'N/A'}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 text-slate-500">Execution Timestamp</td>
-                      <td className="py-2 text-slate-800 dark:text-slate-200">{executionResult?.timestamp || 'N/A'}</td>
-                    </tr>
-                    {executionResult?.tokens_in && (
-                      <tr>
-                        <td className="py-2 text-slate-500">Tokens In / Out</td>
-                        <td className="py-2 text-slate-800 dark:text-slate-200">{executionResult.tokens_in} in / {executionResult.tokens_out} out</td>
-                      </tr>
-                    )}
-                    {executionResult?.cost_usd && (
-                      <tr>
-                        <td className="py-2 text-slate-500">Estimated Cost</td>
-                        <td className="py-2 text-slate-800 dark:text-slate-200">${Number(executionResult.cost_usd).toFixed(4)} USD</td>
-                      </tr>
-                    )}
-                    <tr>
-                      <td className="py-2 text-slate-500">Retention Expiration</td>
-                      <td className="py-2 text-slate-800 dark:text-slate-200">{executionResult?.expires_at || '7 Days'}</td>
-                    </tr>
-                  </tbody>
-                </table>
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1a2336]">
+              <button
+                type="button"
+                onClick={() => setShowScheduleModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#182234] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={directPosting || selectedChannelsToPost.length === 0}
+                onClick={handleConfirmSchedule}
+                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                {directPosting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Calendar className="w-3.5 h-3.5" />}
+                <span>Confirm & Schedule to {selectedChannelsToPost.length} Channel{selectedChannelsToPost.length === 1 ? '' : 's'}</span>
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL: REVISE, CHANGE INPUT OR DRAFT (SWIPED LEFT) ── */}
+      {showReviseModal && activePost && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
+            
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#1a2336]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600">
+                  <RotateCcw className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Revise Deliverable
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Re-generate with AI tone, edit copy manually, or save as draft.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReviseModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Mode 1: AI Tone Selector */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center justify-between">
+                <span>1. Re-generate Tone with AI:</span>
+                <span className="text-[10px] font-mono text-blue-600">Instant Preview</span>
+              </label>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {['Executive & Punchy', 'Founder Story', 'Viral Hook', 'Minimalist', 'Problem / Solution'].map((tone) => (
+                  <button
+                    key={tone}
+                    type="button"
+                    onClick={() => handleApplyReviseTone(tone)}
+                    className={`px-3 py-1 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
+                      selectedReviseTone === tone
+                        ? 'bg-blue-600 text-white border-blue-600 font-semibold shadow-2xs'
+                        : 'bg-slate-100 dark:bg-[#182234] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#223049] hover:bg-slate-200 dark:hover:bg-[#202d44]'
+                    }`}
+                  >
+                    {tone}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Mode 2: Live Copy Editor */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-900 dark:text-white">2. Edit Caption Text:</span>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {editedCaptionText.length} / {getPlatformCharLimit(activePost.platform)} chars
+                </span>
+              </div>
+              <textarea
+                rows={5}
+                value={editedCaptionText}
+                onChange={(e) => {
+                  setEditedCaptionText(e.target.value)
+                  setIsEditingManually(true)
+                }}
+                className="w-full bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#223049] rounded-2xl p-3 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-blue-500 leading-relaxed font-sans resize-none"
+                placeholder="Tweak post copy..."
+              />
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1a2336] flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleSaveRevise(true)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                <span>Save as Draft & Next</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReviseModal(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#182234] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveRevise(false)}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Apply & Save</span>
+                </button>
               </div>
             </div>
 
           </div>
-        )}
+        </div>
+      )}
 
-      </div>
     </div>
   )
 }

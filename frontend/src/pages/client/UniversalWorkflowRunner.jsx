@@ -2260,7 +2260,7 @@ export default function UniversalWorkflowRunner() {
   // Clean, configuration-driven UI sections derived from workflow config
   const uiSections = useMemo(() => {
     return {
-      showAssistantChat: isEmailSummarizer ? false : (workflow.uiSections?.showAssistantChat ?? isProductLaunch),
+      showAssistantChat: (isEmailSummarizer || isProductLaunch) ? false : (workflow.uiSections?.showAssistantChat ?? false),
       assistantType: isEmailSummarizer ? null : (workflow.uiSections?.assistantType || (isProductLaunch ? 'product_launch' : null)),
       formType: isEmailSummarizer ? 'email_triage' : (workflow.uiSections?.formType || (isProductLaunch ? 'product_launch' : 'generic')),
       deliverablesType: isEmailSummarizer ? 'email_triage' : (workflow.uiSections?.deliverablesType || (isProductLaunch ? 'product_launch_campaign' : 'generic_telemetry')),
@@ -6628,7 +6628,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         </div>
         )}
       </div>
-      ) : executionResult && !showFormWhenDone && !isEmailSummarizer ? (
+      ) : executionResult && !showFormWhenDone && !isEmailSummarizer && !isProductLaunch ? (
         <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-4">
           {executionResult.status === 'failed' ? (
             <div className="bg-red-50/90 dark:bg-red-950/40 backdrop-blur-md border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-3 flex items-center justify-between flex-wrap gap-3 shadow-xs">
@@ -8064,6 +8064,26 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 onNavigateToActionCenter={() => navigate('/escalations')}
               />
             </div>
+          ) : (isProductLaunch || executionResult.isProductLaunch) ? (
+            <div id="product-launch-deliverables" className="w-full animate-in fade-in duration-200">
+              <ProductLaunchDeliverablesView
+                executionResult={executionResult}
+                setExecutionResult={setExecutionResult}
+                formData={formData}
+                runsHistory={runsHistory}
+                onSelectRun={handleSelectRun}
+                onStartNewRun={handleStartNewRun}
+                onNavigateToActionCenter={() => navigate('/escalations')}
+                calendarSyncResult={calendarSyncResult}
+                schedulingCalendar={schedulingCalendar}
+                onScheduleToGoogleCalendar={handleScheduleToGoogleCalendar}
+                onOpenAllCalendarTabs={handleOpenAllCalendarTabs}
+                onDownloadAsset={downloadCampaignAsset}
+                onDirectPost={handleDirectPostToPlatform}
+                formatDateReadable={formatDateReadable}
+                getISTTime={getISTTime}
+              />
+            </div>
           ) : (executionResult.isDynamicWorkflow || uiSections.deliverablesType === 'generic_telemetry') ? (
             <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 shadow-xs transition-colors flex flex-col space-y-4 animate-in fade-in duration-200">
               
@@ -8361,24 +8381,6 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </div>
 
             </div>
-          ) : isProductLaunch ? (
-            <ProductLaunchDeliverablesView
-              executionResult={executionResult}
-              setExecutionResult={setExecutionResult}
-              formData={formData}
-              runsHistory={runsHistory}
-              onSelectRun={handleSelectRun}
-              onStartNewRun={handleStartNewRun}
-              onNavigateToActionCenter={() => navigate('/escalations')}
-              calendarSyncResult={calendarSyncResult}
-              schedulingCalendar={schedulingCalendar}
-              onScheduleToGoogleCalendar={handleScheduleToGoogleCalendar}
-              onOpenAllCalendarTabs={handleOpenAllCalendarTabs}
-              onDownloadAsset={downloadCampaignAsset}
-              onDirectPost={handleDirectPostToPlatform}
-              formatDateReadable={formatDateReadable}
-              getISTTime={getISTTime}
-            />
           ) : (
             <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 shadow-xs transition-colors flex flex-col space-y-4 animate-in fade-in duration-200">
             
