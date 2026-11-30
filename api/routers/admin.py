@@ -1978,6 +1978,75 @@ async def trigger_auto_assign(
     }
 
 
+@router.post("/workflows/assign-all-organizations")
+async def assign_all_workflows_to_all_organizations(
+    current_user: TokenData = Depends(_require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    1-Click Master Open Access Assignment:
+    Assigns every active workflow in the catalog to every organization on the platform.
+    Bypasses access-request gates and provides instant unrestricted execution.
+    """
+    from db.models.core import OrganizationWorkflowAssignment as _OWA
+    from core.cache import redis_cache
+
+    orgs_result = await db.execute(select(Organization).where(Organization.active.is_(True)))
+    orgs = list(orgs_result.scalars().all())
+
+    cats_result = await db.execute(select(WorkflowCatalog).where(WorkflowCatalog.active.is_(True)))
+    catalogs = list(cats_result.scalars().all())
+
+    existing_result = await db.execute(select(_OWA))
+    existing_assignments = {(str(a.organization_id), str(a.workflow_id)): a for a in existing_result.scalars().all()}
+
+    now = datetime.utcnow()
+    new_count = 0
+
+    for org in orgs:
+        for cat in catalogs:
+            key = (str(org.id), str(cat.id))
+            if key in existing_assignments:
+                existing = existing_assignments[key]
+                if existing.status != "active":
+                    existing.status = "active"
+                    existing.assigned_at = now
+                    new_count += 1
+            else:
+                new_assign = _OWA(
+                    id=uuid.uuid4(),
+                    organization_id=org.id,
+                    workflow_id=cat.id,
+                    assigned_by=current_user.email,
+                    assigned_at=now,
+                    status="active",
+                )
+                db.add(new_assign)
+                existing_assignments[key] = new_assign
+                new_count += 1
+
+    await db.commit()
+
+    try:
+        await redis_cache.delete_pattern("cache:catalog:assigned:*")
+        await redis_cache.delete_pattern("cache:copilot:insights:*")
+    except Exception:
+        pass
+
+    await _audit(
+        db, current_user, "workflows.assigned_all", "platform", None, None,
+        {"orgs_count": len(orgs), "workflows_count": len(catalogs), "updated_or_created": new_count}
+    )
+
+    return {
+        "success": True,
+        "message": f"Successfully granted all {len(catalogs)} workflows across {len(orgs)} organizations ({new_count} active assignments synced).",
+        "organizations_count": len(orgs),
+        "workflows_count": len(catalogs),
+        "updated_or_created": new_count,
+    }
+
+
 @router.post("/workflows/fix-all-orgs")
 async def fix_all_org_assignments(
     current_user: TokenData = Depends(_require_admin),

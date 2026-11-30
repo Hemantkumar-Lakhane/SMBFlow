@@ -234,7 +234,8 @@ function NodePreviewModal({ workflow, onClose, onRun }) {
   ]
   const isImplemented = IMPLEMENTED_KEYS.includes(workflow?.name) || IMPLEMENTED_KEYS.includes(workflow?.key)
   const isGlobal = (workflow?.scope || '').toUpperCase() === 'GLOBAL'
-  const canDirectRun = workflow?.is_assigned || isGlobal || isImplemented
+  // Open Access Mode: All workflows directly launchable by all organizations without requesting
+  const canDirectRun = true
 
   async function handleRequestAccess() {
     setIsRequestingAccess(true)
@@ -884,7 +885,8 @@ export default function WorkflowsPage() {
                     'contract_risk_analyzer',
                   ].includes(wf.key)
                   const isWfGlobal = (wf.scope || '').toUpperCase() === 'GLOBAL'
-                  const isAssignedOrGlobal = wf.is_assigned || isWfGlobal || isImpl
+                  // Open Access Mode: Unrestricted execution across all organizations
+                  const isAssignedOrGlobal = true
 
                   return (
                     <div

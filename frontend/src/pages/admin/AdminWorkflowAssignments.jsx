@@ -4,7 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   RefreshCw, XCircle, Search, CheckCircle2, Globe,
   Plus, Minus, Building2, Layers, AlertCircle, ChevronRight,
-  LayoutGrid, List, ShieldAlert, Check, X, Clock, UserCheck
+  LayoutGrid, List, ShieldAlert, Check, X, Clock, UserCheck,
+  Unlock
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
@@ -479,6 +480,7 @@ export default function AdminWorkflowAssignments() {
   const [viewMode,       setViewMode]       = useState(initialMode)    // 'org' | 'matrix' | 'requests'
   const [selectedOrg,    setSelectedOrg]    = useState(null)
   const [actionBusyId,   setActionBusyId]   = useState(null)
+  const [isAssigningAll, setIsAssigningAll] = useState(false)
   const [toastMsg,       setToastMsg]       = useState(null)
   const [error,          setError]          = useState(null)
 
@@ -635,6 +637,21 @@ export default function AdminWorkflowAssignments() {
     }
   }
 
+  async function handleAssignAllToAllOrgs() {
+    setIsAssigningAll(true)
+    setError(null)
+    try {
+      const res = await api.post('/admin/workflows/assign-all-organizations')
+      setToastMsg(res?.message || 'Granted all workflows to all organizations!')
+      await load()
+      setTimeout(() => setToastMsg(null), 5000)
+    } catch (err) {
+      setError(err?.response?.data?.detail || err?.message || 'Failed to assign workflows')
+    } finally {
+      setIsAssigningAll(false)
+    }
+  }
+
   const totalAssignments = assignments.filter(a => a.status === 'active').length + (globalWorkflowCount * orgs.length)
   const pendingRequestsCount = accessRequests.filter(r => r.status === 'pending').length
 
@@ -683,6 +700,44 @@ export default function AdminWorkflowAssignments() {
           <button onClick={load} disabled={loading}
             className="p-2 rounded-xl text-slate-500 dark:text-slate-400 bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] hover:bg-slate-50 dark:hover:bg-[#162030] transition-colors disabled:opacity-50 cursor-pointer shadow-2xs">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {/* Open Access Mode & 1-Click Master Assignment */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4.5 bg-gradient-to-r from-blue-500/10 via-emerald-500/10 to-transparent dark:from-blue-950/40 dark:via-emerald-950/30 dark:to-transparent border border-blue-200/60 dark:border-blue-900/40 rounded-2xl shadow-xs">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-blue-600/15 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+            <Unlock className="w-4.5 h-4.5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-bold text-sm text-slate-900 dark:text-white">
+                Open Access Mode
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-800">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Active (Assignment Gates Silent)
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
+              All client organizations can run any workflow without approval gates. Use the 1-click button below to instantly populate full database assignments across all organizations in one tap.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <button
+            onClick={handleAssignAllToAllOrgs}
+            disabled={isAssigningAll || loading}
+            className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-xs transition-all hover:shadow-md disabled:opacity-50 cursor-pointer"
+          >
+            {isAssigningAll ? (
+              <RefreshCw size={14} className="animate-spin" />
+            ) : (
+              <Layers size={14} className="text-white" />
+            )}
+            <span>{isAssigningAll ? 'Assigning All Workflows...' : 'Grant All Workflows to All Orgs (1-Click)'}</span>
           </button>
         </div>
       </div>

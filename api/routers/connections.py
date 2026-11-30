@@ -732,13 +732,13 @@ def _matched_workspace_apps(raw_scopes: Any) -> list[str]:
 def _has_required_google_scopes(tool_name: str, raw_scopes: Any) -> bool:
     t = (tool_name or "").lower().strip()
     scopes = _normalize_google_scopes(raw_scopes)
+    if not scopes:
+        # If scopes string wasn't cached, do not fail statically — rely on live API verification
+        return True
     if t == "google_workspace":
         return len(_matched_workspace_apps(scopes)) > 0
     keywords = GOOGLE_REQUIRED_SCOPE_KEYWORDS.get(t)
     if not keywords:
-        return True
-    if not scopes:
-        # Legacy Google token stored without saved scope string; rely on live API verification
         return True
     scopes_str = " ".join(scopes).lower()
     return any(k in scopes_str for k in keywords)
@@ -914,14 +914,17 @@ def _validate_redirect_uri(redirect_uri: str) -> str:
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://smb-flow.vercel.app",
     }
     extra = os.getenv("ALLOWED_OAUTH_REDIRECT_ORIGINS", "")
     for item in extra.split(","):
         if item.strip():
             allowed_origins.add(item.strip().rstrip("/").lower())
 
+    is_allowed_vercel = parsed.netloc.lower().endswith(".vercel.app") and parsed.scheme in ("https", "http")
+
     allowed_paths = {"/integrations", "/setup/connections", "/settings/integrations"}
-    if origin not in allowed_origins or parsed.path.rstrip("/") not in allowed_paths:
+    if (origin not in allowed_origins and not is_allowed_vercel) or parsed.path.rstrip("/") not in allowed_paths:
         raise HTTPException(
             status_code=400,
             detail=f"Disallowed OAuth redirect_uri '{redirect_uri}'. Must target an authorized app origin.",
@@ -1872,7 +1875,8 @@ async def list_organization_connections(
         else:
             eff_status = conn.status if conn.status in ("connected", "error") else "connected"
             is_stale = refresh or not _is_health_fresh(conn)
-            is_checking = bool(is_stale)
+            # Only flag checking=True if user explicitly triggered refresh; periodic verification is silent
+            is_checking = bool(refresh)
             if is_stale:
                 needs_sweep = True
 
@@ -1880,10 +1884,11 @@ async def list_organization_connections(
 
     if needs_sweep:
         _schedule_org_health_sweep(org_id, force=refresh)
-        await redis_pubsub.publish(
-            "connections_checking",
-            {"tenant_id": org_id, "organization_id": org_id, "checking": True},
-        )
+        if refresh:
+            await redis_pubsub.publish(
+                "connections_checking",
+                {"tenant_id": org_id, "organization_id": org_id, "checking": True},
+            )
     else:
         await redis_cache.set(cache_key, output, ttl=CONNECTIONS_CACHE_TTL)
 

@@ -16,7 +16,7 @@ import {
   ChevronDown, ChevronUp, Eye, CheckCircle, AlertCircle, MessageSquare, Link2, Lock,
   CreditCard, UserCheck, AlertTriangle, GitFork, RotateCcw, BrainCircuit,
   Image as ImageIcon, Loader2, Database, GitBranch, Activity, User, Star, TrendingUp,
-  Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck, Sparkles
+  Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck, Rocket
 } from 'lucide-react'
 import AutomaticIngestionModal from './AutomaticIngestionModal'
 import { GlowExpandButton, InteractiveRating, VerticalStepper } from '../../components/ui'
@@ -29,7 +29,7 @@ const VISUAL_STYLE_OPTIONS = [
   { id: 'photorealistic', label: 'Realistic', icon: '📷', desc: '8K studio photo' },
   { id: '3d', label: '3D Render', icon: '🧊', desc: 'Isometric Octane 3D' },
   { id: 'animated', label: 'Animated', icon: '🎨', desc: 'Vector tech art' },
-  { id: 'minimalist', label: 'Minimalist', icon: '✨', desc: 'Clean Bauhaus' },
+  { id: 'minimalist', label: 'Minimalist', icon: '📐', desc: 'Clean Bauhaus' },
   { id: 'cinematic', label: 'Cinematic', icon: '🎬', desc: '35mm anamorphic' },
   { id: 'cyberpunk', label: 'Cyberpunk', icon: '⚡', desc: 'Neon glowing sci-fi' },
 ]
@@ -4471,7 +4471,7 @@ export default function UniversalWorkflowRunner() {
 
         // Fetch trigger info with dynamic scope, date_range, and batch size
         const scope = currentData?.scope || 'inbox'
-        const dateRange = currentData?.dateRange || '24h'
+        const dateRange = currentData?.dateRange || 'all'
         const batchSize = currentData?.batchSize || 25
         const triggerInfo = await api.get(`/workflows/email_summarizer/trigger-info?scope=${scope}&batch_size=${batchSize}&date_range=${dateRange}`).catch(err => {
           throw new Error(err?.response?.data?.detail || err?.message || 'Failed to fetch Gmail trigger information')
@@ -4674,6 +4674,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           const existingHistory = JSON.parse(localStorage.getItem(historyKey) || '[]')
           const updatedHistory = [liveDeliverable, ...existingHistory.filter(h => h.runId !== instanceId)].slice(0, 10)
           localStorage.setItem(historyKey, JSON.stringify(updatedHistory))
+          localStorage.setItem('smbflow_runs_history_email_summarizer', JSON.stringify(updatedHistory))
+          localStorage.setItem('smbflow_latest_email_triage', JSON.stringify(liveDeliverable))
         } catch (_) {}
 
         setTimeout(() => {
@@ -5230,7 +5232,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
   }
 
   return (
-    <div className="w-full min-h-full bg-[#f8fafc] dark:bg-[#0b0f17] bg-dot-pattern text-slate-900 dark:text-slate-100 pb-16 font-sans relative transition-colors flex flex-col">
+    <div className={`w-full min-h-full bg-[#f8fafc] dark:bg-[#0b0f17] bg-dot-pattern text-slate-900 dark:text-slate-100 font-sans relative transition-colors flex flex-col ${isEmailSummarizer ? 'pb-2' : 'pb-16'}`}>
       
       {/* ── Top Bar ────────────────────────────────────────────────────────── */}
       <div className="px-6 py-3.5 bg-white dark:bg-[#121826] border-b border-slate-200 dark:border-[#233048] flex items-center justify-between shrink-0 sticky top-0 z-20 shadow-2xs">
@@ -5344,7 +5346,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start md:items-center gap-3.5">
               <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
-                <Sparkles className="w-5 h-5" />
+                <Rocket className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -7574,7 +7576,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="w-6 h-6 rounded-md bg-purple-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                            ✨
+                            <Bot size={13} />
                           </div>
                           <span className="text-xs font-bold text-purple-950 dark:text-purple-200 uppercase tracking-wide">
                             AI Suggested Actions ({executionResult.actions.ai_suggestions?.length || 0})
@@ -8055,7 +8057,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </div>
             </div>
           ) : (isEmailSummarizer || executionResult.isEmailSummarizer) ? (
-            <div id="email-triage-deliverables" className="w-full animate-in fade-in duration-200">
+            <div id="email-triage-deliverables" className="w-full px-2 sm:px-4 md:px-6 py-2 animate-in fade-in duration-200">
               <EmailInboxTriageView
                 initialEmails={executionResult.emails || []}
                 connectedEmail={executionResult.connectedEmail || user?.email || 'Gmail'}

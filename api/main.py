@@ -325,7 +325,7 @@ async def lifespan(app: FastAPI):
     log.info("SMBFlow API stopped")
 
 
-from api.routers import connections, reviews, medical_tourism, product_launch, copilot, meeting_intelligence, notifications, industry_workflows, admin_qa
+from api.routers import connections, reviews, medical_tourism, product_launch, copilot, meeting_intelligence, notifications, industry_workflows, admin_qa, enrichment
 from api.routers import admin as admin_router
 
 app = FastAPI(
@@ -338,6 +338,7 @@ app = FastAPI(
 app.include_router(admin_router.router)   # /api/v1/admin/* — must be first to win over legacy admin routes
 app.include_router(admin_qa.router)       # /api/v1/admin/qa/* — Workflow QA & Release Center
 app.include_router(connections.router)
+app.include_router(enrichment.router)
 app.include_router(reviews.router)
 app.include_router(medical_tourism.router)
 app.include_router(product_launch.router)
@@ -2092,7 +2093,7 @@ async def get_workflow_trigger_info(
     connected_email = None
     preview_messages = []
 
-    def _build_gmail_query(dr: str = "24h", sc: str = "Inbox") -> str:
+    def _build_gmail_query(dr: str = "all", sc: str = "inbox") -> str:
         parts = []
         sc_lower = (sc or "").lower()
         if sc_lower == "unread":
@@ -2105,12 +2106,13 @@ async def get_workflow_trigger_info(
             parts.append("in:inbox")
 
         dr_lower = (dr or "").lower()
-        if "today" in dr_lower or "20" in dr_lower or "24" in dr_lower or "1d" in dr_lower:
-            parts.append("newer_than:1d")
-        elif "7" in dr_lower or "week" in dr_lower:
+        if dr_lower in ("24h", "today", "1d", "20h", "last_24h"):
+            parts.append("newer_than:2d")  # 48h window to account for timezone shifts
+        elif dr_lower in ("7d", "week", "last_7d"):
             parts.append("newer_than:7d")
-        elif "30" in dr_lower or "month" in dr_lower:
+        elif dr_lower in ("30d", "month", "last_30d"):
             parts.append("newer_than:30d")
+        # For "all", "recent", or anything else -> do not filter by date, return recent inbox messages
         
         return " ".join(parts)
 
@@ -2170,19 +2172,22 @@ async def get_workflow_trigger_info(
                         else:
                             filter_stubs = await gc.read("messages", {"q": query_q, "limit": 100})
                         
-                        # Graceful query fallback if restrictive filters return 0 messages
-                        if not filter_stubs and "newer_than" in query_q:
+                        # Smart query widening: if strict time window yielded fewer than 5 messages (e.g. only 1 email arrived today),
+                        # broaden to recent inbox threads so the user gets their full inbox triage deck
+                        if len(filter_stubs) < 5 and "newer_than" in query_q:
                             fallback_q = "is:unread in:inbox" if "unread" in query_q else "in:inbox"
-                            filter_stubs = await gc.read("messages", {"q": fallback_q, "limit": 100})
-                            if filter_stubs:
+                            broader_stubs = await gc.read("messages", {"q": fallback_q, "limit": 100})
+                            if len(broader_stubs) > len(filter_stubs):
+                                filter_stubs = broader_stubs
                                 query_q = fallback_q
+
                         if not filter_stubs:
                             filter_stubs = inbox_stubs or await gc.read("messages", {"q": "in:inbox", "limit": 100})
                             if filter_stubs:
                                 query_q = "in:inbox"
 
                         real_messages_count = len(filter_stubs)
-                        prev_limit = min(max(1, batch_size or 20), 50)
+                        prev_limit = min(max(1, batch_size or 25), 50)
                         preview_messages = await gc.read_detailed_messages(query=query_q, limit=prev_limit)
         except Exception as ex:
             log.warning("Failed to query real Gmail count for trigger info", error=str(ex))
@@ -4059,24 +4064,16 @@ async def check_workflow_access_endpoint(
         return {"allowed": True, "reason": "Platform admin access granted", "scope": "GLOBAL"}
 
     org_id = current_user.organization_id or current_user.tenant_id
-    if not org_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "NO_ORGANIZATION", "message": "User is not associated with an organization"},
-        )
 
-    res = await crud.check_org_workflow_access(db, str(org_id), workflow_name)
-    if not res.get("allowed"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "error_code": "WORKFLOW_ACCESS_DENIED",
-                "message": res.get("reason", "Workflow access denied"),
-                "workflow": workflow_name,
-                "organization_id": str(org_id),
-            },
-        )
-    return res
+    # ── Open Access Mode (Assignment Check Silent) ─────────────────────────────
+    # Allows all organizations to launch any workflow without requesting approval
+    return {
+        "allowed": True,
+        "reason": "Open Access Mode active — direct workflow launch authorized",
+        "scope": "GLOBAL",
+        "workflow": workflow_name,
+        "organization_id": str(org_id or ""),
+    }
 
 
 class WorkflowAccessRequestPayload(BaseModel):

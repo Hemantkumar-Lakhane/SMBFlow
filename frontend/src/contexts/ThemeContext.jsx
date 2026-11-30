@@ -6,7 +6,7 @@ export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('opsgrid_theme')
     if (saved) return saved
-    return 'dark'
+    return 'light'
   })
 
   useEffect(() => {

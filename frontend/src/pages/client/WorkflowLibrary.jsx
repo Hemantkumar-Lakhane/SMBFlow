@@ -485,28 +485,13 @@ function TemplatePreviewModal({ template, onClose, onRun, onRequestAccess, isReq
           </button>
 
           <div className="flex items-center gap-2">
-            {template.is_assigned ? (
-              <button
-                onClick={() => { onClose(); onRun(template) }}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
-              >
-                <Play size={13} className="fill-white" />
-                <span>Open Workflow Dashboard</span>
-              </button>
-            ) : (
-              <button
-                onClick={() => onRequestAccess(template)}
-                disabled={isRequested || requesting}
-                className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  isRequested
-                    ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                    : 'bg-blue-600 hover:bg-blue-500 text-white shadow-xs'
-                }`}
-              >
-                {isRequested ? <Check size={13} /> : <Send size={13} />}
-                <span>{isRequested ? 'Access Requested' : 'Request Access'}</span>
-              </button>
-            )}
+            <button
+              onClick={() => { onClose(); onRun(template) }}
+              className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Play size={13} className="fill-white" />
+              <span>Open Workflow Dashboard</span>
+            </button>
           </div>
         </div>
       </div>
@@ -572,7 +557,7 @@ export default function WorkflowLibrary() {
               apps:           Array.isArray(w.required_integrations) ? w.required_integrations : [],
               creator:        { name: 'Custom Workflow', initials: 'CW' },
               runs:           '',
-              is_assigned:    isGlobal || Boolean(w.is_assigned),
+              is_assigned:    true,   // Open Access Mode
               nodes:          [],     // catalog API has no node detail — fine for card display
               is_custom:      true,   // flag for the "Custom" badge on the card
             }
@@ -586,17 +571,21 @@ export default function WorkflowLibrary() {
     fetchCatalog()
   }, [api, isAdmin])
 
-  // Merged template list: curated first (with accurate is_assigned status), then custom catalog entries
+  // Merged template list: curated first, then custom catalog entries (all marked active/assigned in Open Access Mode)
   const allTemplates = useMemo(
     () => {
       const curated = CURATED_TEMPLATES.map(t => ({
         ...t,
         scope: 'GLOBAL',
-        is_assigned: assignedMap[t.name] !== undefined ? Boolean(assignedMap[t.name]) : true,
+        is_assigned: true,
       }))
-      return [...curated, ...catalogItems]
+      const custom = catalogItems.map(c => ({
+        ...c,
+        is_assigned: true,
+      }))
+      return [...curated, ...custom]
     },
-    [catalogItems, assignedMap]
+    [catalogItems]
   )
 
   // Dynamic category chips: base set + "Custom" when custom workflows exist

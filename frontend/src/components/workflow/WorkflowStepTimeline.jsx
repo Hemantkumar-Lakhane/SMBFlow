@@ -30,9 +30,8 @@ export default function WorkflowStepTimeline({
   return (
     <div className={`w-full overflow-x-auto ${className}`}>
       <div
-        className={`relative ${
-          compact ? 'min-w-[440px] py-2 px-3' : 'min-w-[660px] py-4 px-6'
-        }`}
+        className={`relative ${compact ? 'min-w-[440px] py-2 px-3' : 'min-w-[660px] py-4 px-6'
+          }`}
       >
         {/* ── 1. Top Step Indicator Badges (Step 1, Step 2...) ── */}
         <div className="flex items-center justify-between mb-2.5">
@@ -42,18 +41,15 @@ export default function WorkflowStepTimeline({
             return (
               <div
                 key={`label-${stepId}`}
-                className={`flex justify-center text-center ${
-                  compact ? 'w-10' : 'w-14'
-                }`}
+                className={`flex justify-center text-center ${compact ? 'w-10' : 'w-14'
+                  }`}
               >
                 <span
-                  className={`font-mono font-semibold transition-colors rounded-md ${
-                    compact ? 'text-[9px] px-1 py-0.5' : 'text-[10px] px-2 py-0.5'
-                  } ${
-                    isSelected
+                  className={`font-mono font-semibold transition-colors rounded-md ${compact ? 'text-[9px] px-1 py-0.5' : 'text-[10px] px-2 py-0.5'
+                    } ${isSelected
                       ? 'bg-purple-100 text-purple-900 dark:bg-purple-900/40 dark:text-purple-300'
                       : 'bg-stone-100 text-stone-500 dark:bg-[#182234] dark:text-slate-400'
-                  }`}
+                    }`}
                 >
                   {step.stepLabel || `Step ${idx + 1}`}
                 </span>
@@ -64,9 +60,8 @@ export default function WorkflowStepTimeline({
           {showOutcome && (
             <div className={`flex justify-center text-center ${compact ? 'w-10' : 'w-14'}`}>
               <span
-                className={`font-mono font-semibold rounded-md bg-stone-100 text-stone-500 dark:bg-[#182234] dark:text-slate-400 ${
-                  compact ? 'text-[9px] px-1 py-0.5' : 'text-[10px] px-2 py-0.5'
-                }`}
+                className={`font-mono font-semibold rounded-md bg-stone-100 text-stone-500 dark:bg-[#182234] dark:text-slate-400 ${compact ? 'text-[9px] px-1 py-0.5' : 'text-[10px] px-2 py-0.5'
+                  }`}
               >
                 Outcome
               </span>
@@ -100,25 +95,22 @@ export default function WorkflowStepTimeline({
               <div
                 key={`bead-${stepId}`}
                 onClick={isClickable ? () => onSelectStep(step, idx) : undefined}
-                className={`relative z-10 flex items-center justify-center shrink-0 ${
-                  compact ? 'w-10 h-10' : 'w-14 h-14'
-                } ${isClickable ? 'cursor-pointer group' : 'cursor-default'}`}
+                className={`relative z-10 flex items-center justify-center shrink-0 ${compact ? 'w-10 h-10' : 'w-14 h-14'
+                  } ${isClickable ? 'cursor-pointer group' : 'cursor-default'}`}
               >
                 {/* Node Circle */}
                 <div
-                  className={`rounded-full flex items-center justify-center transition-all duration-200 bg-white dark:bg-[#0f172a] shadow-md ${
-                    compact ? 'w-9 h-9' : 'w-12 h-12'
-                  } ${isClickable ? 'group-hover:scale-105' : ''} ${
-                    isFailed
+                  className={`rounded-full flex items-center justify-center transition-all duration-200 bg-white dark:bg-[#0f172a] shadow-md ${compact ? 'w-9 h-9' : 'w-12 h-12'
+                    } ${isClickable ? 'group-hover:scale-105' : ''} ${isFailed
                       ? 'border-2.5 border-red-500 shadow-red-500/20'
                       : isRunning
-                      ? 'border-2.5 border-purple-600 ring-4 ring-purple-500/30 animate-pulse'
-                      : isCompleted
-                      ? 'border-2.5 border-purple-600 dark:border-purple-500 shadow-purple-500/20'
-                      : isSelected
-                      ? 'border-2.5 border-purple-600 ring-4 ring-purple-500/20'
-                      : 'border-2 border-slate-300 dark:border-slate-700'
-                  }`}
+                        ? 'border-2.5 border-purple-600 ring-4 ring-purple-500/30 animate-pulse'
+                        : isCompleted
+                          ? 'border-2.5 border-purple-600 dark:border-purple-500 shadow-purple-500/20'
+                          : isSelected
+                            ? 'border-2.5 border-purple-600 ring-4 ring-purple-500/20'
+                            : 'border-2 border-slate-300 dark:border-slate-700'
+                    }`}
                   style={{
                     borderWidth: '2.5px',
                   }}
@@ -138,9 +130,8 @@ export default function WorkflowStepTimeline({
                 {/* Bottom-right Small Checkmark Badge */}
                 {isCompleted && !isFailed && !isRunning && (
                   <div
-                    className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#0f172a] ${
-                      compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
-                    }`}
+                    className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-purple-600 dark:bg-purple-500 text-white flex items-center justify-center shadow-xs border-2 border-white dark:border-[#0f172a] ${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                      }`}
                   >
                     <Check className={`${compact ? 'w-2 h-2' : 'w-2.5 h-2.5'} stroke-[3.5]`} />
                   </div>
@@ -152,20 +143,17 @@ export default function WorkflowStepTimeline({
           {/* Outcome Node */}
           {showOutcome && (
             <div
-              className={`relative z-10 flex items-center justify-center shrink-0 ${
-                compact ? 'w-10 h-10' : 'w-14 h-14'
-              }`}
+              className={`relative z-10 flex items-center justify-center shrink-0 ${compact ? 'w-10 h-10' : 'w-14 h-14'
+                }`}
             >
               <div
-                className={`rounded-full flex items-center justify-center transition-all duration-200 bg-white dark:bg-[#0f172a] shadow-md ${
-                  compact ? 'w-9 h-9' : 'w-12 h-12'
-                } ${
-                  anyFailed
+                className={`rounded-full flex items-center justify-center transition-all duration-200 bg-white dark:bg-[#0f172a] shadow-md ${compact ? 'w-9 h-9' : 'w-12 h-12'
+                  } ${anyFailed
                     ? 'border-2.5 border-red-500 bg-red-50/20 text-red-600'
                     : allCompleted
-                    ? 'border-2.5 border-emerald-500 bg-emerald-50/20 text-emerald-600 ring-4 ring-emerald-500/20'
-                    : 'border-2 border-slate-300 dark:border-slate-700 text-slate-400'
-                }`}
+                      ? 'border-2.5 border-emerald-500 bg-emerald-50/20 text-emerald-600 ring-4 ring-emerald-500/20'
+                      : 'border-2 border-slate-300 dark:border-slate-700 text-slate-400'
+                  }`}
                 style={{ borderWidth: '2.5px' }}
               >
                 {anyFailed ? (
@@ -205,8 +193,8 @@ export default function WorkflowStepTimeline({
                     {isRunning
                       ? 'Running...'
                       : isCompleted
-                      ? 'Completed'
-                      : step.subtitle || step.desc || 'Verified'}
+                        ? 'Completed'
+                        : step.subtitle || step.desc || 'Verified'}
                   </p>
                 )}
               </div>
@@ -215,14 +203,12 @@ export default function WorkflowStepTimeline({
 
           {showOutcome && (
             <div
-              className={`flex flex-col items-center text-center ${
-                compact ? 'w-16 -mx-3' : 'w-24 -mx-5'
-              }`}
+              className={`flex flex-col items-center text-center ${compact ? 'w-16 -mx-3' : 'w-24 -mx-5'
+                }`}
             >
               <p
-                className={`font-bold ${compact ? 'text-[9px]' : 'text-xs'} ${
-                  anyFailed ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
-                }`}
+                className={`font-bold ${compact ? 'text-[9px]' : 'text-xs'} ${anyFailed ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
               >
                 {anyFailed ? 'Attention' : 'Done'}
               </p>
