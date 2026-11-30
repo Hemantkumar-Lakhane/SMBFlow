@@ -798,40 +798,40 @@ export default function ProductLaunchDeliverablesView({
             {/* Interactive Card Deck Center */}
             <div className="relative w-full flex-1 flex items-center justify-center my-auto min-h-[460px] py-3">
               
-              {/* Left Swipe Wing (Revise / Draft) */}
-              <div
-                onClick={triggerSwipeLeft}
-                className={`hidden xl:flex absolute -left-12 2xl:-left-16 z-30 transition-all cursor-pointer flex-col items-center justify-center p-3 rounded-2xl border shadow-xs select-none ${
-                  leftOpacity > 0.4
-                    ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
-                    : 'bg-rose-50/90 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/40 hover:scale-105'
-                }`}
-                style={{ opacity: Math.max(0.7, leftOpacity) }}
-              >
-                <ArrowLeft className="w-4 h-4 mb-1 text-rose-500" />
-                <RotateCcw className="w-4 h-4 text-rose-600 dark:text-rose-400 mb-1" />
-                <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300">Revise / Draft</span>
-                <span className="text-[9px] text-rose-500 dark:text-rose-400 font-medium whitespace-nowrap">(Swipe Left)</span>
-              </div>
+              {/* Stacked Card Deck Wrapper: width-constrained so wings flank the card with ample margin */}
+              <div className="relative w-full max-w-[560px] lg:max-w-[580px] mx-auto flex items-center justify-center">
 
-              {/* Right Swipe Wing (Schedule Post) */}
-              <div
-                onClick={triggerSwipeRight}
-                className={`hidden xl:flex absolute -right-12 2xl:-right-16 z-30 transition-all cursor-pointer flex-col items-center justify-center p-3 rounded-2xl border shadow-xs select-none ${
-                  rightOpacity > 0.4
-                    ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
-                    : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-900/40 hover:scale-105'
-                }`}
-                style={{ opacity: Math.max(0.7, rightOpacity) }}
-              >
-                <ArrowRight className="w-4 h-4 mb-1 text-emerald-500" />
-                <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-1" />
-                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Schedule Post</span>
-                <span className="text-[9px] text-emerald-500 dark:text-emerald-400 font-medium whitespace-nowrap">(Swipe Right)</span>
-              </div>
+                {/* Left Swipe Wing (Revise / Draft) - directly flanking the card */}
+                <div
+                  onClick={triggerSwipeLeft}
+                  className={`hidden sm:flex absolute -left-16 lg:-left-20 top-1/2 -translate-y-1/2 z-30 transition-all cursor-pointer flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border shadow-xs select-none ${
+                    leftOpacity > 0.4
+                      ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
+                      : 'bg-rose-50/90 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/40 hover:scale-105'
+                  }`}
+                  style={{ opacity: Math.max(0.7, leftOpacity) }}
+                >
+                  <ArrowLeft className="w-4 h-4 mb-1 text-rose-500" />
+                  <RotateCcw className="w-4 h-4 text-rose-600 dark:text-rose-400 mb-1" />
+                  <span className="text-[10px] sm:text-[11px] font-bold text-rose-700 dark:text-rose-300">Revise / Draft</span>
+                  <span className="text-[8px] sm:text-[9px] text-rose-500 dark:text-rose-400 font-medium whitespace-nowrap">(Swipe Left)</span>
+                </div>
 
-              {/* Stacked Card Deck Wrapper: active card in flow, background cards inset-0 */}
-              <div className="relative w-full max-w-xl lg:max-w-2xl mx-auto flex items-center justify-center">
+                {/* Right Swipe Wing (Schedule Post) - directly flanking the card */}
+                <div
+                  onClick={triggerSwipeRight}
+                  className={`hidden sm:flex absolute -right-16 lg:-right-20 top-1/2 -translate-y-1/2 z-30 transition-all cursor-pointer flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border shadow-xs select-none ${
+                    rightOpacity > 0.4
+                      ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
+                      : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-900/40 hover:scale-105'
+                  }`}
+                  style={{ opacity: Math.max(0.7, rightOpacity) }}
+                >
+                  <ArrowRight className="w-4 h-4 mb-1 text-emerald-500" />
+                  <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-1" />
+                  <span className="text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Schedule Post</span>
+                  <span className="text-[8px] sm:text-[9px] text-emerald-500 dark:text-emerald-400 font-medium whitespace-nowrap">(Swipe Right)</span>
+                </div>
 
                 {/* Stacked Background Card 3 (Lowest) - perfectly aligned, no tilt */}
                 {thirdPost && (
