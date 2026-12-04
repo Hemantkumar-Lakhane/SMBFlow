@@ -16,11 +16,12 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
 import { formatISTDateTime } from '../../utils/helpers'
 import { timeAgo, truncate } from '../../utils/helpers'
+import ToolLogo from '../../components/common/ToolLogo'
 
 const POLL_MS = 45000
 
 export default function EscalationsPage() {
-  const { api } = useAuth()
+  const { api, user } = useAuth()
   const { subscribe } = useWebSocket()
   const navigate = useNavigate()
 
@@ -218,6 +219,10 @@ export default function EscalationsPage() {
 
       const targetRunId = item.instance_id || item.run_id || payload.instance_id || payload.run_id || item.id
       const itemExpiresAt = item.expires_at || payload.expires_at || (item.created_at ? new Date(new Date(item.created_at).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString() : null)
+      const launchPlat = (payload.platform || '').toLowerCase()
+      const resolvedToolLogo = isProductLaunch
+        ? (launchPlat.includes('instagram') ? 'instagram' : launchPlat.includes('linkedin') ? 'linkedin' : (launchPlat.includes('x') || launchPlat.includes('twitter')) ? 'twitter' : (launchPlat.includes('news') || launchPlat.includes('email')) ? 'gmail' : 'rocket')
+        : (isDraft ? 'gmail' : (isMeeting ? 'google_meet' : 'gmail'))
 
       list.push({
         id: item.id || item.escalation_id,
@@ -228,6 +233,7 @@ export default function EscalationsPage() {
         workflowTitle: isProductLaunch ? 'Product Launch Sprint' : (isMeeting ? 'Meeting Intelligence & Follow-up' : (item.workflow_name ? item.workflow_name.replace(/_/g, ' ') : 'Gmail Triage & Summarizer')),
         type: isProductLaunch ? 'product_launch' : (isDraft ? 'followup_email_draft' : (isMeeting ? 'meeting_action' : 'email_triage')),
         icon: isProductLaunch ? Rocket : (isDraft ? Mail : (isMeeting ? Calendar : Mail)),
+        toolLogo: resolvedToolLogo,
         title: itemTitle,
         subtitle: itemSubtitle,
         badgeText: isProductLaunch ? (payload.platform ? `${payload.platform} Post` : 'Product Launch Post') : (isDraft ? 'Follow-up Email Draft' : (isOurCmt ? 'Our Commitment' : isContactCmt ? 'Waiting on Contact' : isAiSugg ? 'AI Suggestion' : (isMeeting ? 'Meeting Action' : null))),
@@ -283,6 +289,7 @@ export default function EscalationsPage() {
           workflowTitle: 'Product Launch Sprint',
           type: 'product_launch',
           icon: Rocket,
+          toolLogo: 'rocket',
           title: `Product Launch Campaign: ${prodName}`,
           subtitle: `${run.posts?.length || 4} Social Posts & ${run.visuals?.length || 3} Visual Assets Staged`,
           reason: `Autonomous campaign generation completed. Review posts, generated images, and schedule to Google Calendar.`,
@@ -333,6 +340,7 @@ export default function EscalationsPage() {
           workflowTitle: 'Email Summarizer',
           type: 'email_triage',
           icon: Mail,
+          toolLogo: 'gmail',
           title: `Inbox Triage & Executive Briefing: ${connectedAddr}`,
           subtitle: `${scannedCount} Threads Scanned • ${urgentCount} Urgent • ${draftsCount} Drafts Prepared`,
           reason: run.executiveBriefing || `AI inbox intelligence scan completed for ${connectedAddr}. ${scannedCount} threads evaluated, classification applied, and ${draftsCount} draft replies prepared for human-in-the-loop review.`,
@@ -751,8 +759,12 @@ export default function EscalationsPage() {
                     className="p-4 rounded-xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:border-slate-300 dark:hover:border-slate-700"
                   >
                     <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 shrink-0 mt-0.5">
-                        <IconComponent className="w-4 h-4" />
+                      <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#182234] border border-slate-200 dark:border-[#233048] flex items-center justify-center text-blue-600 shrink-0 mt-0.5 shadow-2xs">
+                        {item.toolLogo ? (
+                          <ToolLogo name={item.toolLogo} className="w-5 h-5" />
+                        ) : (
+                          <IconComponent className="w-4 h-4" />
+                        )}
                       </div>
 
                       <div className="space-y-1 min-w-0">

@@ -15,7 +15,6 @@ import {
   ChevronUp,
   Sliders,
   Calendar,
-  Sparkles,
   Download,
   RefreshCw,
   Loader2,
@@ -70,6 +69,7 @@ export default function ProductLaunchDeliverablesView({
   onNavigateToActionCenter,
   calendarSyncResult = null,
   schedulingCalendar = false,
+  onSchedulePostInIsolate,
   onScheduleToGoogleCalendar,
   onOpenAllCalendarTabs,
   onDownloadAsset,
@@ -134,8 +134,9 @@ export default function ProductLaunchDeliverablesView({
   const [showPreviewModal, setShowPreviewModal] = useState(false)
 
   // Schedule Modal Inputs (Swipe Right)
-  const [selectedChannelsToPost, setSelectedChannelsToPost] = useState([])
-  const [customScheduleTime, setCustomScheduleTime] = useState('')
+  const [selectedChannelsToPost, setSelectedChannelsToPost] = useState(['Google Calendar'])
+  const [customScheduleDate, setCustomScheduleDate] = useState('')
+  const [customScheduleTime, setCustomScheduleTime] = useState('09:00')
   const [directPosting, setDirectPosting] = useState(false)
 
   // Revise Modal Inputs (Swipe Left)
@@ -328,10 +329,20 @@ export default function ProductLaunchDeliverablesView({
   // ── Trigger Actions ────────────────────────────────────────────────────────
   const triggerSwipeRight = () => {
     if (!activePost) return
-    // Prepare channels for schedule modal
-    const initialChan = [activePost.platform || 'LinkedIn', 'Google Calendar']
-    setSelectedChannelsToPost(Array.from(new Set(initialChan)))
-    setCustomScheduleTime(activePost.scheduledTime || `${formatDateReadable ? formatDateReadable(formData.date) : 'Launch Day'} • 9:00 AM`)
+    const p = (activePost.platform || '').toLowerCase()
+    const mappedPlat = p.includes('insta')
+      ? 'Instagram'
+      : (p.includes('twitter') || p === 'x' || p.includes('x /'))
+        ? 'X / Twitter'
+        : p.includes('youtube')
+          ? 'YouTube'
+          : (p.includes('news') || p.includes('mail'))
+            ? 'Newsletter'
+            : 'LinkedIn'
+    setSelectedChannelsToPost([mappedPlat, 'Google Calendar'])
+    const defaultDate = activePost.scheduledDate || formData.date || new Date(Date.now() + 86400000).toISOString().split('T')[0]
+    setCustomScheduleDate(String(defaultDate).slice(0, 10))
+    setCustomScheduleTime('09:00')
     setShowScheduleModal(true)
     setDragOffset({ x: 0, y: 0 })
   }
@@ -349,26 +360,48 @@ export default function ProductLaunchDeliverablesView({
     if (!activePost) return
     setDirectPosting(true)
 
+    const formattedDisplayTime = `${customScheduleDate || 'Launch Day'} • ${customScheduleTime || '09:00'}`
     const prevPost = { ...activePost }
     const updatedPost = {
       ...activePost,
-      status: 'Scheduled',
-      scheduledTime: customScheduleTime,
+      status: 'Scheduled in Isolate',
+      scheduledDate: customScheduleDate || activePost.scheduledDate,
+      scheduledTime: formattedDisplayTime,
       scheduledChannels: selectedChannelsToPost,
+    }
+
+    try {
+      if (!onSchedulePostInIsolate) throw new Error('Scheduling is unavailable. Please refresh and try again.')
+      await onSchedulePostInIsolate({
+        approvalId: activePost.approval_id,
+        date: customScheduleDate,
+        time: customScheduleTime,
+        platform: activePost.platform,
+      })
+    } catch (err) {
+      setDirectPosting(false)
+      showToast(err?.response?.data?.detail || err?.message || 'Could not save this post to the Isolate schedule.')
+      return
     }
 
     // Save to Undo Stack
     setUndoStack(prev => [{ type: 'schedule', post: prevPost, index: currentIndex }, ...prev])
 
-    // Update in posts state
+    // Update both local posts state and parent executionResult so Schedule tab & history stay synced
     setPosts(prev => prev.map(p => p.id === activePost.id ? updatedPost : p))
+    if (setExecutionResult) {
+      setExecutionResult(prev => prev ? {
+        ...prev,
+        posts: (prev.posts || []).map((p, i) => ((p.id || `post-${i}`) === activePost.id ? updatedPost : p)),
+      } : prev)
+    }
 
     // Record activity log
     setActivityLogs(prev => [
       {
         id: Date.now(),
         action: 'Post Scheduled',
-        detail: `Scheduled ${activePost.platform} deliverable across: ${selectedChannelsToPost.join(', ')}`,
+        detail: `Saved ${activePost.platform} post to the Isolate schedule for ${formattedDisplayTime}`,
         timestamp: 'Just now',
         type: 'success',
         platform: activePost.platform,
@@ -376,16 +409,22 @@ export default function ProductLaunchDeliverablesView({
       ...prev,
     ])
 
-    // Google Calendar 1-Click sync if selected
+    // Google Calendar sync ONLY for this specific post at the selected date & time
     if (selectedChannelsToPost.includes('Google Calendar') && onScheduleToGoogleCalendar) {
       try {
-        await onScheduleToGoogleCalendar()
+        await onScheduleToGoogleCalendar({
+          postIds: [activePost.id],
+          customDate: customScheduleDate,
+          customTime: customScheduleTime,
+        })
       } catch (_) {}
     }
 
     setDirectPosting(false)
     setShowScheduleModal(false)
-    showToast(`✓ Staged & scheduled to ${selectedChannelsToPost.join(', ')}!`)
+    showToast(activePost.platform === 'YouTube'
+      ? `Saved to Isolate for ${formattedDisplayTime}. Upload and schedule the video in YouTube Studio.`
+      : `Saved ${activePost.platform} post to Isolate for ${formattedDisplayTime}.`)
 
     // Smoothly animate card and advance
     setSwipeDirection('right')
@@ -497,17 +536,17 @@ export default function ProductLaunchDeliverablesView({
   }, [posts])
 
   const pendingCount = useMemo(() => {
-    return posts.filter(p => p.status === 'Ready for Review').length
+    return posts.filter(p => !String(p.status || '').toLowerCase().startsWith('scheduled')).length
   }, [posts])
 
   return (
-    <div className="min-h-full flex flex-col bg-[#faf8f5] dark:bg-[#0d1017] text-stone-900 dark:text-slate-100 font-sans transition-colors rounded-3xl overflow-hidden border border-slate-200/80 dark:border-[#1e2a3f] shadow-sm">
+    <div className="w-full flex flex-col md:h-[calc(100vh-135px)] md:min-h-[560px] md:max-h-[760px] bg-[#faf8f5] dark:bg-[#0d1017] text-stone-900 dark:text-slate-100 font-sans transition-colors rounded-3xl overflow-hidden border border-slate-200/80 dark:border-[#1e2a3f] shadow-sm">
       
       {/* ── Top Header Bar (Matching Email Summarizer) ── */}
-      <div className="bg-white dark:bg-[#121826] border-b border-slate-200 dark:border-[#1e2a3f] px-5 sm:px-8 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#121826] border-b border-slate-200 dark:border-[#1e2a3f] px-5 sm:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
-            <Sparkles className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
+            <Rocket className="w-4.5 h-4.5" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -615,15 +654,15 @@ export default function ProductLaunchDeliverablesView({
 
       {/* ── Toast Notification Bar ── */}
       {toastMessage && (
-        <div className="bg-blue-600 text-white text-xs font-semibold px-4 py-2 text-center shadow-md animate-in fade-in flex items-center justify-center gap-2">
-          <Sparkles className="w-3.5 h-3.5" />
+        <div className="bg-blue-600 text-white text-xs font-semibold px-4 py-2 text-center shadow-md animate-in fade-in flex items-center justify-center gap-2 shrink-0">
+          <CheckCircle2 className="w-3.5 h-3.5" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* ── TAB 1: CAMPAIGN & REVIEW (2-Column Exact Layout from Reference) ── */}
+      {/* ── TAB 1: CAMPAIGN & REVIEW (2-Column Layout) ── */}
       {activeTab === 'review' && (
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-[640px]">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           
           {/* Left Column: Deliverables Queue Feeder */}
           <div className="w-full md:w-80 lg:w-96 shrink-0 h-full border-r border-slate-200 dark:border-[#1e2a3f] bg-white dark:bg-[#121826] flex flex-col">
@@ -719,7 +758,7 @@ export default function ProductLaunchDeliverablesView({
                           </span>
                         </div>
                         <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold ${
-                          post.status === 'Scheduled'
+                          String(post.status || '').toLowerCase().startsWith('scheduled')
                             ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                             : post.status === 'Draft'
                             ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
@@ -752,7 +791,7 @@ export default function ProductLaunchDeliverablesView({
           </div>
 
           {/* Right Column: AI Campaign Review Card Deck */}
-          <div className="flex-1 flex flex-col bg-slate-50/50 dark:bg-[#0c121e] overflow-y-auto p-4 sm:p-6 lg:p-7 justify-between">
+          <div className="flex-1 min-h-0 flex flex-col bg-slate-50/50 dark:bg-[#0c121e] overflow-y-auto p-4 sm:p-5">
             
             {/* Review Deck Header Sub-bar */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-[#1e2a3f]">
@@ -797,42 +836,38 @@ export default function ProductLaunchDeliverablesView({
             </div>
 
             {/* Interactive Card Deck Center */}
-            <div className="relative w-full flex-1 flex items-center justify-center my-auto min-h-[460px] py-3">
+            <div className="relative w-full flex-1 flex items-center justify-center py-3">
               
-              {/* Stacked Card Deck Wrapper: width-constrained so wings flank the card with ample margin */}
-              <div className="relative w-full max-w-[560px] lg:max-w-[580px] mx-auto flex items-center justify-center">
+              {/* Stacked Card Deck Wrapper */}
+              <div className="relative w-full max-w-[540px] lg:max-w-[560px] mx-auto flex items-center justify-center">
 
-                {/* Left Swipe Wing (Revise / Draft) - directly flanking the card */}
-                <div
+                {/* Left Swipe Arrow (Revise / Draft) */}
+                <button
+                  type="button"
                   onClick={triggerSwipeLeft}
-                  className={`hidden sm:flex absolute -left-16 lg:-left-20 top-1/2 -translate-y-1/2 z-30 transition-all cursor-pointer flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border shadow-xs select-none ${
+                  title="Revise / Draft (Swipe Left)"
+                  className={`hidden sm:flex absolute -left-12 lg:-left-14 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full border items-center justify-center transition-all cursor-pointer shadow-xs ${
                     leftOpacity > 0.4
-                      ? 'bg-rose-500 text-white border-rose-600 shadow-lg scale-105'
-                      : 'bg-rose-50/90 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200/80 dark:border-rose-900/40 hover:scale-105'
+                      ? 'bg-rose-500 text-white border-rose-600 scale-110 shadow-md'
+                      : 'bg-white/90 dark:bg-[#151c2a] text-rose-500 border-slate-200 dark:border-[#233048] hover:border-rose-300 hover:scale-105'
                   }`}
-                  style={{ opacity: Math.max(0.7, leftOpacity) }}
                 >
-                  <ArrowLeft className="w-4 h-4 mb-1 text-rose-500" />
-                  <RotateCcw className="w-4 h-4 text-rose-600 dark:text-rose-400 mb-1" />
-                  <span className="text-[10px] sm:text-[11px] font-bold text-rose-700 dark:text-rose-300">Revise / Draft</span>
-                  <span className="text-[8px] sm:text-[9px] text-rose-500 dark:text-rose-400 font-medium whitespace-nowrap">(Swipe Left)</span>
-                </div>
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
 
-                {/* Right Swipe Wing (Schedule Post) - directly flanking the card */}
-                <div
+                {/* Right Swipe Arrow (Schedule Post) */}
+                <button
+                  type="button"
                   onClick={triggerSwipeRight}
-                  className={`hidden sm:flex absolute -right-16 lg:-right-20 top-1/2 -translate-y-1/2 z-30 transition-all cursor-pointer flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border shadow-xs select-none ${
+                  title="Schedule Post (Swipe Right)"
+                  className={`hidden sm:flex absolute -right-12 lg:-right-14 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full border items-center justify-center transition-all cursor-pointer shadow-xs ${
                     rightOpacity > 0.4
-                      ? 'bg-emerald-500 text-white border-emerald-600 shadow-lg scale-105'
-                      : 'bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200/80 dark:border-emerald-900/40 hover:scale-105'
+                      ? 'bg-emerald-500 text-white border-emerald-600 scale-110 shadow-md'
+                      : 'bg-white/90 dark:bg-[#151c2a] text-emerald-500 border-slate-200 dark:border-[#233048] hover:border-emerald-300 hover:scale-105'
                   }`}
-                  style={{ opacity: Math.max(0.7, rightOpacity) }}
                 >
-                  <ArrowRight className="w-4 h-4 mb-1 text-emerald-500" />
-                  <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mb-1" />
-                  <span className="text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Schedule Post</span>
-                  <span className="text-[8px] sm:text-[9px] text-emerald-500 dark:text-emerald-400 font-medium whitespace-nowrap">(Swipe Right)</span>
-                </div>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
 
                 {/* Stacked Background Card 3 (Lowest) - perfectly aligned, no tilt */}
                 {thirdPost && (
@@ -886,7 +921,7 @@ export default function ProductLaunchDeliverablesView({
                               {activePost.platform} Deliverable
                             </h4>
                             <span className={`text-[9px] sm:text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
-                              activePost.status === 'Scheduled'
+                              String(activePost.status || '').toLowerCase().startsWith('scheduled')
                                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                 : activePost.status === 'Draft'
                                 ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
@@ -928,6 +963,12 @@ export default function ProductLaunchDeliverablesView({
                       </div>
                     </div>
 
+                    {activePost.platform === 'YouTube' && (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg px-3 py-2">
+                        This schedules the deliverable in Isolate only. Upload the video and set its publish time in YouTube Studio.
+                      </p>
+                    )}
+
                     {/* Visual Asset Preview (if available) */}
                     {activeVisual?.url && (
                       <div className="mb-3 rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-[#233048] h-36 sm:h-44 w-full relative group no-drag">
@@ -938,7 +979,7 @@ export default function ProductLaunchDeliverablesView({
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2.5 sm:p-3">
                           <span className="text-[10px] sm:text-[11px] text-white/90 font-medium font-mono drop-shadow-sm">
-                            {activeVisual.role || 'ImageRouter Commercial Visual'}
+                            {activeVisual.role || 'Campaign Visual'}
                           </span>
                           {onDownloadAsset && (
                             <button
@@ -1083,7 +1124,7 @@ export default function ProductLaunchDeliverablesView({
         <div className="flex-1 p-6 sm:p-8 overflow-y-auto space-y-6">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">ImageRouter Studio Assets</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">Campaign Visual Assets</h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 {visuals.length} photorealistic assets synthesized for your multi-channel launch campaign.
               </p>
@@ -1221,13 +1262,32 @@ export default function ProductLaunchDeliverablesView({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {Array.isArray(post.scheduledChannels) && post.scheduledChannels.length > 0 && (
+                    <div className="hidden sm:flex items-center gap-1">
+                      {post.scheduledChannels.slice(0, 3).map(ch => (
+                        <span key={ch} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#182234] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#233048]">
+                          {ch}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full font-bold ${
-                    post.status === 'Scheduled'
+                    String(post.status || '').toLowerCase().startsWith('scheduled')
                       ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                       : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
                   }`}>
                     {post.status}
                   </span>
+                  {onDirectPost && (
+                    <button
+                      type="button"
+                      onClick={() => onDirectPost(post, idx)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#182234] hover:border-blue-400 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                      title="Copy caption, download visual, and open platform"
+                    >
+                      Publish
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -1318,19 +1378,19 @@ export default function ProductLaunchDeliverablesView({
               </p>
             </div>
 
-            {/* "Where to Post" Channels Checklist */}
+            {/* Destinations Checklist */}
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <span>Select Publishing Destinations:</span>
+              <label className="text-xs font-bold text-slate-900 dark:text-white">
+                Select Channels & Calendar:
               </label>
 
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { id: 'LinkedIn', label: 'LinkedIn', tool: 'linkedin' },
                   { id: 'Instagram', label: 'Instagram', tool: 'instagram' },
-                  { id: 'Twitter (X)', label: 'X / Twitter', tool: 'twitter' },
-                  { id: 'YouTube', label: 'YouTube Community', tool: 'youtube' },
-                  { id: 'Newsletter', label: 'Newsletter', tool: 'email' },
+                  { id: 'X / Twitter', label: 'X / Twitter', tool: 'twitter' },
+                  { id: 'YouTube', label: 'YouTube', tool: 'youtube' },
+                  { id: 'Newsletter', label: 'Newsletter', tool: 'gmail' },
                   { id: 'Google Calendar', label: 'Google Calendar', tool: 'calendar' },
                 ].map((ch) => {
                   const isChecked = selectedChannelsToPost.includes(ch.id)
@@ -1350,7 +1410,7 @@ export default function ProductLaunchDeliverablesView({
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <ToolLogo name={ch.tool} className="w-3.5 h-3.5 shrink-0" />
+                        <ToolLogo name={ch.tool} className="w-4 h-4 shrink-0" />
                         <span>{ch.label}</span>
                       </div>
                       <div className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${
@@ -1362,20 +1422,36 @@ export default function ProductLaunchDeliverablesView({
                   )
                 })}
               </div>
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Queues this post in your Schedule tab for the selected channels. Google Calendar creates 1 reminder event for this post; use Publish in Schedule to open each platform with your copy and visual ready.
+              </p>
             </div>
 
-            {/* Scheduled Date/Time Input */}
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-900 dark:text-white">
-                Scheduled Publishing Date & Time:
-              </label>
-              <input
-                type="text"
-                value={customScheduleTime}
-                onChange={(e) => setCustomScheduleTime(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#223049] rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-blue-500"
-                placeholder="e.g. Dec 13, 2026 • 9:00 AM"
-              />
+            {/* Scheduled Date & Time Inputs */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-900 dark:text-white">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  value={customScheduleDate}
+                  onChange={(e) => setCustomScheduleDate(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#223049] rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-blue-500"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-900 dark:text-white">
+                  Time
+                </label>
+                <input
+                  type="time"
+                  value={customScheduleTime}
+                  onChange={(e) => setCustomScheduleTime(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#223049] rounded-xl px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-blue-500"
+                />
+              </div>
             </div>
 
             {/* Action Buttons */}
@@ -1394,7 +1470,7 @@ export default function ProductLaunchDeliverablesView({
                 className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all cursor-pointer flex items-center gap-1.5"
               >
                 {directPosting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Calendar className="w-3.5 h-3.5" />}
-                <span>Confirm & Schedule to {selectedChannelsToPost.length} Channel{selectedChannelsToPost.length === 1 ? '' : 's'}</span>
+                <span>Confirm & Schedule ({selectedChannelsToPost.length})</span>
               </button>
             </div>
 

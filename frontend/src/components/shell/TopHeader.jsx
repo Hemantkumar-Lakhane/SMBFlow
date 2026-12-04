@@ -43,22 +43,9 @@ const routeLabels = {
   audit:               'Audit Log',
 }
 
-function WSDot({ status }) {
-  const isLive = status === 'connected'
-  return (
-    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 shrink-0">
-      <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 capitalize hidden sm:inline">
-        {isLive ? 'Live Sync' : 'Syncing'}
-      </span>
-    </div>
-  )
-}
-
 export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollapsed = false }) {
   const location = useLocation()
   const { user, isAdmin } = useAuth()
-  const { status } = useWebSocket()
   const { theme, toggle, isDark } = useTheme()
 
   const parts = location.pathname.split('/').filter(Boolean)
@@ -131,8 +118,6 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollaps
         >
           {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
         </button>
-
-        <WSDot status={status} />
 
         {/* Clickable Profile Avatar */}
         <Link

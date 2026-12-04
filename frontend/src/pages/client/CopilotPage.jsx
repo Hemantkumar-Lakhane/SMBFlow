@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Send, Activity, Bot, ArrowRight, Play, CheckCircle2,
   Clock, ChevronDown, ChevronRight, Inbox, ShieldAlert,
@@ -18,7 +18,16 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import ToolLogo from '../../components/common/ToolLogo'
 import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
+import CopilotEmailOutputCard from '../../components/copilot/CopilotEmailOutputCard'
+import CopilotProductLaunchCard from '../../components/copilot/CopilotProductLaunchCard'
 import { formatISTTime } from '../../utils/helpers'
+import {
+  getChatSessionById,
+  getActiveSessionId,
+  saveChatSession,
+  setActiveSessionId,
+  deriveChatTitle,
+} from '../../utils/chatHistory'
 
 // ── Workflow Templates ────────────────────────────────────────────────────────
 // ── Active Workflow Templates — Email Summarizer, Product Launch, Meeting Intel ─
@@ -501,11 +510,6 @@ function CanvasPreview({ template }) {
               {template.label}
             </span>
           </div>
-
-          <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-slate-400 font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span className="text-stone-600 dark:text-slate-300 font-semibold">{template.nodes?.length || 0} Steps</span>
-          </div>
         </div>
 
         {/* Clean Horizontal Step-by-Step Bead Timeline */}
@@ -800,11 +804,6 @@ function NodeExecutionPipeline({ nodes }) {
             Workflow Steps
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 rounded-full font-semibold">
-            {nodes.length} Steps Ready
-          </span>
-        </div>
       </div>
 
       {/* Horizontal Circular Bead Timeline (Matches Landing Page) */}
@@ -873,14 +872,17 @@ function NodeExecutionPipeline({ nodes }) {
 // ── Main Copilot / Assistant Page Component ───────────────────────────────────
 export default function CopilotPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user, api } = useAuth()
 
+  const [sessionId, setSessionId] = useState(() => `chat_${Date.now()}`)
   const [selectedTemplate, setSelectedTemplate] = useState(TEMPLATES[0])
   const [hoveredTemplate, setHoveredTemplate] = useState(null)
   const [promptText, setPromptText] = useState('')
   const [hasStartedConversation, setHasStartedConversation] = useState(false)
   const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(false)
+  const [loadingStatus, setLoadingStatus] = useState('Preparing workflow and running steps...')
   const [insights, setInsights] = useState(null)
   const [dynamicData, setDynamicData] = useState(null)
 
@@ -993,6 +995,45 @@ export default function CopilotPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
+
+  // Sync chat session from URL (?session=... or ?new=...) or restore last active session
+  useEffect(() => {
+    const reqNew = searchParams.get('new')
+    const reqSession = searchParams.get('session')
+
+    if (reqNew) {
+      const freshId = `chat_${Date.now()}`
+      setSessionId(freshId)
+      setMessages([])
+      setHasStartedConversation(false)
+      setActiveSessionId(user?.id, null)
+      setSearchParams({}, { replace: true })
+      return
+    }
+
+    const targetId = reqSession || getActiveSessionId(user?.id)
+    if (targetId) {
+      const saved = getChatSessionById(user?.id, targetId)
+      if (saved && Array.isArray(saved.messages) && saved.messages.length > 0) {
+        setSessionId(saved.id)
+        setMessages(saved.messages)
+        setHasStartedConversation(true)
+        setActiveSessionId(user?.id, saved.id)
+      }
+    }
+  }, [searchParams, user?.id])
+
+  // Auto-save full conversation & workflow outputs to Recents history
+  useEffect(() => {
+    if (messages.length > 0 && sessionId) {
+      saveChatSession(user?.id, {
+        id: sessionId,
+        title: deriveChatTitle(messages),
+        updatedAt: new Date().toISOString(),
+        messages,
+      })
+    }
+  }, [messages, sessionId, user?.id])
 
   useEffect(() => {
     api.get('/copilot/insights')
@@ -1212,6 +1253,221 @@ export default function CopilotPage() {
     setPromptText(tpl.prompt)
   }
 
+  function isProductLaunchIntent(text = '') {
+    const t = text.toLowerCase()
+    return (
+      t.includes('product launch') ||
+      t.includes('launch sprint') ||
+      t.includes('launch a multi-channel') ||
+      (t.includes('launch') && (t.includes('campaign') || t.includes('product') || t.includes('social posts')))
+    )
+  }
+
+  function isEmailSummarizerIntent(text = '') {
+    const t = text.toLowerCase()
+    if (t.includes('how do i connect') || t.includes('how to connect')) return false
+    return (
+      (t.includes('gmail') && (t.includes('scan') || t.includes('inbox') || t.includes('summar') || t.includes('triage') || t.includes('draft') || t.includes('categor') || t.includes('check') || t.includes('fetch') || t.includes('read'))) ||
+      t.includes('email summariz') ||
+      (t.includes('email') && t.includes('categorize') && t.includes('priority'))
+    )
+  }
+
+  async function runEmailSummarizerInChat(rawQuery) {
+    const q = rawQuery.toLowerCase()
+    const dateRange = (q.includes('24 hour') || q.includes('24h') || q.includes('today'))
+      ? '24h'
+      : (q.includes('7 day') || q.includes('7d') || q.includes('last week'))
+        ? '7d'
+        : 'all'
+
+    setLoadingStatus('Connecting to Gmail and fetching recent threads...')
+    const triggerInfo = await api.get(`/workflows/email_summarizer/trigger-info?scope=inbox&batch_size=25&date_range=${dateRange}`)
+
+    if (!triggerInfo?.real_gmail_connected) {
+      return {
+        id: String(Date.now() + 1),
+        role: 'assistant',
+        content: 'Google Workspace / Gmail is not connected yet. Connect your Gmail account in Integrations to scan your inbox and prepare draft replies.',
+        action_cta: { label: 'Connect Gmail in Integrations', to: '/integrations' },
+        is_completed: true,
+        timestamp: formatISTTime(new Date()),
+      }
+    }
+
+    if (triggerInfo?.real_gmail_status === 'reauth_required' || triggerInfo?.real_gmail_error) {
+      const detail = triggerInfo?.real_gmail_error || 'Gmail authorization needs to be refreshed.'
+      return {
+        id: String(Date.now() + 1),
+        role: 'assistant',
+        content: `Unable to read Gmail inbox: ${detail}`,
+        action_cta: { label: 'Check Integrations', to: '/integrations' },
+        is_completed: true,
+        timestamp: formatISTTime(new Date()),
+      }
+    }
+
+    let rawMessages = triggerInfo?.preview_messages || []
+    if (rawMessages.length === 0) {
+      const previewRes = await api.get('/connections/gmail/preview').catch(() => null)
+      if (previewRes?.preview?.items?.length > 0) {
+        rawMessages = previewRes.preview.items.map(m => ({
+          id: m.id,
+          email_id: m.id,
+          thread_id: m.thread_id,
+          from: m.from_name ? `${m.from_name} <${m.from_email}>` : (m.from_email || 'Sender'),
+          subject: m.subject || '(No Subject)',
+          body: m.snippet || m.body || '',
+          date: m.date || new Date().toISOString(),
+        }))
+      }
+    }
+
+    if (rawMessages.length === 0) {
+      return {
+        id: String(Date.now() + 1),
+        role: 'assistant',
+        content: `No emails were found in your connected Gmail inbox (${triggerInfo?.connected_email || 'Gmail'}) for that time window. You can open the Email Summarizer workspace to switch between Recent Inbox, 24h, or 7d.`,
+        action_cta: { label: 'Open Email Summarizer', to: '/workflows/email_summarizer' },
+        is_completed: true,
+        timestamp: formatISTTime(new Date()),
+      }
+    }
+
+    setLoadingStatus(`Analyzing ${rawMessages.length} email(s), extracting action items, and drafting replies...`)
+    const promptPayload = `You are an executive inbox intelligence system. Analyze these ${rawMessages.length} real incoming emails and return ONLY a valid JSON array of objects with keys: id, senderName, senderEmail, receivedAt, subject, priority ("urgent"|"high"|"normal"|"low"), priorityLabel, category, keyInsight, summaryBullets (array of 2-3 strings), isAutomated (boolean), noReplyNeeded (boolean), draftReply (string).
+
+CRITICAL RULES:
+1. Priority: "urgent" or "high" for actionable requests/deadlines; "normal" for general updates (Medium); "low" for automated notifications/newsletters.
+2. Summary bullets: Provide 2-3 clear action items or key takeaways.
+3. Draft reply: Provide a concise, context-aware reply for actionable emails (empty string only if strictly automated no-reply).
+
+Raw emails:
+${JSON.stringify(rawMessages.map((m, i) => ({
+  id: m.email_id || m.id || m.message_id || `msg-${i}`,
+  from: m.from || m.sender || 'Unknown',
+  subject: m.subject || '(No Subject)',
+  body: (m.body || m.snippet || '').slice(0, 1200),
+  date: m.received_at || m.date || new Date().toISOString(),
+})))}`
+
+    const copilotRes = await api.post('/copilot/chat', {
+      message: promptPayload,
+      conversation_history: [],
+    }).catch(() => null)
+
+    let realEmails = []
+    if (copilotRes?.reply) {
+      try {
+        const cleaned = copilotRes.reply.replace(/```json/gi, '').replace(/```/g, '').trim()
+        const match = cleaned.match(/\[[\s\S]*\]/)
+        if (match) {
+          const parsed = JSON.parse(match[0])
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            realEmails = parsed.map((e, idx) => {
+              const raw = rawMessages[idx] || {}
+              const fromRaw = raw.from || ''
+              const fallbackName = fromRaw.includes('<') ? fromRaw.split('<')[0].trim().replace(/"/g, '') : fromRaw
+              const fallbackEmail = fromRaw.includes('<') ? fromRaw.split('<')[1].replace('>', '').trim() : fromRaw
+              return {
+                ...e,
+                id: e.id || raw.email_id || raw.id || `email-${idx}`,
+                thread_id: raw.thread_id,
+                senderName: e.senderName || fallbackName || 'Sender',
+                senderEmail: e.senderEmail || fallbackEmail,
+                subject: e.subject || raw.subject || '(No Subject)',
+                receivedAt: e.receivedAt || raw.received_at || raw.date || 'Recent',
+                body: raw.body || raw.snippet || '',
+              }
+            })
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    if (realEmails.length === 0) {
+      realEmails = rawMessages.map((m, idx) => {
+        const fromRaw = m.from || 'Unknown Sender'
+        const senderName = fromRaw.includes('<') ? fromRaw.split('<')[0].trim().replace(/"/g, '') : fromRaw
+        const senderEmail = fromRaw.includes('<') ? fromRaw.split('<')[1].replace('>', '').trim() : fromRaw
+        const subj = m.subject || '(No Subject)'
+        const snippet = (m.body || m.snippet || '').replace(/\s+/g, ' ').trim()
+        const lower = `${subj} ${snippet}`.toLowerCase()
+        const isAutomated = senderEmail.toLowerCase().includes('noreply') || senderEmail.toLowerCase().includes('no-reply')
+        const priority = (lower.includes('urgent') || lower.includes('asap') || lower.includes('deadline') || lower.includes('invoice')) ? 'high' : (isAutomated ? 'low' : 'normal')
+        const priorityLabel = priority === 'high' ? 'High' : priority === 'low' ? 'Low' : 'Medium'
+        return {
+          id: m.email_id || m.id || m.message_id || `email-${idx}`,
+          thread_id: m.thread_id,
+          senderName: senderName || 'Contact',
+          senderEmail,
+          receivedAt: m.received_at || m.date || 'Recent',
+          subject: subj,
+          body: m.body || m.snippet || '',
+          category: isAutomated ? 'Automated' : 'General',
+          priority,
+          priorityLabel,
+          keyInsight: snippet.slice(0, 140) || subj,
+          summaryBullets: [
+            `From ${senderName || senderEmail}: ${subj}`,
+            snippet ? snippet.slice(0, 120) : 'Review thread details in Gmail.',
+          ],
+          draftReply: isAutomated ? '' : `Hi ${senderName?.split(' ')[0] || 'there'},\n\nThank you for reaching out regarding "${subj}". I have reviewed your message and will follow up shortly with the next steps.\n\nBest regards,\n${user?.full_name || 'Team'}`,
+          isAutomated,
+          status: 'needs_approval',
+        }
+      })
+    }
+
+    const urgentCount = realEmails.filter(e => e.priority === 'urgent' || e.priority === 'high').length
+    const draftsCount = realEmails.filter(e => Boolean(e.draftReply)).length
+    const connectedEmailAddr = triggerInfo?.connected_email || user?.email || 'Gmail'
+    const instanceId = `run_${Math.random().toString(36).substring(2, 10)}`
+
+    const liveDeliverable = {
+      runId: instanceId,
+      timestamp: new Date().toISOString(),
+      isEmailSummarizer: true,
+      isLiveGmail: true,
+      connectedEmail: connectedEmailAddr,
+      workflowTitle: 'Email Inbox Triage & Summary',
+      objective: `Inbox Triage (${connectedEmailAddr})`,
+      kpis: {
+        scannedCount: realEmails.length,
+        urgentCount,
+        draftsReadyCount: draftsCount,
+        timeSavedMinutes: Math.max(15, Math.round(realEmails.length * 8)),
+      },
+      executiveBriefing: `Inbox triage completed for ${connectedEmailAddr}. Scanned ${realEmails.length} thread(s); flagged ${urgentCount} high-priority item(s) with ${draftsCount} contextual draft reply(s) prepared.`,
+      emails: realEmails,
+    }
+
+    try {
+      const existingHistory = JSON.parse(localStorage.getItem('smbflow_runs_history_email_summarizer') || '[]')
+      const updatedHistory = [liveDeliverable, ...existingHistory.filter(h => h.runId !== instanceId)].slice(0, 10)
+      localStorage.setItem('smbflow_runs_history_email_summarizer', JSON.stringify(updatedHistory))
+      localStorage.setItem('smbflow_latest_email_triage', JSON.stringify(liveDeliverable))
+    } catch {
+      // ignore storage errors
+    }
+
+    return {
+      id: String(Date.now() + 1),
+      role: 'assistant',
+      is_completed: true,
+      workflow_key: 'email_summarizer',
+      content: `Completed Gmail inbox triage for **${connectedEmailAddr}**: scanned **${realEmails.length} thread(s)**, flagged **${urgentCount} high-priority** email(s), and prepared **${draftsCount} contextual draft reply(s)**.`,
+      workflowOutput: liveDeliverable,
+      suggested_followups: [
+        'Show only high priority emails',
+        'Open Email Summarizer workspace',
+      ],
+      timestamp: formatISTTime(new Date()),
+    }
+  }
+
   async function handleSend(customText) {
     const rawQuery = (customText || promptText).trim()
     if (!rawQuery && attachedFiles.length === 0) return
@@ -1244,8 +1500,27 @@ export default function CopilotPage() {
     setLiveTranscript('')
     setAttachedFiles([])
     setLoading(true)
+    setLoadingStatus('Preparing workflow and running steps...')
 
     try {
+      if (isEmailSummarizerIntent(rawQuery)) {
+        const assistantMsg = await runEmailSummarizerInChat(rawQuery)
+        setMessages(prev => [...prev, assistantMsg])
+        return
+      }
+
+      if (isProductLaunchIntent(rawQuery)) {
+        const assistantMsg = {
+          id: String(Date.now() + 1),
+          role: 'assistant',
+          content: 'Tell me about your product below — enter the **product name**, **description**, **launch date**, and **channels** to generate your campaign posts and visuals.',
+          productLaunchForm: true,
+          timestamp: formatISTTime(new Date()),
+        }
+        setMessages(prev => [...prev, assistantMsg])
+        return
+      }
+
       const payload = {
         messages: [...currentHistory, { ...userMsg, content: finalQuery }].map(m => ({ role: m.role, content: m.content })),
       }
@@ -1581,132 +1856,42 @@ export default function CopilotPage() {
                     >
                       <MarkdownRenderer content={msg.content} />
 
-                      {/* Required Integrations Status & Direct Connect on same screen */}
-                      {!isUser && msg.required_tools && msg.required_tools.length > 0 && (
-                        <div className="my-3 p-3 bg-slate-50 dark:bg-[#0b0f17] rounded-xl border border-slate-200 dark:border-[#233048]">
-                          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-[#1a2336] text-[10px] font-mono text-slate-500 dark:text-slate-400 font-bold uppercase">
-                            <span>Required Integrations ({msg.required_tools.length})</span>
-                            <span>Connection Status</span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                            {msg.required_tools.map((t) => {
-                              const isConn = connectedTools[t.tool_key] ?? t.connected
-                              return (
-                                <div
-                                  key={t.tool_key}
-                                  className={`p-2 rounded-lg border flex items-center justify-between gap-2 transition-all ${isConn
-                                    ? 'bg-white dark:bg-[#121826] border-slate-200 dark:border-[#233048]'
-                                    : 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800/60'
-                                    }`}
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <ToolLogo name={t.tool_key} className="w-4 h-4 shrink-0" />
-                                    <div className="min-w-0">
-                                      <p className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{t.name}</p>
-                                      <span className={`text-[9px] font-mono ${isConn ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400 font-semibold'}`}>
-                                        {isConn ? 'Connected' : 'Action Required'}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  {isConn ? (
-                                    <span className="w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                                      <Check className="w-3 h-3" />
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConnectModalTool(t)}
-                                      className="px-2 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-md text-[10px] font-semibold cursor-pointer shrink-0 transition-colors shadow-2xs"
-                                    >
-                                      Connect
-                                    </button>
-                                  )}
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </div>
+                      {/* Inline Workflow Deliverable Output */}
+                      {!isUser && msg.workflowOutput?.isEmailSummarizer && (
+                        <CopilotEmailOutputCard workflowOutput={msg.workflowOutput} />
                       )}
 
-                      {/* Visual Execution Pipeline Nodes */}
-                      {!isUser && msg.execution_nodes && msg.execution_nodes.length > 0 && (
-                        <NodeExecutionPipeline nodes={msg.execution_nodes} />
+                      {/* Inline Product Launch Brief Form & Output */}
+                      {!isUser && msg.productLaunchForm && (
+                        <CopilotProductLaunchCard
+                          api={api}
+                          initialResult={msg.productLaunchResult || null}
+                          onCompleted={(runObj) => {
+                            setMessages(prev => prev.map(m => m.id === msg.id ? { ...m, productLaunchResult: runObj } : m))
+                          }}
+                        />
                       )}
 
-                      {/* Interactive Actions on Same Screen */}
-                      {!isUser && ((msg.execution_nodes && msg.execution_nodes.length > 0) || msg.action_cta) && (
+                      {/* Clean Action Link (No Required Integrations box, no congested Workflow Steps, no fake Execute Live Run) */}
+                      {!isUser && !msg.workflowOutput && !msg.productLaunchForm && msg.action_cta && (
                         <div className="mt-3 pt-3 border-t border-slate-200 dark:border-[#233048] flex flex-wrap items-center gap-2">
-                          {msg.is_completed ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => navigate(msg.action_cta?.to || '/escalations')}
-                                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                              >
-                                <span>{msg.action_cta?.label || 'View in Action Center'}</span>
-                                <ArrowUpRight className="w-3.5 h-3.5 text-white" />
-                              </button>
-                              {msg.secondary_cta && (
-                                <button
-                                  type="button"
-                                  onClick={() => navigate(msg.secondary_cta.to)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-[#182234] hover:bg-slate-200 dark:hover:bg-[#233048] text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold border border-slate-200 dark:border-[#233048] transition-all cursor-pointer"
-                                >
-                                  <span>{msg.secondary_cta.label}</span>
-                                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  let targetTo = msg.action_cta?.to || (msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows/product-launch')
-                                  if (targetTo.includes('/workflows/builder') && user?.role !== 'super_admin' && user?.role !== 'platform_admin') {
-                                    targetTo = msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows'
-                                  }
-                                  if ((msg.reply?.toLowerCase().includes('email') || msg.workflow_key === 'email_summarizer') && targetTo.includes('builder')) {
-                                    targetTo = '/workflows/email_summarizer'
-                                  }
-                                  const sep = targetTo.includes('?') ? '&' : '?'
-                                  navigate(`${targetTo}${sep}auto_run=true`)
-                                }}
-                                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer hover:scale-[1.01]"
-                              >
-                                <Play className="w-3.5 h-3.5 fill-white" />
-                                <span>Start Workflow →</span>
-                              </button>
-
-                              {msg.execution_nodes && msg.execution_nodes.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleExecuteInline(msg)}
-                                  disabled={executingInlineId === msg.id}
-                                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-[#182234] hover:bg-slate-200 dark:hover:bg-[#233048] disabled:opacity-50 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold border border-slate-200 dark:border-[#233048] transition-all cursor-pointer"
-                                >
-                                  {executingInlineId === msg.id ? (
-                                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-500" />
-                                  ) : (
-                                    <Activity className="w-3.5 h-3.5 " />
-                                  )}
-                                  <span>{executingInlineId === msg.id ? 'Running Workflow...' : 'Execute Live Run'}</span>
-                                </button>
-                              )}
-
-                              {msg.action_cta && msg.action_cta.label && !msg.action_cta.label.toLowerCase().includes('open') && !msg.action_cta.label.toLowerCase().includes('pipeline') && (
-                                <button
-                                  type="button"
-                                  onClick={() => navigate(msg.action_cta.to)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-2 text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs font-medium transition-all cursor-pointer"
-                                >
-                                  <span>{msg.action_cta.label}</span>
-                                  <ArrowUpRight className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              let targetTo = msg.action_cta?.to || (msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows')
+                              if (targetTo.includes('/workflows/builder') && user?.role !== 'super_admin' && user?.role !== 'platform_admin') {
+                                targetTo = msg.workflow_key ? `/workflows/${msg.workflow_key}` : '/workflows'
+                              }
+                              if ((msg.reply?.toLowerCase().includes('email') || msg.workflow_key === 'email_summarizer') && targetTo.includes('builder')) {
+                                targetTo = '/workflows/email_summarizer'
+                              }
+                              navigate(targetTo)
+                            }}
+                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                          >
+                            <span>{msg.action_cta.label || 'Open Workflow'}</span>
+                            <ArrowUpRight className="w-3.5 h-3.5 text-white" />
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1755,7 +1940,7 @@ export default function CopilotPage() {
                 </div>
                 <div className="p-4 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 rounded-tl-xs shadow-2xs flex items-center gap-2.5">
                   <RefreshCw className="w-4 h-4 text-blue-500 animate-spin" />
-                  <span className="text-xs font-medium">Preparing workflow and running steps...</span>
+                  <span className="text-xs font-medium">{loadingStatus}</span>
                 </div>
               </div>
             )}

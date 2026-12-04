@@ -336,7 +336,7 @@ function NodePreviewModal({ workflow, onClose, onRun }) {
             <div>
               <div className="flex items-center justify-between mb-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Step-by-Step View ({workflow.nodes?.length || 0} Steps)
+                  Step-by-Step View
                 </h4>
                 <span className="text-[11px] text-stone-400 dark:text-slate-400">Click any step to inspect details</span>
               </div>
@@ -553,6 +553,14 @@ function NodePreviewModal({ workflow, onClose, onRun }) {
   )
 }
 
+const AVAILABLE_WORKFLOW_KEYS = new Set([
+  'product_launch_sprint',
+  'product_launch',
+  'email_summarizer',
+  'meeting_intelligence_followup',
+  'meeting_intelligence',
+])
+
 export default function WorkflowsPage() {
   const navigate = useNavigate()
   const { api, isAdmin } = useAuth()
@@ -560,6 +568,7 @@ export default function WorkflowsPage() {
   const [dbWorkflows, setDbWorkflows] = useState([])
   const [instances, setInstances] = useState([])
   const [search, setSearch] = useState('')
+  const [availabilityFilter, setAvailabilityFilter] = useState('available') // 'available' | 'all'
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [selectedApp, setSelectedApp] = useState(null)
   const [activeTab, setActiveTab] = useState('grid') // 'grid' | 'runs'
@@ -648,6 +657,8 @@ export default function WorkflowsPage() {
   // Filtered workflows for card grid
   const filteredWorkflows = useMemo(() => {
     return enrichedWorkflows.filter(wf => {
+      if (availabilityFilter === 'available' && !AVAILABLE_WORKFLOW_KEYS.has(wf.name)) return false
+
       if (selectedCategory !== 'All') {
         if (selectedCategory === 'Featured' && !['email_summarizer', 'product_launch_sprint', 'finance_operations', 'invoice_extractor', 'meeting_intelligence_followup'].includes(wf.name)) return false
         if (selectedCategory !== 'Featured' && (wf.category || '').toLowerCase() !== selectedCategory.toLowerCase()) return false
@@ -665,7 +676,7 @@ export default function WorkflowsPage() {
 
       return true
     })
-  }, [enrichedWorkflows, selectedCategory, selectedApp, search])
+  }, [enrichedWorkflows, availabilityFilter, selectedCategory, selectedApp, search])
 
   // Filtered runs for table
   const filteredRuns = useMemo(() => {
@@ -823,26 +834,59 @@ export default function WorkflowsPage() {
 
         {/* ── Filters (Only on Grid Tab) ────────────────────────────────────── */}
         {activeTab === 'grid' && (
-          <div className="mb-6">
-            {/* Category Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {categories.map((cat) => {
-                const isSelected = selectedCategory === cat
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-[#121826] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-[#233048]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                )
-              })}
+          <div className="mb-6 space-y-3">
+            {/* Availability Scope Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-1 p-1 bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-xl shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAvailabilityFilter('available')
+                    setSelectedCategory('All')
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    availabilityFilter === 'available'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Available Workflows ({enrichedWorkflows.filter(w => AVAILABLE_WORKFLOW_KEYS.has(w.name)).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAvailabilityFilter('all')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    availabilityFilter === 'all'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  All Workflows ({enrichedWorkflows.length})
+                </button>
+              </div>
             </div>
+
+            {/* Category Pills (shown when browsing All Workflows) */}
+            {availabilityFilter === 'all' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {categories.map((cat) => {
+                  const isSelected = selectedCategory === cat
+                  return (
+                    <button
+                      key={cat}
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-[#121826] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-[#233048]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 

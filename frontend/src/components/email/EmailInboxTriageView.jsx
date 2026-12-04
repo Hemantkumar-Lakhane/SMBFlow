@@ -322,6 +322,7 @@ export default function EmailInboxTriageView({
   }
 
   const handleSendEmail = async (emailId, draftBody) => {
+    if (sendingEmail) return { success: false, error: 'Email dispatch already in progress.' }
     setSendingEmail(true)
     try {
       const emailObj = emails.find(e => e.id === emailId)
@@ -368,10 +369,6 @@ export default function EmailInboxTriageView({
                 <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                   Email Summarizer
                 </h1>
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Live Sync
-                </span>
                 {connectedEmail && (
                   <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
                     • {connectedEmail}

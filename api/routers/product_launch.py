@@ -1332,6 +1332,9 @@ async def delete_campaign_visual(
 
 class ScheduleCalendarRequest(BaseModel):
     post_ids: Optional[List[str]] = None
+    custom_date: Optional[str] = None
+    custom_time: Optional[str] = None
+    timezone: Optional[str] = None
     reminder_minutes: Optional[int] = 30
     calendar_id: Optional[str] = "primary"
 
@@ -1383,34 +1386,68 @@ async def schedule_campaign_to_google_calendar(
     events_created = []
     auth_error_encountered = False
 
+    target_ids = set(req.post_ids) if (req and req.post_ids) else None
+    posts_to_schedule = []
     for idx, post in enumerate(posts):
+        pid = post.get("id") or post.get("post_id") or f"post-{idx+1}"
+        if target_ids is None or pid in target_ids:
+            posts_to_schedule.append((idx, pid, post))
+
+    if not posts_to_schedule:
+        raise HTTPException(status_code=404, detail="No matching campaign posts found to schedule.")
+
+    def _parse_hhmm(raw_time: str, fallback_hour: int = 9, fallback_min: int = 0):
+        import re
+        if not raw_time:
+            return fallback_hour, fallback_min
+        m24 = re.search(r"\b(\d{1,2}):(\d{2})\b", str(raw_time))
+        if m24:
+            h, mn = int(m24.group(1)), int(m24.group(2))
+            upper = str(raw_time).upper()
+            if "PM" in upper and h < 12:
+                h += 12
+            elif "AM" in upper and h == 12:
+                h = 0
+            return max(0, min(23, h)), max(0, min(59, mn))
+        return fallback_hour, fallback_min
+
+    for loop_i, (idx, pid, post) in enumerate(posts_to_schedule):
         platform = post.get("platform", "Social")
         caption = post.get("caption", "")
         hashtags = " ".join(post.get("hashtags", []))
-        asset_url = post.get("generated_asset_url") or "Asset Staged in SMBFlow"
+        asset_url = post.get("generated_asset_url") or "Asset Staged in Isolate"
 
-        # Format start/end ISO timestamp
-        date_str = post.get("scheduledDate") or launch_date
-        time_str = post.get("scheduledTime") or "9:00 AM"
+        # Resolve date & time (prefer explicit request custom_date/custom_time, then post fields)
+        date_str = (req.custom_date if req and req.custom_date else None) or post.get("scheduledDate") or launch_date
+        if not isinstance(date_str, str) or len(date_str) < 10 or "-" not in date_str:
+            date_str = launch_date
+        date_str = date_str[:10]
 
-        # Construct Google Calendar Web Direct Link (with title, description, time)
-        summary = f"[SMBFlow] {platform} Post: {product_name}"
-        details = f"{caption}\n\nHashtags: {hashtags}\nVisual Asset Link: {asset_url}\n\n---\nScheduled via SMBFlow Campaign Automation"
-        
-        # Approximate RFC 5545 date format for Google Calendar Web: YYYYMMDDTHHMMSSZ
+        raw_time = (req.custom_time if req and req.custom_time else None) or post.get("scheduledTime") or "9:00 AM"
+        base_hour = 9 + (loop_i % 8) if target_ids is None else 9
+        hour, minute = _parse_hhmm(raw_time, fallback_hour=base_hour, fallback_min=0)
+        end_total_min = hour * 60 + minute + 30
+        end_hour = min(23, end_total_min // 60)
+        end_min = end_total_min % 60
+
+        summary = f"[Isolate] {platform} Post: {product_name}"
+        details = f"{caption}\n\nHashtags: {hashtags}\nVisual Asset Link: {asset_url}\n\n---\nScheduled via Isolate"
+
         try:
             clean_date = date_str.replace("-", "")
-            web_dates = f"{clean_date}T090000Z/{clean_date}T093000Z"
+            web_dates = f"{clean_date}T{hour:02d}{minute:02d}00/{clean_date}T{end_hour:02d}{end_min:02d}00"
         except Exception:
-            web_dates = f"{datetime.utcnow().strftime('%Y%m%d')}T090000Z/{datetime.utcnow().strftime('%Y%m%d')}T093000Z"
+            today_str = datetime.utcnow().strftime("%Y%m%d")
+            web_dates = f"{today_str}T090000/{today_str}T093000"
 
-        web_calendar_url = f"https://calendar.google.com/calendar/render?action=TEMPLATE&text={urllib.parse.quote(summary)}&details={urllib.parse.quote(details)}&dates={web_dates}"
+        calendar_timezone = req.timezone if req and req.timezone else "UTC"
+        web_calendar_url = f"https://calendar.google.com/calendar/render?action=TEMPLATE&text={urllib.parse.quote(summary)}&details={urllib.parse.quote(details[:600])}&dates={web_dates}&ctz={urllib.parse.quote(calendar_timezone)}"
 
         event_entry = {
-            "post_id": post.get("id") or f"post-{idx+1}",
+            "post_id": pid,
             "platform": platform,
             "summary": summary,
-            "scheduled_time": f"{date_str} • {time_str}",
+            "scheduled_time": f"{date_str} • {hour:02d}:{minute:02d}",
             "web_calendar_url": web_calendar_url,
             "status_label": "Ready",
             "status": "scheduled",
@@ -1421,8 +1458,10 @@ async def schedule_campaign_to_google_calendar(
             try:
                 creds = decrypt_credentials(g_conn.encrypted_credentials)
                 connector = GoogleWorkspaceConnector(credentials=creds, config=g_conn.config or {})
-                start_iso = f"{date_str}T09:00:00Z"
-                end_iso = f"{date_str}T09:30:00Z"
+                from zoneinfo import ZoneInfo
+                timezone = ZoneInfo(calendar_timezone)
+                start_iso = datetime.fromisoformat(f"{date_str}T{hour:02d}:{minute:02d}:00").replace(tzinfo=timezone).isoformat()
+                end_iso = datetime.fromisoformat(f"{date_str}T{end_hour:02d}:{end_min:02d}:00").replace(tzinfo=timezone).isoformat()
                 api_event = await connector.schedule_event(
                     summary=summary,
                     description=details,
@@ -1929,6 +1968,20 @@ async def update_product_launch_post(
     if req.visual_prompt is not None:
         payload["visual_prompt"] = req.visual_prompt
     appr.payload = payload
+
+    if appr.instance_id and req.caption is not None:
+        stmt_wf = select(WorkflowInstance).where(WorkflowInstance.id == appr.instance_id)
+        res_wf = await db.execute(stmt_wf)
+        wf_inst = res_wf.scalar_one_or_none()
+        if wf_inst and wf_inst.context:
+            context = dict(wf_inst.context)
+            context["posts"] = [
+                {**post, "caption": req.caption} if post.get("approval_id") == str(appr.id) else post
+                for post in context.get("posts", [])
+            ]
+            wf_inst.context = context
+            flag_modified(wf_inst, "context")
+            db.add(wf_inst)
 
     audit = AuditEvent(
         id=uuid.uuid4(),

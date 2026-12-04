@@ -2543,8 +2543,8 @@ export default function UniversalWorkflowRunner() {
       const match = connections.find(c => {
         const cName = (c.tool_name || '').toLowerCase()
         if (cName === rawApp) return true
-        if (rawApp === 'sheet' && (cName === 'google_workspace' || cName === 'gmail')) return true
-        if (rawApp === 'calendar' && (cName === 'google_workspace' || cName === 'gmail')) return true
+        if (rawApp === 'sheet' && (cName === 'google_workspace' || cName === 'google_sheets' || cName === 'gmail')) return true
+        if (rawApp === 'calendar' && (cName === 'google_workspace' || cName === 'google_calendar' || cName === 'gmail')) return true
         if (rawApp === 'google_meet' && (cName === 'google_workspace' || cName === 'google_meet')) return true
         return false
       })
@@ -2563,12 +2563,16 @@ export default function UniversalWorkflowRunner() {
   }, [workflow.apps, connections, BUILTIN_SYSTEM_TOOLS])
 
   const missingExternalTools = useMemo(() => {
+    if (isProductLaunch) {
+      // Generating posts & visuals requires no external integrations; scheduling/posting checks connections on demand
+      return []
+    }
     if (isEmailSummarizer) {
       // Email summarizer only requires Gmail / Google Workspace integration
       return toolConnectionStatus.filter(t => (t.app === 'gmail' || t.app === 'google_workspace') && !t.isConnected)
     }
     return toolConnectionStatus.filter(t => !t.isBuiltin && !t.isConnected)
-  }, [toolConnectionStatus, isEmailSummarizer])
+  }, [toolConnectionStatus, isEmailSummarizer, isProductLaunch])
 
   const handleConnectGoogleOAuth = () => {
     navigate('/integrations', { state: { returnTo: window.location.pathname, highlight: 'gmail' } })
@@ -2721,11 +2725,18 @@ export default function UniversalWorkflowRunner() {
   }, [api, isProductLaunch])
 
   // Sync / Schedule campaign to Google Calendar with real OAuth or Web direct templates
-  async function handleScheduleToGoogleCalendar() {
+  async function handleScheduleToGoogleCalendar(options = {}) {
     if (!executionResult || !executionResult.runId) return
     setSchedulingCalendar(true)
     try {
-      const res = await api.post(`/workflows/product-launch/campaign/${executionResult.runId}/schedule-to-calendar`)
+      const body = {}
+      if (Array.isArray(options?.postIds) && options.postIds.length > 0) {
+        body.post_ids = options.postIds
+      }
+      if (options?.customDate) body.custom_date = options.customDate
+      if (options?.customTime) body.custom_time = options.customTime
+      body.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      const res = await api.post(`/workflows/product-launch/campaign/${executionResult.runId}/schedule-to-calendar`, body)
       if (res) {
         setCalendarSyncResult(res)
       }
@@ -2739,6 +2750,16 @@ export default function UniversalWorkflowRunner() {
     } finally {
       setSchedulingCalendar(false)
     }
+  }
+
+  async function handleSchedulePostInIsolate({ approvalId, date, time, platform }) {
+    if (!approvalId) throw new Error('This post is missing its approval record.')
+    return api.post(`/workflows/product-launch/posts/${approvalId}/schedule`, {
+      scheduled_date: date,
+      scheduled_time: time,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      platform,
+    })
   }
 
   // 1-Click Open all calendar events in background tabs
@@ -3392,15 +3413,7 @@ export default function UniversalWorkflowRunner() {
                 return merged
               })
 
-              // Auto-load latest remote campaign if user didn't request a fresh run
-              if (!searchParams.get('new')) {
-                setExecutionResult(curr => {
-                  if (!curr && remoteRuns[0] && remoteRuns[0].posts && remoteRuns[0].posts.length > 0) {
-                    handleSelectRun(remoteRuns[0])
-                  }
-                  return curr
-                })
-              }
+              // Keep past campaigns in runsHistory dropdown without skipping the Launch Brief form on initial open
             }
           }
         }).catch(() => {})
@@ -3417,8 +3430,8 @@ export default function UniversalWorkflowRunner() {
         if (cached.formData) {
           setFormData({ ...initialDefaults, ...cached.formData })
         }
-        if (cached.executionResult) {
-          if (!isProductLaunch && !cached.executionResult.isDynamicWorkflow) {
+        if (cached.executionResult && !isProductLaunch) {
+          if (!cached.executionResult.isDynamicWorkflow) {
             // Discard mismatched cache
           } else {
             const rawResult = cached.executionResult
@@ -3434,12 +3447,6 @@ export default function UniversalWorkflowRunner() {
             return
           }
         }
-      }
-
-      // If no cached active run, but previous run exists in history for product launch, restore deliverables immediately
-      if (isProductLaunch && cleanHistory.length > 0 && cleanHistory[0].posts && cleanHistory[0].posts.length > 0 && !searchParams.get('new')) {
-        handleSelectRun(cleanHistory[0])
-        return
       }
     } catch (_) {}
 
@@ -4164,33 +4171,33 @@ export default function UniversalWorkflowRunner() {
       const channels = channelList.length > 0 ? channelList : ['LinkedIn', 'X / Twitter', 'Instagram']
       const shouldGenerateAIImages = currentData.has_images === 'ai_generate' || currentData.has_images !== 'upload'
 
-      // ── PHASE 1: Node 1 (PRODUCT BRIEF: Spec & Asset Ingest) ───────────────
+      // ── PHASE 1: Product Brief ───────────────
       setSelectedNodeId('n1')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n1' ? { ...n, status: 'running' } : { ...n, status: 'idle' }))
       setActivePrompt({
-        content: `**Executing Pipeline Node 1 of 6: PRODUCT BRIEF**\n\nIngesting verified launch spec parameters for **${productName}**:\n• Launch Date: \`${formatDateReadable(launchDate)}\`\n• Configured Channels: \`${channels.join(', ')}\`\n• Visual Strategy: \`${shouldGenerateAIImages ? 'AI ImageRouter Multi-Model Synthesis' : 'Brand Asset Upload'}\`\n• Schema Status: Brief parsed & payload normalized.`,
+        content: `**Reviewing Launch Details**\n\nPreparing campaign for **${productName}**:\n• Launch Date: \`${formatDateReadable(launchDate)}\`\n• Channels: \`${channels.join(', ')}\`\n• Visuals: \`${shouldGenerateAIImages ? 'AI Generated Visuals' : 'Uploaded Brand Assets'}\``,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
       await new Promise(r => setTimeout(r, 600))
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n1' ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 2: Node 2 (Market & Intel: Gemini 1.5 Research) ─────────────
+      // ── PHASE 2: Audience & Positioning ─────────────
       setSelectedNodeId('n2')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n2' ? { ...n, status: 'running' } : n.id === 'n1' ? { ...n, status: 'completed' } : n))
       setActivePrompt({
-        content: `**Executing Pipeline Node 2 of 6: Market & Intel**\n\nQuerying Gemini 1.5 Research & Market Intelligence engine...\n• Analyzing target persona & value hooks for "${shortDesc.slice(0, 90)}..."\n• Extracting viral engagement angles across ${channels.length} channels (${channels.join(', ')})\n• Synthesizing competitive positioning and CTA frameworks.`,
+        content: `**Planning Messaging & Angles**\n\n• Identifying key highlights for "${shortDesc.slice(0, 90)}..."\n• Tailoring campaign angles across ${channels.length} channel(s): ${channels.join(', ')}`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
       await new Promise(r => setTimeout(r, 750))
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2') ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 3: Node 3 (Synthesize Copy: Claude 3.5 Sonnet) ───────────────
+      // ── PHASE 3: Writing Channel Posts ───────────────
       setSelectedNodeId('n3')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n3' ? { ...n, status: 'running' } : (n.id === 'n1' || n.id === 'n2') ? { ...n, status: 'completed' } : n))
       setActivePrompt({
-        content: `**Executing Pipeline Node 3 of 6: Synthesize Copy**\n\nInvoking Claude 3.5 Sonnet via LLMRouter...\n• Generating platform-tailored copy for: **${channels.join(', ')}**\n• Staging campaign instance & character limit optimization in progress...`,
+        content: `**Writing Social & Launch Posts**\n\n• Drafting tailored posts for **${channels.join(', ')}**\n• Formatting captions and hashtags for each platform...`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
@@ -4298,11 +4305,11 @@ export default function UniversalWorkflowRunner() {
 
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2' || n.id === 'n3') ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 4: Node 4 (Visual Generator: ImageRouter Engine) ────────────
+      // ── PHASE 4: Generating Campaign Visuals ────────────
       setSelectedNodeId('n4')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n4' ? { ...n, status: 'running' } : (n.id === 'n1' || n.id === 'n2' || n.id === 'n3') ? { ...n, status: 'completed' } : n))
       setActivePrompt({
-        content: `**Executing Pipeline Node 4 of 6: Visual Generator**\n\nImageRouter Multi-Model Synthesis in progress...\n• Generating ${coreVisuals.length} brand assets (Hero Banner, Action UI, Value Editorial)\n• Multi-tier fallback (Gemini Imagen 3.0 / Pollinations Flux)\n• Applying enhanced negative prompt filters & style consistency.`,
+        content: `**Creating Campaign Visuals**\n\n• Generating ${coreVisuals.length} visual assets for your launch posts\n• Matching aspect ratio and visual style to your product brief...`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
@@ -4343,12 +4350,12 @@ export default function UniversalWorkflowRunner() {
         const seed = 101 + vIdx * 37
         if (vIdx === 0) {
           promptText = isBottle
-            ? `photorealistic studio commercial product showcase of ${baseName}, modern minimal aesthetic, sleek lighting, 8k resolution, premium industrial design, high-end editorial photography, octane render, clean dark studio backdrop`
-            : `photorealistic studio commercial product showcase of ${baseName}, ${shortDesc}, modern minimal aesthetic, sleek dramatic studio lighting, 8k resolution, premium industrial design, octane render, dark backdrop with subtle cyan ambient neon`
+            ? `photorealistic commercial studio photograph of ${baseName} on a clean marble surface, soft natural daylight, warm modern lifestyle aesthetic, shallow depth of field, high resolution`
+            : `bright editorial commercial photograph showcasing ${baseName} (${shortDesc}) on a sleek laptop in a sunlit modern office, crisp interface with colorful charts, natural lighting, high resolution`
         } else if (vIdx === 1) {
-          promptText = `modern clean tech dashboard interface visualization showing ${baseName} workflow execution, crisp UI elements, sleek dark studio backdrop, high-end SaaS product screenshot with holographic data flow nodes and neon connection lines, figma design system aesthetic, 8k resolution`
+          promptText = `close-up editorial photograph of a product manager using ${baseName} on a modern desktop monitor, clean colorful analytics dashboard UI on screen, bright natural workspace, shallow depth of field`
         } else {
-          promptText = `sophisticated architectural editorial photograph illustrating clarity and seamless execution replacing chaos with ${baseName}, cinematic neon-soft studio lighting, luxury modern minimal tech workspace, high end aesthetic`
+          promptText = `authentic editorial photograph of a modern startup team collaborating around a table with laptops in a bright sunlit conference room, discussing ${baseName}, warm natural lighting, realistic photography`
         }
         const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=1280&height=720&nologo=true&model=flux&seed=${seed}`
         return {
@@ -4371,11 +4378,11 @@ export default function UniversalWorkflowRunner() {
 
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2' || n.id === 'n3' || n.id === 'n4') ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 5: Nodes 5a & 5b (Dual Branching: Social Broadcast & Calendar Ops) ──
+      // ── PHASE 5: Preparing Review & Schedule ──
       setSelectedNodeId('n5a')
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n5a' || n.id === 'n5b') ? { ...n, status: 'running' } : { ...n, status: 'completed' }))
       setActivePrompt({
-        content: `**Executing Pipeline Nodes 5A & 5B (Dual-Branch Routing)**\n\n• **[Top Branch — Social Broadcast]**: ${campaignPosts.length} posts staged for ${channels.join(', ')} with synced visuals.\n• **[Bottom Branch — Calendar Ops]**: Launch schedule queued for ${formatDateReadable(launchDate)} • 9:00 AM UTC. Ready for 1-Click Google Calendar sync.`,
+        content: `**Finalizing Campaign Deliverables**\n\n• **Posts Ready**: ${campaignPosts.length} posts prepared for ${channels.join(', ')}\n• **Schedule Ready**: Launch timeline prepared for ${formatDateReadable(launchDate)}.`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
@@ -4497,7 +4504,7 @@ export default function UniversalWorkflowRunner() {
         setSelectedNodeId('n3')
         setPipelineNodes(nodes => nodes.map((n, idx) => idx < 2 ? { ...n, status: 'completed' } : idx === 2 ? { ...n, status: 'running' } : { ...n, status: 'idle' }))
         setActivePrompt({
-          content: `**Step 3 of 5: Categorizing Urgency & SLA Risk**\n\nEvaluating urgency levels (Urgent, High, Normal), sentiment, and SLA escalation requirements with Claude 3.5 Sonnet...`,
+          content: `**Step 3 of 5: Categorizing Priority & Urgency**\n\nEvaluating urgency levels (Urgent, High, Normal) and preparing contextual draft replies...`,
           timestamp: getISTTime(new Date()),
           fieldIndex: workflow.fields.length,
         })
@@ -4681,7 +4688,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       setSelectedNodeId(workflow.nodes[i].id)
       setPipelineNodes(nodes => nodes.map((n, idx) => idx === i ? { ...n, status: 'running' } : idx < i ? { ...n, status: 'completed' } : n))
       setActivePrompt({
-        content: `**Executing Pipeline Node ${i + 1} of ${workflow.nodes.length}: ${workflow.nodes[i].title}**\n\n${execSteps[i] || 'Processing autonomous pipeline step...'}`,
+        content: `**Step ${i + 1} of ${workflow.nodes.length}: ${workflow.nodes[i].title}**\n\n${execSteps[i] || 'Processing workflow step...'}`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
@@ -8076,6 +8083,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 onNavigateToActionCenter={() => navigate('/escalations')}
                 calendarSyncResult={calendarSyncResult}
                 schedulingCalendar={schedulingCalendar}
+                onSchedulePostInIsolate={handleSchedulePostInIsolate}
                 onScheduleToGoogleCalendar={handleScheduleToGoogleCalendar}
                 onOpenAllCalendarTabs={handleOpenAllCalendarTabs}
                 onDownloadAsset={downloadCampaignAsset}
@@ -8622,7 +8630,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 " />
-                    <span>Staged Campaign Visual Assets (ImageRouter)</span>
+                    <span>Generated Campaign Visuals</span>
                   </span>
                   <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
                     {executionResult.visuals.length} of {executionResult.visuals.length} Assets Ready

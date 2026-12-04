@@ -106,7 +106,7 @@ export default function SignupPage() {
   useEffect(() => {
     if (!authLoading && token && user && !user.requires_onboarding) {
       const isAdmin = user.role === 'super_admin' || user.role === 'platform_admin'
-      navigate(isAdmin ? '/admin' : '/dashboard', { replace: true })
+      navigate(isAdmin ? '/admin/copilot' : '/copilot', { replace: true })
     }
   }, [token, user, authLoading, navigate])
 
@@ -214,7 +214,7 @@ export default function SignupPage() {
           company_size: form.companySize || null,
         }
         await provisionWorkspace(payload)
-        navigate('/dashboard', { replace: true })
+        navigate('/copilot', { replace: true })
       } catch (err) {
         setError(classifySignupError(err))
       } finally {
@@ -260,7 +260,7 @@ export default function SignupPage() {
       const profile = await bound.me().catch(() => signedUpUser)
 
       login(access_token, profile)
-      navigate('/dashboard', { replace: true })
+      navigate('/copilot', { replace: true })
     } catch (err) {
       setError(classifySignupError(err))
     } finally {

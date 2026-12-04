@@ -139,9 +139,9 @@ class ImageRouter:
 
         provider_errors = []
 
-        # ── 1. PROVIDER: OpenAI DALL-E 3 ───────────────────────────────────────
+        # ── 1. PROVIDER: OpenAI DALL-E 3 (skip fast if disabled or quota exhausted) ─
         openai_api_key = os.environ.get("OPENAI_API_KEY")
-        if openai_api_key:
+        if openai_api_key and os.environ.get("ENABLE_OPENAI_IMAGES", "false").lower() == "true":
             try:
                 dall_res = await self._generate_openai_dalle(
                     prompt=positive_prompt,
@@ -174,7 +174,7 @@ class ImageRouter:
                     visual_role=visual_role,
                     aspect_ratio=aspect_ratio,
                     product_name=product_name,
-                    model=model_override or "gemini-2.0-flash",
+                    model=model_override or "gemini-3.8-flash",
                     resolution=resolution,
                     api_key=gemini_api_key,
                 )

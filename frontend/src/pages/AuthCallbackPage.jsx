@@ -23,9 +23,9 @@ export default function AuthCallbackPage() {
       if (user.requires_onboarding) {
         navigate('/auth/signup', { replace: true })
       } else if (user.role === 'super_admin' || user.role === 'platform_admin') {
-        navigate('/admin', { replace: true })
+        navigate('/admin/copilot', { replace: true })
       } else {
-        navigate('/dashboard', { replace: true })
+        navigate('/copilot', { replace: true })
       }
       return
     }
