@@ -19,6 +19,7 @@ import {
   Inbox, CheckSquare, Mail, Palette, Wand2, Plug, Video, ShieldCheck, Rocket
 } from 'lucide-react'
 import AutomaticIngestionModal from './AutomaticIngestionModal'
+import MeetingIntelligenceWorkspace from './meeting-intelligence/MeetingIntelligenceWorkspace'
 import { GlowExpandButton, InteractiveRating, VerticalStepper } from '../../components/ui'
 import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 import EmailInboxTriageView from '../../components/email/EmailInboxTriageView'
@@ -3293,7 +3294,7 @@ export default function UniversalWorkflowRunner() {
 
   // ── Load specific execution run when run_id / instance_id is passed in URL ──
   const queryRunId = searchParams.get('run_id') || searchParams.get('instance_id')
-  const deepRunId = queryRunId || (runId && runId !== 'product_launch_sprint' && runId !== 'product_launch' && runId !== 'meeting_intelligence_followup' ? runId : null)
+  const deepRunId = queryRunId || (runId && runId !== 'product_launch_sprint' && runId !== 'product_launch' && runId !== 'meeting_intelligence_followup' && runId !== 'meeting_intelligence' ? runId : null)
 
   useEffect(() => {
     if (!deepRunId) return
@@ -3406,36 +3407,6 @@ export default function UniversalWorkflowRunner() {
       }
 
       if (workflow.key === 'meeting_intelligence_followup' || targetKey === 'meeting_intelligence_followup') {
-        const historyKey = `smbflow_runs_history_${workflow.key}`
-        const savedHistory = JSON.parse(localStorage.getItem(historyKey) || '[]')
-        const cleanedHistory = savedHistory.filter(h => h.status !== 'failed' && !h.errorMessage?.includes('Invalid audio') && !h.objective?.includes('Executive Client Architecture'))
-        localStorage.setItem(historyKey, JSON.stringify(cleanedHistory))
-        setRunsHistory(cleanedHistory)
-        setExecutionResult(null)
-        setSelectedRunId(null)
-        setFormData(initialDefaults)
-        setPipelineNodes(workflow.nodes.map((n, idx) => ({ ...n, status: idx === 0 ? 'active' : 'idle' })))
-        setSelectedNodeId(workflow.nodes[0]?.id || 'n1')
-
-        // Fetch remote PostgreSQL runs for meeting intelligence to restore real completed runs
-        api.get('/workflows/meeting-intelligence/runs').then(remoteRuns => {
-          if (Array.isArray(remoteRuns) && remoteRuns.length > 0) {
-            setRunsHistory(prev => {
-              const map = new Map()
-              prev.forEach(r => map.set(r.runId || r.instance_id, r))
-              remoteRuns.forEach(r => {
-                const id = r.runId || r.instance_id
-                if (!map.has(id)) map.set(id, r)
-              })
-              const merged = Array.from(map.values()).slice(0, 20)
-              try {
-                localStorage.setItem(historyKey, JSON.stringify(merged))
-              } catch (_) {}
-              return merged
-            })
-          }
-        }).catch(() => {})
-
         return
       }
 
@@ -3525,7 +3496,7 @@ export default function UniversalWorkflowRunner() {
   // Handle auto_run from Copilot / deep links
   const autoRunParam = searchParams.get('auto_run') === 'true'
   useEffect(() => {
-    if (autoRunParam && !hasAutoRunRef.current && !synthesizing && !executionResult) {
+    if (autoRunParam && !isMeetingIntelligence && !hasAutoRunRef.current && !synthesizing && !executionResult) {
       hasAutoRunRef.current = true
       const initialDefaults = {}
       workflow.fields.forEach(f => {
@@ -5228,6 +5199,33 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           </div>
         </div>
       </div>
+    )
+  }
+
+  if (isMeetingIntelligence) {
+    return (
+      <MeetingIntelligenceWorkspace
+        api={api}
+        user={user}
+        isAdmin={isAdmin}
+        navigate={navigate}
+        searchParams={searchParams}
+        workflow={workflow}
+        targetKey={targetKey}
+        deepRunId={deepRunId}
+        autoRunParam={autoRunParam}
+        connections={connections}
+        handleConnectGoogleOAuth={handleConnectGoogleOAuth}
+        connectionSuccessToast={connectionSuccessToast}
+        connectionErrorToast={connectionErrorToast}
+        isQaTest={isQaTest}
+        qaPassed={qaPassed}
+        markingQa={markingQa}
+        qaToast={qaToast}
+        setQaToast={setQaToast}
+        handleMarkAsTested={handleMarkAsTested}
+        handleSendForEdit={handleSendForEdit}
+      />
     )
   }
 

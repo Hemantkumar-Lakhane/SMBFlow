@@ -132,7 +132,7 @@ export default function BusinessContextCard({ onSaved, inModal = false }) {
         setRawJsonText(JSON.stringify(res, null, 2))
       }
 
-      setSuccessMsg('Business Context Pack saved successfully!')
+      setSuccessMsg('Company context saved.')
       if (onSaved) onSaved(res || payload)
       setTimeout(() => setSuccessMsg(''), 4000)
     } catch (err) {
@@ -150,28 +150,28 @@ export default function BusinessContextCard({ onSaved, inModal = false }) {
   )
 
   return (
-    <div className={`bg-white dark:bg-[#121826] border border-slate-200/90 dark:border-[#233048] rounded-3xl p-6 sm:p-7 shadow-xs space-y-6 ${inModal ? 'border-0 p-0 shadow-none' : ''}`}>
+    <div className={`bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-xl p-6 shadow-2xs space-y-6 ${inModal ? 'border-0 p-0 shadow-none' : ''}`}>
       {/* ── Section Header ──────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-[#1e2a3f] pb-5">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shrink-0">
-            <Briefcase className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-200 dark:border-blue-800 shrink-0">
+            <Briefcase className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                Business Context Pack
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight">
+                Company context
               </h2>
-              <span className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+              <span className={`text-xs font-medium px-2 py-0.5 rounded-md border ${
                 isConfigured
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                   : 'bg-slate-100 dark:bg-[#182234] text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
               }`}>
-                {isConfigured ? 'Active & Configured' : 'Empty (Default)'}
+                {isConfigured ? 'Configured' : 'Not set'}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Organization-level knowledge grounding Meeting Intelligence without hardcoding assumptions. Empty context is safe.
+              Share your offerings, ideal customers, and communication tone so summaries and follow-up emails match your business.
             </p>
           </div>
         </div>
@@ -189,7 +189,7 @@ export default function BusinessContextCard({ onSaved, inModal = false }) {
             title="Toggle Structured JSON Editor"
           >
             <FileCode className="w-3.5 h-3.5" />
-            <span>{jsonMode ? 'Form View' : 'JSON Mode'}</span>
+            <span>{jsonMode ? 'Form view' : 'Advanced JSON'}</span>
           </button>
 
           <button
@@ -216,7 +216,7 @@ export default function BusinessContextCard({ onSaved, inModal = false }) {
             ) : (
               <>
                 <Save className="w-3.5 h-3.5" />
-                <span>Save Pack</span>
+                <span>Save context</span>
               </>
             )}
           </button>
@@ -338,9 +338,9 @@ export default function BusinessContextCard({ onSaved, inModal = false }) {
             <span>No previous updates recorded (using organization defaults)</span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 font-mono text-[10px]">
+        <div className="flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          <span>Tenant Isolated (PostgreSQL JSONB)</span>
+          <span>Saved for your workspace</span>
         </div>
       </div>
     </div>

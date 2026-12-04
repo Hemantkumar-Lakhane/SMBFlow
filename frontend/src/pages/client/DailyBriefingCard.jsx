@@ -63,7 +63,7 @@ export default function DailyBriefingCard() {
   // Fetch Briefing
   const fetchBriefing = useCallback(async () => {
     try {
-      const res = await api.get('/daily-briefing')
+      const res = await api.get('/workflows/meeting-intelligence/daily-briefing')
       setBriefing(res)
     } catch (err) {
       console.warn('Failed to load daily briefing:', err)
@@ -75,7 +75,7 @@ export default function DailyBriefingCard() {
   // Fetch Delivery Config
   const fetchConfig = useCallback(async () => {
     try {
-      const res = await api.get('/daily-briefing/config')
+      const res = await api.get('/workflows/meeting-intelligence/daily-briefing/config')
       setConfig(res)
       setConfigForm({
         enabled: res.enabled ?? true,
@@ -112,13 +112,13 @@ export default function DailyBriefingCard() {
     setGenerating(true)
     setFeedbackMsg('')
     try {
-      const res = await api.post('/daily-briefing/generate', { force: true })
+      const res = await api.post('/workflows/meeting-intelligence/daily-briefing/generate', { force: true })
       setBriefing(res)
-      setFeedbackMsg('Briefing regenerated successfully')
+      setFeedbackMsg('Briefing updated')
       setTimeout(() => setFeedbackMsg(''), 4000)
     } catch (err) {
       console.error('Failed to generate briefing:', err)
-      setFeedbackMsg('Failed to generate briefing. Please retry.')
+      setFeedbackMsg('Could not refresh briefing. Please try again.')
       setTimeout(() => setFeedbackMsg(''), 5000)
     } finally {
       setGenerating(false)
@@ -130,10 +130,10 @@ export default function DailyBriefingCard() {
     e.preventDefault()
     setSavingConfig(true)
     try {
-      const res = await api.put('/daily-briefing/config', configForm)
+      const res = await api.put('/workflows/meeting-intelligence/daily-briefing/config', configForm)
       setConfig(res)
       setConfigModalOpen(false)
-      setFeedbackMsg('Schedule configuration updated')
+      setFeedbackMsg('Schedule saved')
       setTimeout(() => setFeedbackMsg(''), 4000)
     } catch (err) {
       console.error('Failed to update config:', err)
@@ -172,28 +172,27 @@ export default function DailyBriefingCard() {
             <Activity size={20} />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                Executive Daily Briefing
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white tracking-tight">
+                Daily Briefing
               </h2>
               {briefing?.briefing_date && (
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1e293b] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800">
+                <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1e293b] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800">
                   {briefing.briefing_date}
                 </span>
               )}
               {config?.enabled ? (
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Auto-Scheduled ({config.time} {config.timezone})
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
+                  Daily at {config.time} ({config.timezone})
                 </span>
               ) : (
-                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 px-2 py-0.5 rounded-full">
-                  Manual Only
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#1e293b] border border-slate-200 dark:border-slate-800 px-2 py-0.5 rounded-md">
+                  Manual updates only
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Live intelligence roll-up from Meeting Intelligence: schedules, commitments, pending reviews, and verified contact research.
+              Summary of today&apos;s schedule, open commitments, follow-up drafts awaiting review, and contact reminders.
             </p>
           </div>
         </div>
@@ -302,7 +301,7 @@ export default function DailyBriefingCard() {
             : 'bg-slate-50/60 dark:bg-[#161f30] border-slate-200 dark:border-[#1e293b] hover:border-slate-300'
             }`}
         >
-          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Enriched Intel</span>
+          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Contact Updates</span>
           <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{totals.verified_research}</span>
         </div>
       </div>
@@ -343,7 +342,7 @@ export default function DailyBriefingCard() {
             : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
         >
-          Enriched Intel & Follow-ups ({followups.length + researchHighlights.length})
+          Contact Updates & Follow-ups ({followups.length + researchHighlights.length})
         </button>
       </div>
 
@@ -351,7 +350,7 @@ export default function DailyBriefingCard() {
       {loading ? (
         <div className="py-12 flex flex-col items-center justify-center text-slate-400 text-xs">
           <RefreshCw size={18} className="animate-spin mb-2 text-blue-500" />
-          <span>Hydrating daily briefing…</span>
+          <span>Loading daily briefing…</span>
         </div>
       ) : (
         <div>
@@ -675,7 +674,7 @@ export default function DailyBriefingCard() {
                           <span className="font-bold text-slate-800 dark:text-slate-200">{r.contact_name}</span>
                           <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded flex items-center gap-1">
                             <ShieldCheck size={10} />
-                            Verified Serper Intel
+                            Verified Update
                           </span>
                         </div>
                         {r.headline && (
@@ -768,7 +767,7 @@ export default function DailyBriefingCard() {
                   ))}
                 </select>
                 <p className="text-[10px] text-slate-400 mt-1">
-                  Briefing scheduler will evaluate this local timezone to compute exact UTC delivery.
+                  Briefings are prepared daily according to this local time and timezone.
                 </p>
               </div>
 

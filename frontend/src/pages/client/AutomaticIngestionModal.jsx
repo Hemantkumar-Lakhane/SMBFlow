@@ -195,18 +195,15 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
       {/* Header */}
       <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#233048]">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
-            <Radio className="w-5 h-5 animate-pulse" />
+          <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">
+            <Radio className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <span>Automatic Conversation Ingestion & Capture</span>
-              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
-                Node 1 Trigger
-              </span>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+              Automated Meeting Capture
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hands-free Google Meet bot capture and webhook streams automatically feeding Nodes 1 → 5
+              Send a notetaker to Google Meet, review capture history, or connect external webhooks.
             </p>
           </div>
         </div>
@@ -236,9 +233,6 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
         >
           <Video className="w-3.5 h-3.5" />
           <span>Google Meet Capture</span>
-          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-500 text-white uppercase tracking-wider">
-            Hands-Free
-          </span>
         </button>
 
         <button
@@ -250,7 +244,7 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
             }`}
         >
           <Radio className="w-3.5 h-3.5" />
-          <span>Ingestion Stream & History</span>
+          <span>Capture History</span>
           {ingestions.length > 0 && (
             <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${activeTab === 'stream' ? 'bg-violet-700 text-white' : 'bg-slate-200 dark:bg-[#233048] text-slate-700 dark:text-slate-300'
               }`}>
@@ -268,7 +262,7 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
             }`}
         >
           <Terminal className="w-3.5 h-3.5" />
-          <span>Webhook & API Specs</span>
+          <span>Webhooks & API</span>
         </button>
 
         <button
@@ -280,7 +274,7 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
             }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          <span>Supported Matrix</span>
+          <span>Supported Sources</span>
         </button>
       </div>
 
@@ -291,25 +285,13 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
         {activeTab === 'google_meet' && (
           <div className="space-y-4">
             {/* Header info */}
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-violet-500/10 via-purple-500/5 to-transparent border border-violet-200/80 dark:border-violet-800/60 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-purple-50/80 dark:bg-[#182234] border border-purple-200/60 dark:border-purple-900/40 overflow-hidden shrink-0 shadow-xs p-1 flex items-center justify-center">
-                    <img src="/robot.png" alt="Bot" className="w-full h-full object-contain" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <span>Hands-Free Google Meet Capture</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-300 dark:border-emerald-800">
-                        Recall.ai Bot
-                      </span>
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Paste a Google Meet link. The meeting bot joins, records, transcribes, and runs Nodes 1 → 5 automatically.
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0e1420] border border-slate-200 dark:border-[#233048] space-y-1">
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Send notetaker to Google Meet
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Paste a Google Meet link. The notetaker joins, records, transcribes, and creates your meeting summary automatically.
+              </p>
             </div>
 
             {/* Advisory Consent & Security Notice (Requirements 11 & 12) */}
@@ -388,9 +370,8 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
               )}
 
               <div className="pt-2 flex items-center justify-between">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <Bot className="w-3.5 h-3.5 text-violet-500" />
-                  <span>Uses RECALL_API_KEY connector</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Admit &ldquo;SMBFlow Notetaker&rdquo; in Google Meet when prompted
                 </span>
 
                 <button
@@ -507,9 +488,9 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
                         <Clock className="w-3.5 h-3.5 text-slate-400" />
                       )}
                     </div>
-                    <div className="font-semibold text-[11px]">Processing transcript</div>
+                    <div className="font-semibold text-[11px]">Creating summary</div>
                     <div className="text-[9.5px] leading-tight opacity-80">
-                      Executing Node 1 → Node 5 pipeline
+                      Transcribing and organizing notes
                     </div>
                   </div>
 
@@ -571,7 +552,7 @@ export default function AutomaticIngestionModal({ onClose, onLoadRun, initialTab
                       }}
                       className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-all text-xs"
                     >
-                      <span>View Workflow Run</span>
+                      <span>View Meeting Summary</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
