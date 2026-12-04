@@ -75,6 +75,7 @@ services:
     volumes:
       - .:/app
       - ./evidence:/app/evidence
+      - generated_videos:/app/evidence/generated_videos
       - ./logs:/app/logs
     depends_on:
       postgres:
@@ -86,3 +87,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  generated_videos:

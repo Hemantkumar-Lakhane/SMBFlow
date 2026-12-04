@@ -23,7 +23,6 @@ import CopilotProductLaunchCard from '../../components/copilot/CopilotProductLau
 import { formatISTTime } from '../../utils/helpers'
 import {
   getChatSessionById,
-  getActiveSessionId,
   saveChatSession,
   setActiveSessionId,
   deriveChatTitle,
@@ -916,6 +915,8 @@ export default function CopilotPage() {
 
   const activeDisplayTemplate = hoveredTemplate || selectedTemplate
   const messagesEndRef = useRef(null)
+  const chatNearBottomRef = useRef(true)
+  const processedChatRouteRef = useRef(null)
 
   // Handle direct tool connection on same screen
   async function handleConnectTool(tool) {
@@ -992,11 +993,13 @@ export default function CopilotPage() {
     setExecutingInlineId(null)
   }
 
+  const messageScrollKey = `${messages.length}:${messages.slice(-2).map(message => `${message.id}:${message.content || ''}`).join('|')}`
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading])
+    if (!chatNearBottomRef.current) return
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messageScrollKey, loading])
 
-  // Sync chat session from URL (?session=... or ?new=...) or restore last active session
+  // A plain app entry starts a fresh chat; only an explicit ?session= restores history.
   useEffect(() => {
     const reqNew = searchParams.get('new')
     const reqSession = searchParams.get('session')
@@ -1007,19 +1010,30 @@ export default function CopilotPage() {
       setMessages([])
       setHasStartedConversation(false)
       setActiveSessionId(user?.id, null)
+      processedChatRouteRef.current = 'fresh'
       setSearchParams({}, { replace: true })
       return
     }
 
-    const targetId = reqSession || getActiveSessionId(user?.id)
-    if (targetId) {
-      const saved = getChatSessionById(user?.id, targetId)
-      if (saved && Array.isArray(saved.messages) && saved.messages.length > 0) {
-        setSessionId(saved.id)
-        setMessages(saved.messages)
-        setHasStartedConversation(true)
-        setActiveSessionId(user?.id, saved.id)
+    if (!reqSession) {
+      if (processedChatRouteRef.current !== 'fresh') {
+        setSessionId(`chat_${Date.now()}`)
+        setMessages([])
+        setHasStartedConversation(false)
+        processedChatRouteRef.current = 'fresh'
       }
+      setActiveSessionId(user?.id, null)
+      return
+    }
+    const routeKey = `session:${user?.id || 'loading'}:${reqSession}`
+    if (processedChatRouteRef.current === routeKey) return
+    processedChatRouteRef.current = routeKey
+    const saved = getChatSessionById(user?.id, reqSession)
+    if (saved && Array.isArray(saved.messages) && saved.messages.length > 0) {
+      setSessionId(saved.id)
+      setMessages(saved.messages)
+      setHasStartedConversation(true)
+      setActiveSessionId(user?.id, saved.id)
     }
   }, [searchParams, user?.id])
 
@@ -1835,7 +1849,10 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       ) : (
         /* ── CONVERSATION & EXECUTION VIEW ─────────────────────────────────── */
         <div className="flex-1 flex flex-col justify-between overflow-hidden">
-          <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-6 max-w-4xl mx-auto w-full">
+          <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-6 max-w-4xl mx-auto w-full" onScroll={event => {
+            const element = event.currentTarget
+            chatNearBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 180
+          }}>
             {messages.map((msg) => {
               const isUser = msg.role === 'user'
 

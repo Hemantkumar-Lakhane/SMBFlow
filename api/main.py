@@ -1756,6 +1756,39 @@ async def get_evidence_file_content(
     evidence_dir = Path(os.getenv("EPI_EVIDENCE_DIR", "./evidence"))
     # Sanitize — no path traversal
     safe = filename.replace("..", "").replace("/", "").replace("\\", "")
+    tenant_id = current_user.organization_id or current_user.tenant_id
+    if not tenant_id:
+        raise HTTPException(status_code=404, detail="Evidence not found")
+    try:
+        from db.models.core import WorkflowInstance, EvidenceRecord
+        owned_runs_result = await db.execute(select(WorkflowInstance.id).where(WorkflowInstance.organization_id == tenant_id))
+        owned_run_ids = [str(row[0]) for row in owned_runs_result.all()]
+        records_result = await db.execute(select(EvidenceRecord.evidence_json_path).where(EvidenceRecord.organization_id == tenant_id))
+        owned_files = {Path(row[0]).name for row in records_result.all() if row[0]}
+        is_owned = safe in owned_files
+        candidate = evidence_dir / safe
+        if not is_owned and candidate.is_file() and candidate.suffix == ".json":
+            try:
+                candidate_data = json.loads(candidate.read_text(encoding="utf-8"))
+                is_owned = str(candidate_data.get("run_id") or candidate_data.get("instance_id") or "") in owned_run_ids
+            except Exception:
+                is_owned = False
+        if not is_owned and candidate.is_file() and candidate.suffix == ".epi":
+            try:
+                from epi.epi_manager import EPIManager
+                is_owned = any(
+                    item.get("filename") == safe and str(item.get("run_id") or "") in owned_run_ids
+                    for item in EPIManager().list_artifacts()
+                )
+            except Exception:
+                is_owned = False
+        if not is_owned:
+            raise HTTPException(status_code=404, detail="Evidence not found")
+    except HTTPException:
+        raise
+    except Exception as auth_err:
+        log.warning("Could not verify evidence ownership", error=str(auth_err))
+        raise HTTPException(status_code=404, detail="Evidence not found")
     p = evidence_dir / safe
     if p.exists():
         try:
@@ -3584,18 +3617,39 @@ async def list_evidence(
     current_user: TokenData = Depends(require_any_auth),
 ):
     try:
+        tenant_id = current_user.organization_id or current_user.tenant_id
+        if not tenant_id:
+            return []
+        from db.models.core import WorkflowInstance, EvidenceRecord
+        runs_result = await db.execute(
+            select(WorkflowInstance).where(WorkflowInstance.organization_id == tenant_id)
+            .order_by(WorkflowInstance.started_at.desc()).limit(500)
+        )
+        wf_instances = runs_result.scalars().all()
+        run_ids = [str(wf.id) for wf in wf_instances]
+        records_result = await db.execute(
+            select(EvidenceRecord).where(EvidenceRecord.organization_id == tenant_id)
+            .order_by(EvidenceRecord.created_at.desc()).limit(500)
+        )
+        evidence_records = records_result.scalars().all()
+        owned_files = {Path(record.evidence_json_path).name for record in evidence_records if record.evidence_json_path}
         evidence_dir = Path(os.getenv("EPI_EVIDENCE_DIR", "./evidence"))
         evidence_dir.mkdir(parents=True, exist_ok=True)
         artifacts = []
         try:
             from epi.epi_manager import EPIManager
-            artifacts.extend(EPIManager().list_artifacts())
+            artifacts.extend(
+                artifact for artifact in EPIManager().list_artifacts()
+                if artifact.get("filename") in owned_files or str(artifact.get("run_id") or "") in run_ids
+            )
         except Exception:
             pass
         for p in sorted(evidence_dir.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
-            if not any(a.get("filename") == p.name for a in artifacts):
-                try:
-                    data = json.loads(p.read_text())
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                artifact_run_id = str(data.get("run_id") or data.get("instance_id") or "")
+                matches_owned_run = artifact_run_id in run_ids
+                if (p.name in owned_files or matches_owned_run) and not any(a.get("filename") == p.name for a in artifacts):
                     artifacts.append({
                         "filename": p.name,
                         "path": str(p),
@@ -3603,43 +3657,29 @@ async def list_evidence(
                         "created": datetime.fromtimestamp(p.stat().st_mtime).isoformat(),
                         "type": "workflow_summary",
                         "workflow_name": data.get("workflow_name", ""),
-                        "run_id": data.get("run_id", ""),
+                        "run_id": artifact_run_id,
                         "status": data.get("status", ""),
                         "total_cost_usd": data.get("total_cost_usd", 0),
                     })
-                except Exception:
-                    pass
+            except Exception:
+                pass
 
-        # Also pull database WorkflowInstance records to guarantee 100% audit visibility
-        try:
-            from db.models.core import WorkflowInstance
-            stmt_wf = select(WorkflowInstance).order_by(WorkflowInstance.started_at.desc()).limit(100)
-            res_wf = await db.execute(stmt_wf)
-            wf_instances = res_wf.scalars().all()
-            for wf in wf_instances:
-                inst_id_str = str(wf.id)
-                prefix_id = inst_id_str[:8]
-                has_disk_match = any(
-                    inst_id_str in (a.get("run_id") or "") or
-                    prefix_id in (a.get("filename") or "") or
-                    inst_id_str in (a.get("filename") or "")
-                    for a in artifacts
-                )
-                if not has_disk_match:
-                    fn = f"{wf.workflow_name}_{prefix_id}.json"
-                    artifacts.append({
-                        "filename": fn,
-                        "path": f"evidence/{fn}",
-                        "size_kb": 1.5,
-                        "created": wf.started_at.isoformat() if wf.started_at else datetime.utcnow().isoformat(),
-                        "type": "workflow_summary",
-                        "workflow_name": wf.workflow_name,
-                        "run_id": inst_id_str,
-                        "status": wf.status,
-                        "total_cost_usd": wf.total_cost_usd or 0.0,
-                    })
-        except Exception as db_err:
-            log.warning("Could not query DB workflow instances in list_evidence", error=str(db_err))
+        for wf in wf_instances:
+            for record in evidence_records:
+                if str(record.instance_id) == str(wf.id):
+                    fn = Path(record.evidence_json_path).name
+                    if not any(a.get("filename") == fn for a in artifacts):
+                        artifacts.append({
+                            "filename": fn,
+                            "path": record.evidence_json_path,
+                            "size_kb": 0,
+                            "created": record.created_at.isoformat() if record.created_at else datetime.utcnow().isoformat(),
+                            "type": "workflow_summary",
+                            "workflow_name": wf.workflow_name,
+                            "run_id": str(wf.id),
+                            "status": wf.status,
+                            "total_cost_usd": wf.total_cost_usd or 0.0,
+                        })
 
         return sorted(artifacts, key=lambda x: x.get("created", ""), reverse=True)
     except Exception:

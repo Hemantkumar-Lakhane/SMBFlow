@@ -11,26 +11,35 @@ Backend endpoints for SMBFlow Product Launch Sprint workflow:
 from __future__ import annotations
 
 import json
+import asyncio
+import hashlib
+import os
+import re
+import shutil
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update, desc
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.auth import TokenData, require_any_auth
+from api.auth import TokenData, assert_tenant_access, require_any_auth
 from api.dependencies import get_db
 from db.models.core import AgentRunRecord, ApprovalItem, AuditEvent, EvidenceRecord, ToolConnection, UsageRecord, WorkflowInstance
 from core.llm_router import LLMRouter, LLMMessage
 from core.state_manager import WorkflowStatus
+from core.video_generator import FORMATS as CAMPAIGN_VIDEO_FORMATS, generate_campaign_promo_video
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/workflows/product-launch", tags=["Product Launch Sprint"])
+_PROMO_VIDEO_PROGRESS: dict[tuple[str, str, str], dict[str, Any]] = {}
+_YOUTUBE_SCHEDULE_PROGRESS: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 # ── REQUEST / RESPONSE MODELS ──────────────────────────────────────────────────
@@ -352,6 +361,17 @@ class GenerateVisualRequest(BaseModel):
     product_brief: Optional[Dict[str, Any]] = None
 
 
+class ScheduleYouTubePostRequest(BaseModel):
+    scheduled_date: str
+    scheduled_time: str
+    timezone: str
+    video_format: Literal["short", "square", "long"] = "short"
+
+
+class CampaignPromoVideoRequest(BaseModel):
+    video_format: Literal["short", "square", "long"] = "short"
+
+
 class EnhanceVisualPromptRequest(BaseModel):
     prompt: Optional[str] = None
     visual_role: Optional[str] = None
@@ -445,7 +465,7 @@ async def create_product_launch_campaign(
         {
             "visual_id": "vis-hero-1",
             "visual_role": "Product Hero",
-            "visual_prompt": f"Photorealistic studio commercial product showcase of {product_name}, modern minimalist aesthetic, sleek lighting, 8k resolution, premium industrial design, highlighting {brief.get('primaryBenefit', short_desc)}.",
+            "visual_prompt": f"Create a premium photorealistic product hero for {product_name}: a single hero subject in a controlled studio, three-quarter camera angle, 85mm product-photography lens, tactile material detail, directional softbox lighting, restrained luxury palette. Emphasize {brief.get('primaryBenefit', short_desc)}. This is a product beauty shot only: no people, no dashboard, no collage, no repeated layout, no invented text or logos.",
             "aspect_ratio": "16:9",
             "status": "pending_generation",
             "generation_model": "gemini-3.1-flash-image",
@@ -455,7 +475,7 @@ async def create_product_launch_campaign(
         {
             "visual_id": "vis-workflow-1",
             "visual_role": "Product / Workflow / Feature",
-            "visual_prompt": f"Crisp, photorealistic SaaS dashboard interface and DAG workflow canvas of {product_name}, displaying connected automation nodes, execution metrics, sleek dark UI with emerald and indigo telemetry indicators, high-resolution enterprise software photography.",
+            "visual_prompt": f"Create a distinct photorealistic in-context software feature image for {product_name}: an angled tablet or laptop on a real modern desk, screen showing a believable workflow dashboard with connected nodes and restrained emerald/indigo metrics, over-the-shoulder composition, natural window light, 35mm editorial lens. Make the interface the subject; do not reuse the isolated studio product-hero composition, do not add people as the focus, avoid gibberish text and repeated tiles.",
             "aspect_ratio": "16:9",
             "status": "pending_generation",
             "generation_model": "gemini-3.1-flash-image",
@@ -465,8 +485,18 @@ async def create_product_launch_campaign(
         {
             "visual_id": "vis-problem-1",
             "visual_role": "Customer Problem / Founder Context",
-            "visual_prompt": f"Authentic, high-impact editorial portrait of a fast-growing tech and operations team in a modern sunlit workspace reviewing {product_name} workflow automation results, atmosphere of focus, collaborative problem-solving, and operational productivity, cinematic 35mm photography.",
+            "visual_prompt": f"Create a human-centered editorial campaign photograph about the problem solved by {product_name}: candid wide shot of a small operations team collaborating around a table, one person explaining a workflow while teammates respond, authentic expressions, sunlit workplace, documentary 35mm photography, warm natural color grade. No product packshot, no isolated device hero, no posed stock-photo smiles, no collage or text overlay.",
             "aspect_ratio": "16:9",
+            "status": "pending_generation",
+            "generation_model": "gemini-3.1-flash-image",
+            "generated_asset_url": None,
+            "created_at": datetime.utcnow().isoformat(),
+        },
+        {
+            "visual_id": "vis-feature-1",
+            "visual_role": "Feature Detail / Use Case",
+            "visual_prompt": f"Create a fourth, clearly different photorealistic campaign visual for {product_name}: a close, precise detail of the product's most useful feature in action, with a real hand interacting naturally with a clean device interface or a tangible product detail, crisp focus, refined studio-to-lifestyle lighting, strong negative space for later copy. Emphasize {brief.get('keyFeatures') or brief.get('primaryBenefit') or short_desc}. Do not repeat the hero packshot, the workflow dashboard overview, or the team collaboration scene; no collage, fake logos, or gibberish text.",
+            "aspect_ratio": "1:1",
             "status": "pending_generation",
             "generation_model": "gemini-3.1-flash-image",
             "generated_asset_url": None,
@@ -514,10 +544,12 @@ Classify each post into one of these exact roles:
 "Launch", "Problem", "Product benefit", "Feature", "Educational", "Founder perspective", "Use case", "Reminder", "CTA"
 
 CORE VISUAL ASSIGNMENT:
-Assign each post to one of these 3 visual IDs:
+Assign each post to one of these 4 distinct visual IDs, matching the post angle:
 - "vis-hero-1" (Product Hero)
 - "vis-workflow-1" (Product / Workflow / Feature)
 - "vis-problem-1" (Customer Problem / Founder Context)
+- "vis-feature-1" (Feature Detail / Use Case)
+Use the hero for launch and broad benefit posts; workflow for educational/use-case posts; problem for problem/founder posts; feature detail for feature-specific posts. Do not assign every post to the same visual.
 
 Generate 3 distinct posts for EACH selected platform ({', '.join(selected_platforms)}). Total ~12 posts if 4 platforms selected, 6 posts if 2 platforms selected.
 
@@ -527,7 +559,7 @@ Return ONLY JSON array format matching this schema:
     "platform": "LinkedIn | Instagram | X | Facebook",
     "category": "LAUNCH ANNOUNCEMENT | PRODUCT BENEFIT | FEATURE HIGHLIGHT",
     "content_role": "Launch | Problem | Product benefit | Feature | Educational | Founder perspective | Use case | Reminder | CTA",
-    "visual_id": "vis-hero-1 | vis-workflow-1 | vis-problem-1",
+    "visual_id": "vis-hero-1 | vis-workflow-1 | vis-problem-1 | vis-feature-1",
     "scheduledTime": "{launch_date_display} - 9:00 AM",
     "dateStr": "{launch_date_display}",
     "timeStr": "9:00 AM",
@@ -590,7 +622,7 @@ Return ONLY JSON array format matching this schema:
         log.warning("LLM campaign post generation failed, creating structured fallback posts", error=str(gen_err))
         # Build deterministic human-sounding fallback posts if LLM unavailable
         generated_posts_list = []
-        visual_assignment_cycle = ["vis-hero-1", "vis-workflow-1", "vis-problem-1"]
+        visual_assignment_cycle = ["vis-hero-1", "vis-workflow-1", "vis-feature-1"]
         roles_cycle = ["Launch", "Product benefit", "Feature"]
         t_in, t_out, c_usd, m_used = 120, 280, 0.0012, "gemini-1.5-flash"
         
@@ -699,7 +731,18 @@ Return ONLY JSON array format matching this schema:
 
         post_id = f"{plat_name.lower()}-{idx+1}"
         approval_id = uuid.uuid4()
-        v_id = post.get("visual_id") or "vis-hero-1"
+        role_text = str(post.get("content_role") or "").lower()
+        if "problem" in role_text or "founder" in role_text or "reminder" in role_text:
+            role_visual_id = "vis-problem-1"
+        elif "feature" in role_text:
+            role_visual_id = "vis-feature-1"
+        elif "educational" in role_text or "use case" in role_text:
+            role_visual_id = "vis-workflow-1"
+        else:
+            role_visual_id = "vis-hero-1"
+        # Keep the visual tied to the post's actual angle; this avoids one generated
+        # asset being reused for unrelated feature, founder, and product-hero posts.
+        v_id = role_visual_id if role_visual_id in vis_map else "vis-hero-1"
         assigned_vis = vis_map.get(v_id, core_visuals[0])
 
         aspect_ratio = assigned_vis.get("aspect_ratio") or ("1:1" if plat_name in ["Instagram", "Facebook"] else "16:9")
@@ -990,6 +1033,8 @@ async def generate_campaign_visual(
             if post.get("visual_id") == visual_id:
                 post["visual_status"] = "failed"
                 post["generated_asset_url"] = None
+                post.pop("generated_video_id", None)
+                post.pop("video_status", None)
 
         agent_run = AgentRunRecord(
             id=uuid.uuid4(),
@@ -1047,6 +1092,8 @@ async def generate_campaign_visual(
         if post.get("visual_id") == visual_id:
             post["visual_status"] = target_vis["status"]
             post["generated_asset_url"] = target_vis["generated_asset_url"]
+            post.pop("generated_video_id", None)
+            post.pop("video_status", None)
             post["visual_prompt"] = prompt
             post["visual_aspect_ratio"] = aspect
 
@@ -1062,6 +1109,8 @@ async def generate_campaign_visual(
                         appr_item.payload["generated_asset_url"] = target_vis["generated_asset_url"]
                         appr_item.payload["visual_prompt"] = prompt
                         appr_item.payload["visual_aspect_ratio"] = aspect
+                        appr_item.payload.pop("generated_video_id", None)
+                        appr_item.payload.pop("video_status", None)
                         db.add(appr_item)
                 except ValueError:
                     pass
@@ -1682,6 +1731,9 @@ async def get_product_launch_campaign(
             if payload.get("hashtags"): p_copy["hashtags"] = payload["hashtags"]
             if payload.get("visual_status"): p_copy["visual_status"] = payload["visual_status"]
             if payload.get("generated_asset_url"): p_copy["generated_asset_url"] = payload["generated_asset_url"]
+            for key in ("external_schedule_status", "external_platform", "youtube_video_id", "youtube_url", "scheduled_at", "scheduled_timezone", "generated_video_id", "video_status"):
+                if key in payload:
+                    p_copy[key] = payload[key]
             if not p_copy.get("tool"):
                 plat = (p_copy.get("platform") or "").lower()
                 p_copy["tool"] = "twitter" if plat == "x" else (plat or "slack")
@@ -2056,5 +2108,432 @@ async def export_product_launch_campaign(
             "desiredCta": brief.get("desiredCta"),
             "targetAudience": brief.get("targetAudience"),
         }
+    }
+
+
+def _campaign_instance_for_user(instance: WorkflowInstance, current_user: TokenData) -> None:
+    assert_tenant_access(current_user, str(instance.organization_id))
+
+
+async def _load_video_campaign_post(
+    instance_id: str,
+    post_id: str,
+    db: AsyncSession,
+    current_user: TokenData,
+) -> tuple[WorkflowInstance, dict[str, Any], dict[str, Any]]:
+    try:
+        instance_uuid = uuid.UUID(instance_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid instance ID format") from exc
+
+    result = await db.execute(select(WorkflowInstance).where(WorkflowInstance.id == instance_uuid))
+    instance = result.scalar_one_or_none()
+    if not instance:
+        raise HTTPException(status_code=404, detail="Campaign workflow instance not found")
+    _campaign_instance_for_user(instance, current_user)
+
+    context = dict(instance.context or {})
+    posts = context.get("posts", [])
+    post = next((item for item in posts if str(item.get("id") or item.get("post_id")) == post_id), None)
+    if not post:
+        raise HTTPException(status_code=404, detail="Campaign post not found")
+    return instance, context, post
+
+
+async def _save_campaign_video_state(
+    db: AsyncSession,
+    instance: WorkflowInstance,
+    post_id: str,
+    video_format: str,
+    video_record: dict[str, Any],
+    status_value: str,
+    error: Optional[str] = None,
+) -> None:
+    """Merge one video's progress into the latest campaign JSON to preserve other posts."""
+    await db.refresh(instance, attribute_names=["context"])
+    latest_context = dict(instance.context or {})
+    latest_posts = list(latest_context.get("posts") or [])
+    target = next((item for item in latest_posts if str(item.get("id") or item.get("post_id")) == post_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Campaign post was removed while rendering its video.")
+    records = target.get("generated_videos")
+    if not isinstance(records, dict):
+        records = {}
+    records[video_format] = dict(video_record)
+    target["generated_videos"] = records
+    target["video_status"] = status_value
+    if status_value == "ready":
+        target["generated_video_id"] = video_record["video_id"]
+        target["generated_video_format"] = video_format
+        target["video_size_bytes"] = video_record.get("size_bytes")
+        target.pop("video_error", None)
+    elif error:
+        target["video_error"] = error[:500]
+    latest_context["posts"] = latest_posts
+    instance.context = latest_context
+    flag_modified(instance, "context")
+    await db.commit()
+
+
+@router.post("/campaign/{instance_id}/posts/{post_id}/generate-video")
+async def generate_product_launch_promo_video(
+    instance_id: str,
+    post_id: str,
+    req: CampaignPromoVideoRequest = CampaignPromoVideoRequest(),
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """Render a campaign video with polished motion graphics in short or long form."""
+    instance, context, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
+
+    visual = next(
+        (item for item in context.get("visuals", []) if item.get("visual_id") == post.get("visual_id")),
+        {},
+    )
+    image_data_url = post.get("generated_asset_url") or visual.get("generated_asset_url")
+    if not image_data_url:
+        raise HTTPException(status_code=409, detail="Generate the campaign image before creating its promo video.")
+
+    video_id = uuid.uuid4().hex
+    video_path = Path("evidence/generated_videos") / f"{video_id}.mp4"
+    video_format = req.video_format
+    video_record = {"video_id": video_id, "status": "generating", "format": video_format}
+    await _save_campaign_video_state(db, instance, post_id, video_format, video_record, "generating")
+    progress_key = (str(instance.id), post_id, video_format)
+    _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "generating", "progress_percent": 0, "video_id": video_id}
+
+    def update_progress(percent: int) -> None:
+        _PROMO_VIDEO_PROGRESS[progress_key] = {
+            "status": "generating",
+            "progress_percent": max(0, min(100, int(percent))),
+            "video_id": video_id,
+        }
+
+    try:
+        campaign_visuals = [item.get("generated_asset_url") for item in context.get("visuals", []) if item.get("generated_asset_url")]
+        if campaign_visuals:
+            offset = int(hashlib.sha256(post_id.encode("utf-8")).hexdigest()[:8], 16) % len(campaign_visuals)
+            campaign_visuals = campaign_visuals[offset:] + campaign_visuals[:offset]
+        brief = context.get("brief") or {}
+        await asyncio.to_thread(
+            generate_campaign_promo_video,
+            image_data_url,
+            brief.get("productName") or "Product Launch",
+            post.get("caption") or "",
+            video_path,
+            video_format,
+            campaign_visuals,
+            brief.get("desiredCta") or brief.get("cta") or f"Explore {brief.get('productName') or 'the product'}",
+            int(hashlib.sha256(post_id.encode("utf-8")).hexdigest()[:8], 16),
+            update_progress,
+        )
+    except ValueError as exc:
+        failed_record = {**video_record, "status": "failed", "error": str(exc)[:500]}
+        await _save_campaign_video_state(db, instance, post_id, video_format, failed_record, "failed", str(exc))
+        _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "failed", "progress_percent": 0, "video_id": video_id, "error": str(exc)[:500]}
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        failed_record = {**video_record, "status": "failed", "error": str(exc)[:500]}
+        await _save_campaign_video_state(db, instance, post_id, video_format, failed_record, "failed", str(exc))
+        _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "failed", "progress_percent": 0, "video_id": video_id, "error": str(exc)[:500]}
+        log.exception("Campaign promo video render failed", instance_id=instance_id, post_id=post_id, error=str(exc))
+        code = 503 if not shutil.which(os.environ.get("FFMPEG_BINARY", "ffmpeg")) else 500
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+    video_record.update({"status": "ready", "size_bytes": video_path.stat().st_size})
+    await _save_campaign_video_state(db, instance, post_id, video_format, video_record, "ready")
+    _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "ready", "progress_percent": 100, "video_id": video_id}
+
+    if post.get("approval_id"):
+        try:
+            approval_uuid = uuid.UUID(post["approval_id"])
+            approval_result = await db.execute(select(ApprovalItem).where(ApprovalItem.id == approval_uuid))
+            approval = approval_result.scalar_one_or_none()
+            if approval:
+                payload = dict(approval.payload or {})
+                payload.update({"generated_video_id": video_id, "video_status": "ready"})
+                approval.payload = payload
+                db.add(approval)
+        except ValueError:
+            pass
+
+    db.add(AuditEvent(
+        id=uuid.uuid4(),
+        organization_id=instance.organization_id,
+        actor_id=current_user.email,
+        action="product_launch_video_generated",
+        entity_type="WorkflowInstance",
+        entity_id=str(instance.id),
+        metadata_={"post_id": post_id, "video_id": video_id},
+        created_at=datetime.utcnow(),
+    ))
+    await db.commit()
+    return {
+        "instance_id": str(instance.id),
+        "post_id": post_id,
+        "video_id": video_id,
+        "status": "ready",
+        "format": video_format,
+        "duration_seconds": CAMPAIGN_VIDEO_FORMATS[video_format]["duration"],
+        "width": CAMPAIGN_VIDEO_FORMATS[video_format]["width"],
+        "height": CAMPAIGN_VIDEO_FORMATS[video_format]["height"],
+        "size_bytes": video_path.stat().st_size,
+    }
+
+
+@router.get("/campaign/{instance_id}/posts/{post_id}/video-status")
+async def get_product_launch_promo_video_status(
+    instance_id: str,
+    post_id: str,
+    video_format: Literal["short", "square", "long"] = "short",
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """Return the live FFmpeg render progress for this user's campaign post."""
+    instance, _, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
+    live = _PROMO_VIDEO_PROGRESS.get((str(instance.id), post_id, video_format))
+    if live:
+        return dict(live)
+    record = (post.get("generated_videos") or {}).get(video_format) or {}
+    return {
+        "status": record.get("status", "idle"),
+        "progress_percent": 100 if record.get("status") == "ready" else 0,
+        "video_id": record.get("video_id"),
+        "error": record.get("error"),
+    }
+
+
+@router.get("/campaign/{instance_id}/posts/{post_id}/video")
+async def download_product_launch_promo_video(
+    instance_id: str,
+    post_id: str,
+    video_format: Literal["short", "square", "long"] = "short",
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """Stream a generated promo MP4 to the campaign's authenticated owner."""
+    _, context, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
+    video_record = (post.get("generated_videos") or {}).get(video_format) or {}
+    video_id = video_record.get("video_id")
+    if not video_id and post.get("generated_video_format", "short") == video_format:
+        video_id = post.get("generated_video_id")
+    if post.get("video_status") != "ready" or not video_id or not re.fullmatch(r"[a-f0-9]{32}", video_id):
+        raise HTTPException(status_code=404, detail="No completed promo video exists for this post")
+
+    video_path = (Path("evidence/generated_videos") / f"{video_id}.mp4").resolve()
+    video_root = Path("evidence/generated_videos").resolve()
+    if video_path.parent != video_root or not video_path.is_file():
+        raise HTTPException(status_code=404, detail="The promo video file is no longer available")
+
+    product = ((context.get("brief") or {}).get("productName") or "campaign").strip()
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", product).strip("_") or "campaign"
+    return FileResponse(video_path, media_type="video/mp4", filename=f"{safe_name}_{post_id}_promo.mp4")
+
+
+@router.get("/campaign/{instance_id}/posts/{post_id}/youtube-schedule-status")
+async def get_youtube_campaign_schedule_status(
+    instance_id: str,
+    post_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """Report upload progress while the resumable YouTube API request is running."""
+    instance, _, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
+    progress = _YOUTUBE_SCHEDULE_PROGRESS.get((str(instance.id), post_id))
+    if progress:
+        return dict(progress)
+    if post.get("external_schedule_status") == "scheduled" and post.get("external_platform") == "YouTube":
+        return {"status": "scheduled", "progress_percent": 100, "message": "Scheduled on YouTube", "youtube_video_id": post.get("youtube_video_id")}
+    return {"status": "idle", "progress_percent": 0, "message": "Ready to upload"}
+
+
+@router.post("/campaign/{instance_id}/posts/{post_id}/schedule-youtube")
+async def schedule_product_launch_video_on_youtube(
+    instance_id: str,
+    post_id: str,
+    req: ScheduleYouTubePostRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """Upload the campaign MP4 and schedule it in YouTube Studio using YouTube Data API."""
+    from datetime import timezone
+    import pytz
+    from pytz.exceptions import AmbiguousTimeError, NonExistentTimeError, UnknownTimeZoneError
+
+    instance, context, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
+    selected_video = (post.get("generated_videos") or {}).get(req.video_format) or {}
+    video_id = selected_video.get("video_id")
+    if not video_id and post.get("generated_video_format", "short") == req.video_format:
+        video_id = post.get("generated_video_id")
+    if not video_id or selected_video.get("status", "ready") != "ready":
+        raise HTTPException(status_code=409, detail="Generate the campaign promo MP4 before scheduling it on YouTube.")
+
+    zone_name = (req.timezone or "UTC").strip()
+    if zone_name == "Asia/Calcutta":
+        zone_name = "Asia/Kolkata"
+    try:
+        zone = pytz.timezone(zone_name)
+    except (UnknownTimeZoneError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"The local timezone '{zone_name}' is not recognized. Recheck the device timezone and try again.") from exc
+    try:
+        try:
+            scheduled_day = datetime.strptime(req.scheduled_date.strip(), "%Y-%m-%d").date()
+        except ValueError:
+            scheduled_day = datetime.strptime(req.scheduled_date.strip(), "%d-%m-%Y").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Choose a valid schedule date.") from exc
+    parsed_time = None
+    for time_format in ("%H:%M", "%I:%M %p", "%I:%M%p"):
+        try:
+            parsed_time = datetime.strptime(req.scheduled_time.strip().upper(), time_format).time()
+            break
+        except ValueError:
+            continue
+    if parsed_time is None:
+        raise HTTPException(status_code=422, detail="Choose a valid schedule time.")
+    try:
+        local_schedule = zone.localize(datetime.combine(scheduled_day, parsed_time), is_dst=None)
+    except (AmbiguousTimeError, NonExistentTimeError) as exc:
+        raise HTTPException(status_code=422, detail="That local time is ambiguous because of a daylight-saving clock change. Choose another time.") from exc
+    if local_schedule <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=422, detail="Choose a future date and time for the YouTube upload.")
+    publish_at = local_schedule.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+    try:
+        org_uuid = uuid.UUID(str(instance.organization_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Campaign organization is invalid.") from exc
+    connection_result = await db.execute(select(ToolConnection).where(
+        ToolConnection.organization_id == org_uuid,
+        ToolConnection.tool_name == "youtube",
+        ToolConnection.status == "connected",
+    ))
+    connection = connection_result.scalar_one_or_none()
+    if not connection or not connection.encrypted_credentials:
+        raise HTTPException(status_code=409, detail="Connect YouTube and grant video upload permission before scheduling.")
+
+    from integrations.key_vault import decrypt_credentials, encrypt_credentials
+    credentials_data = decrypt_credentials(connection.encrypted_credentials)
+    granted_scopes = set((credentials_data.get("scope") or "").split())
+    if "https://www.googleapis.com/auth/youtube.upload" not in granted_scopes:
+        raise HTTPException(status_code=409, detail="Reconnect YouTube and approve video upload access. Read-only YouTube access cannot upload or schedule videos.")
+
+    if not re.fullmatch(r"[a-f0-9]{32}", str(video_id)):
+        raise HTTPException(status_code=404, detail="The generated campaign video ID is invalid.")
+    video_path = (Path("evidence/generated_videos") / f"{video_id}.mp4").resolve()
+    if video_path.parent != Path("evidence/generated_videos").resolve() or not video_path.is_file():
+        raise HTTPException(status_code=404, detail="The generated campaign MP4 is no longer available.")
+
+    progress_key = (str(instance.id), post_id)
+    _YOUTUBE_SCHEDULE_PROGRESS[progress_key] = {"status": "preparing", "progress_percent": 0, "message": "Preparing YouTube upload"}
+
+    title = ((context.get("brief") or {}).get("productName") or "Product Launch").strip()[:95]
+    description = (post.get("caption") or "").strip()
+    hashtags = post.get("hashtags") or []
+    if hashtags:
+        description = f"{description}\n\n{' '.join(hashtags)}".strip()
+
+    def upload_and_schedule() -> tuple[str, dict[str, Any]]:
+        from datetime import datetime as dt
+        from google.auth.transport.requests import Request as GoogleRequest
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+        from googleapiclient.http import MediaFileUpload
+
+        expiry = credentials_data.get("expires_at")
+        expiry_dt = dt.fromtimestamp(float(expiry), tz=timezone.utc).replace(tzinfo=None) if expiry else None
+        google_credentials = Credentials(
+            token=credentials_data.get("access_token"),
+            refresh_token=credentials_data.get("refresh_token"),
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=credentials_data.get("client_id"),
+            client_secret=credentials_data.get("client_secret"),
+            scopes=list(granted_scopes),
+            expiry=expiry_dt,
+        )
+        if google_credentials.expired:
+            if not google_credentials.refresh_token:
+                raise RuntimeError("Reconnect YouTube to refresh its authorization.")
+            google_credentials.refresh(GoogleRequest())
+        youtube = build("youtube", "v3", credentials=google_credentials, cache_discovery=False)
+        media = MediaFileUpload(str(video_path), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+        upload_request = youtube.videos().insert(
+            part="snippet,status",
+            body={
+                "snippet": {"title": title, "description": description[:5000], "categoryId": "22"},
+                "status": {"privacyStatus": "private", "publishAt": publish_at},
+            },
+            media_body=media,
+        )
+        response = None
+        while response is None:
+            upload_status, response = upload_request.next_chunk()
+            if upload_status:
+                _YOUTUBE_SCHEDULE_PROGRESS[progress_key] = {
+                    "status": "uploading",
+                    "progress_percent": max(1, min(99, round(upload_status.progress() * 100))),
+                    "message": "Uploading video to YouTube",
+                }
+        refreshed = {
+            "access_token": google_credentials.token,
+            "refresh_token": google_credentials.refresh_token,
+            "expires_at": google_credentials.expiry.replace(tzinfo=timezone.utc).timestamp() if google_credentials.expiry else None,
+            "token_type": "Bearer",
+            "client_id": credentials_data.get("client_id"),
+            "client_secret": credentials_data.get("client_secret"),
+            "scope": " ".join(granted_scopes),
+        }
+        return response["id"], refreshed
+
+    try:
+        _YOUTUBE_SCHEDULE_PROGRESS[progress_key] = {"status": "uploading", "progress_percent": 1, "message": "Uploading video to YouTube"}
+        youtube_video_id, refreshed_credentials = await asyncio.to_thread(upload_and_schedule)
+    except Exception as exc:
+        _YOUTUBE_SCHEDULE_PROGRESS[progress_key] = {"status": "failed", "progress_percent": 0, "message": "YouTube upload failed", "error": str(exc)[:350]}
+        log.exception("YouTube campaign video scheduling failed", instance_id=instance_id, post_id=post_id, error=str(exc))
+        raise HTTPException(status_code=502, detail=f"YouTube did not accept the upload or schedule: {str(exc)[:350]}") from exc
+
+    connection.encrypted_credentials = encrypt_credentials(refreshed_credentials)
+    post.update({
+        "status": "Scheduled on YouTube",
+        "external_schedule_status": "scheduled",
+        "external_platform": "YouTube",
+        "youtube_video_id": youtube_video_id,
+        "youtube_url": f"https://www.youtube.com/watch?v={youtube_video_id}",
+        "scheduled_at": publish_at,
+        "scheduled_timezone": req.timezone,
+    })
+    instance.context = context
+    flag_modified(instance, "context")
+    if post.get("approval_id"):
+        try:
+            approval_result = await db.execute(select(ApprovalItem).where(ApprovalItem.id == uuid.UUID(post["approval_id"])))
+            approval = approval_result.scalar_one_or_none()
+            if approval:
+                payload = dict(approval.payload or {})
+                payload.update({key: post[key] for key in ("status", "external_schedule_status", "external_platform", "youtube_video_id", "youtube_url", "scheduled_at", "scheduled_timezone")})
+                payload["post_status"] = "Scheduled on YouTube"
+                approval.payload = payload
+                db.add(approval)
+        except ValueError:
+            pass
+    db.add(AuditEvent(
+        id=uuid.uuid4(),
+        organization_id=instance.organization_id,
+        actor_id=current_user.email,
+        action="product_launch_video_scheduled_on_youtube",
+        entity_type="WorkflowInstance",
+        entity_id=str(instance.id),
+        metadata_={"post_id": post_id, "youtube_video_id": youtube_video_id, "publish_at": publish_at},
+        created_at=datetime.utcnow(),
+    ))
+    await db.commit()
+    _YOUTUBE_SCHEDULE_PROGRESS[progress_key] = {"status": "scheduled", "progress_percent": 100, "message": "Scheduled on YouTube", "youtube_video_id": youtube_video_id}
+    return {
+        "status": "scheduled_on_platform",
+        "platform": "YouTube",
+        "youtube_video_id": youtube_video_id,
+        "youtube_url": f"https://www.youtube.com/watch?v={youtube_video_id}",
+        "publish_at": publish_at,
     }
 

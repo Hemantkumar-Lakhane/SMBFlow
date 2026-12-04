@@ -24,6 +24,7 @@ import { GlowExpandButton, InteractiveRating, VerticalStepper } from '../../comp
 import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 import EmailInboxTriageView from '../../components/email/EmailInboxTriageView'
 import ProductLaunchDeliverablesView from '../../components/workflow/ProductLaunchDeliverablesView'
+import { omitEmbeddedImageData } from '../../utils/chatHistory'
 
 // ── Visual Style Presets for Prompt Enhancer ──────────────────────────────────
 const VISUAL_STYLE_OPTIONS = [
@@ -2762,6 +2763,86 @@ export default function UniversalWorkflowRunner() {
     })
   }
 
+  async function handleGeneratePromoVideo(visual, videoFormat = 'short', onProgress = () => {}) {
+    const visualId = visual?.visual_id || visual?.id
+    const matchingPosts = (executionResult?.posts || []).filter(post => post.visual_id === visualId)
+    const platformPreference = videoFormat === 'long' ? /youtube/i : videoFormat === 'short' ? /instagram/i : /linkedin|twitter|\bx\b/i
+    const targetPost = matchingPosts.find(post => platformPreference.test(post.platform || '')) || matchingPosts[0]
+    if (!executionResult?.runId || !targetPost?.id) {
+      throw new Error('No campaign post is linked to this visual yet.')
+    }
+
+    const basePath = `/workflows/product-launch/campaign/${executionResult.runId}/posts/${encodeURIComponent(targetPost.id)}`
+    setExecutionResult(prev => prev ? {
+      ...prev,
+      posts: (prev.posts || []).map(post => post.id === targetPost.id
+        ? { ...post, video_status: 'generating', video_progress_percent: 0, generated_videos: { ...(post.generated_videos || {}), [videoFormat]: { status: 'generating', format: videoFormat, progress_percent: 0 } } }
+        : post),
+    } : prev)
+    let generated = null
+    let renderError = null
+    let finished = false
+    const renderRequest = api.post(`${basePath}/generate-video`, { video_format: videoFormat }, { timeout: 600000 })
+      .then(value => { generated = value })
+      .catch(error => { renderError = error })
+      .finally(() => { finished = true })
+    while (!finished) {
+      await new Promise(resolve => setTimeout(resolve, 600))
+      try {
+        const progress = await api.get(`/workflows/product-launch/campaign/${executionResult.runId}/posts/${encodeURIComponent(targetPost.id)}/video-status?video_format=${videoFormat}`)
+        onProgress(progress)
+        setExecutionResult(prev => prev ? {
+          ...prev,
+          posts: (prev.posts || []).map(post => post.id === targetPost.id
+            ? { ...post, video_status: progress.status, video_progress_percent: progress.progress_percent || 0, generated_videos: { ...(post.generated_videos || {}), [videoFormat]: { status: progress.status, format: videoFormat, progress_percent: progress.progress_percent || 0 } } }
+            : post),
+        } : prev)
+      } catch { /* Keep waiting on the active renderer request. */ }
+    }
+    await renderRequest
+    if (renderError) throw renderError
+    const videoBlob = await api.getBlob(`${basePath}/video?video_format=${videoFormat}`, { timeout: 30000 })
+    const videoUrl = URL.createObjectURL(videoBlob)
+
+    setExecutionResult(prev => prev ? {
+      ...prev,
+      posts: (prev.posts || []).map(post => post.id === targetPost.id
+        ? { ...post, generated_video_id: generated.video_id, generated_video_format: videoFormat, video_status: 'ready', generated_videos: { ...(post.generated_videos || {}), [videoFormat]: { video_id: generated.video_id, status: 'ready', format: videoFormat, duration_seconds: generated.duration_seconds } } }
+        : post),
+    } : prev)
+
+    return { postId: targetPost.id, videoId: generated.video_id, videoUrl }
+  }
+
+  async function handleLoadPromoVideo(post, videoFormat = 'short') {
+    if (!executionResult?.runId || !post?.id) throw new Error('Campaign post is unavailable.')
+    const path = `/workflows/product-launch/campaign/${executionResult.runId}/posts/${encodeURIComponent(post.id)}/video?video_format=${videoFormat}`
+    return URL.createObjectURL(await api.getBlob(path, { timeout: 30000 }))
+  }
+
+  async function handleRetryCampaignVisual(visual) {
+    if (!executionResult?.runId) throw new Error('Campaign run is unavailable.')
+    const visualId = visual?.visual_id || visual?.id
+    if (!visualId) throw new Error('Campaign visual is unavailable.')
+    const response = await api.post(`/workflows/product-launch/campaign/${executionResult.runId}/visuals/${encodeURIComponent(visualId)}/generate`, {
+      prompt: visual.prompt || visual.visual_prompt,
+      visual_role: visual.role || visual.visual_role,
+      aspect_ratio: visual.aspect_ratio || '16:9',
+    }, { timeout: 120000 })
+    const generated = response?.visual
+    if (!generated?.generated_asset_url) throw new Error(generated?.error || 'Image provider did not return an image. Try again shortly.')
+    setExecutionResult(prev => prev ? {
+      ...prev,
+      visuals: (prev.visuals || []).map(item => (item.id === visualId || item.visual_id === visualId)
+        ? { ...item, ...generated, id: visualId, visual_id: visualId, status: 'ready' }
+        : item),
+      posts: (prev.posts || []).map(post => post.visual_id === visualId
+        ? { ...post, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null }
+        : post),
+    } : prev)
+    return generated
+  }
+
   // 1-Click Open all calendar events in background tabs
   function handleOpenAllCalendarTabs() {
     if (!executionResult || !executionResult.posts) return
@@ -2959,6 +3040,7 @@ export default function UniversalWorkflowRunner() {
   async function handleGenerateVisual(visualId) {
     if (!executionResult || !executionResult.runId) return
     setGeneratingVisualId(visualId)
+    setExecutionResult(prev => prev ? { ...prev, visuals: (prev.visuals || []).map(v => (v.id === visualId || v.visual_id === visualId) ? { ...v, status: 'generating', error: null } : v) } : prev)
 
     const targetVisual = (executionResult.visuals || []).find(v => v.id === visualId || v.visual_id === visualId)
     const visualRole = targetVisual?.role || targetVisual?.visual_role || 'Product Hero'
@@ -2991,6 +3073,7 @@ export default function UniversalWorkflowRunner() {
       })
       if (res && res.visual) {
         const genUrl = res.visual.generated_asset_url
+        if (!genUrl) throw new Error(res.visual.error || 'Image provider returned no image.')
         setExecutionResult(prev => {
           if (!prev) return prev
           return {
@@ -3004,12 +3087,19 @@ export default function UniversalWorkflowRunner() {
               style: res.visual.style || chosenStyle,
               tone: res.visual.tone || chosenTone,
             } : v),
-            posts: (prev.posts || []).map(p => (p.visual_id === visualId) ? { ...p, generated_asset_url: genUrl, visual_status: 'ready' } : p),
+            posts: (prev.posts || []).map(p => (p.visual_id === visualId) ? { ...p, generated_asset_url: genUrl, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p),
           }
         })
+      } else {
+        throw new Error(res?.visual?.error || 'Image provider returned no image.')
       }
     } catch (err) {
       console.error('Visual generation failed:', err)
+      setExecutionResult(prev => prev ? {
+        ...prev,
+        visuals: (prev.visuals || []).map(v => (v.id === visualId || v.visual_id === visualId) ? { ...v, status: 'failed', error: err.message || 'Image generation failed.' } : v),
+        posts: (prev.posts || []).map(p => p.visual_id === visualId ? { ...p, visual_status: 'failed', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p),
+      } : prev)
     } finally {
       setGeneratingVisualId(null)
     }
@@ -3211,7 +3301,7 @@ export default function UniversalWorkflowRunner() {
   }
 
   // Switch between past runs
-  async function handleSelectRun(run) {
+  async function handleSelectRun(run, campaignAlreadyHydrated = false) {
     if (!run) return
     const id = run.runId || run.instance_id
     setSelectedRunId(id)
@@ -3221,7 +3311,7 @@ export default function UniversalWorkflowRunner() {
       if (synced) applyMeetingRunState(synced)
     } else if (isProductLaunch) {
       let fullRun = run
-      if (!run.posts || run.posts.length === 0) {
+      if (!campaignAlreadyHydrated) {
         try {
           const fetched = await api.get(`/workflows/product-launch/campaign/${id}`)
           if (fetched) {
@@ -3234,7 +3324,7 @@ export default function UniversalWorkflowRunner() {
               outputs: fetched.brief ? {
                 name: fetched.brief.productName,
                 desc: fetched.brief.shortDescription,
-                date: fetched.brief.targetDate,
+                date: fetched.brief.launchDate || fetched.brief.targetDate,
                 channels: Array.isArray(fetched.brief.platforms) ? fetched.brief.platforms.join(', ') : fetched.brief.platforms,
                 has_images: fetched.brief.hasProductPhotos ? 'upload' : 'ai_generate',
               } : run.outputs,
@@ -3327,7 +3417,7 @@ export default function UniversalWorkflowRunner() {
     const allLocal = [...h1, ...h2, ...h3]
     const matched = allLocal.find(h => (h.runId || h.instance_id) === deepRunId)
 
-    if (matched && matched.posts && matched.posts.length > 0) {
+    if (matched && matched.posts && matched.posts.length > 0 && !isProductLaunch) {
       handleSelectRun(matched)
     }
 
@@ -3345,16 +3435,17 @@ export default function UniversalWorkflowRunner() {
             outputs: remoteCampaign.brief ? {
               name: remoteCampaign.brief.productName,
               desc: remoteCampaign.brief.shortDescription,
-              date: remoteCampaign.brief.targetDate,
+              date: remoteCampaign.brief.launchDate || remoteCampaign.brief.targetDate,
               channels: Array.isArray(remoteCampaign.brief.platforms) ? remoteCampaign.brief.platforms.join(', ') : remoteCampaign.brief.platforms,
               has_images: remoteCampaign.brief.hasProductPhotos ? 'upload' : 'ai_generate',
             } : (matched?.outputs || {}),
           }
-          handleSelectRun(fullRun)
+          handleSelectRun(fullRun, true)
         }
       }).catch(err => {
         console.warn('Could not fetch campaign by deepRunId:', err)
-        setExecutionResult(null)
+        if (matched) handleSelectRun(matched, true)
+        else setExecutionResult(null)
       })
     }
   }, [deepRunId, isProductLaunch, workflow.key])
@@ -3406,9 +3497,10 @@ export default function UniversalWorkflowRunner() {
                 })
                 const merged = Array.from(map.values()).slice(0, 20)
                 try {
-                  localStorage.setItem(`smbflow_runs_history_${workflow.key}`, JSON.stringify(merged))
-                  localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(merged))
-                  localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(merged))
+                  const persistedRuns = omitEmbeddedImageData(merged)
+                  localStorage.setItem(`smbflow_runs_history_${workflow.key}`, JSON.stringify(persistedRuns))
+                  localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(persistedRuns))
+                  localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(persistedRuns))
                 } catch (_) {}
                 return merged
               })
@@ -3481,21 +3573,23 @@ export default function UniversalWorkflowRunner() {
       } else {
         updatedHistory = [executionResult, ...existingHistory].slice(0, 20)
       }
-      localStorage.setItem(historyKey, JSON.stringify(updatedHistory))
+      const persistedHistory = isProductLaunch ? omitEmbeddedImageData(updatedHistory) : updatedHistory
+      localStorage.setItem(historyKey, JSON.stringify(persistedHistory))
       if (isProductLaunch) {
-        localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(updatedHistory))
-        localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(updatedHistory))
+        localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(persistedHistory))
+        localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(persistedHistory))
       }
       setRunsHistory(updatedHistory)
 
       const cacheKey = `smbflow_runner_cache_${workflow.key}`
+      const cachedResult = isProductLaunch ? omitEmbeddedImageData(executionResult) : executionResult
       localStorage.setItem(cacheKey, JSON.stringify({
-        executionResult,
+        executionResult: cachedResult,
         formData,
       }))
       if (isProductLaunch) {
-        localStorage.setItem('smbflow_runner_cache_product_launch', JSON.stringify({ executionResult, formData }))
-        localStorage.setItem('smbflow_runner_cache_product_launch_sprint', JSON.stringify({ executionResult, formData }))
+        localStorage.setItem('smbflow_runner_cache_product_launch', JSON.stringify({ executionResult: cachedResult, formData }))
+        localStorage.setItem('smbflow_runner_cache_product_launch_sprint', JSON.stringify({ executionResult: cachedResult, formData }))
       }
     } catch (_) {}
   }, [executionResult, workflow.key, formData, isProductLaunch])
@@ -4315,56 +4409,42 @@ export default function UniversalWorkflowRunner() {
       })
 
       if (shouldGenerateAIImages && coreVisuals.length > 0) {
-        try {
-          const genPromises = coreVisuals.map(async (v) => {
-            const visId = v.visual_id || v.id
-            try {
-              const imgRes = await api.post(`/workflows/product-launch/campaign/${instanceId}/visuals/${visId}/generate`).catch(() => null)
-              if (imgRes && imgRes.visual && imgRes.visual.generated_asset_url) {
-                return { visId, url: imgRes.visual.generated_asset_url }
-              }
-            } catch (_) {}
-            return { visId, url: null }
+        for (const [visualIndex, visual] of coreVisuals.entries()) {
+          const visId = visual.visual_id || visual.id
+          coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId)
+            ? { ...v, status: 'generating', error: null }
+            : v)
+          setActivePrompt({
+            content: `**Generating campaign image ${visualIndex + 1} of ${coreVisuals.length}**\n\n${visual.visual_role || visual.role || 'Campaign visual'} is rendering. We’ll update its card as soon as it’s ready.`,
+            timestamp: getISTTime(new Date()),
+            fieldIndex: workflow.fields.length,
           })
-
-          const genResults = await Promise.all(genPromises)
-          genResults.forEach(r => {
-            if (r.url) {
-              coreVisuals = coreVisuals.map(v => (v.id === r.visId || v.visual_id === r.visId) ? { ...v, status: 'ready', generated_asset_url: r.url } : v)
-              campaignPosts = campaignPosts.map(p => (p.visual_id === r.visId) ? { ...p, generated_asset_url: r.url, visual_status: 'ready' } : p)
+          try {
+            const imgRes = await api.post(`/workflows/product-launch/campaign/${instanceId}/visuals/${visId}/generate`, {}, { timeout: 120000 })
+            const generated = imgRes?.visual
+            if (!generated?.generated_asset_url) throw new Error(generated?.error || 'Image provider returned no image.')
+            const updatedVisual = {
+              ...visual,
+              ...generated,
+              id: visId,
+              visual_id: visId,
+              role: visual.role || visual.visual_role,
+              status: 'ready',
             }
-          })
-        } catch (allImgErr) {
-          console.warn('Batch visual generation error:', allImgErr)
+            coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? updatedVisual : v)
+            campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p)
+          } catch (imageError) {
+            coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId)
+              ? { ...v, status: 'failed', error: imageError.message || 'Image generation failed.' }
+              : v)
+            campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, visual_status: 'failed' } : p)
+          }
         }
       }
 
-      // Ensure 100% of visuals are generated with photorealistic assets (no pending or spinners)
-      coreVisuals = coreVisuals.map((v, vIdx) => {
-        if (v.generated_asset_url && !v.generated_asset_url.includes('undefined')) {
-          return { ...v, status: 'ready' }
-        }
-        const baseName = productName || 'Product'
-        const isBottle = baseName.toLowerCase().includes('bottle')
-        let promptText = ''
-        const seed = 101 + vIdx * 37
-        if (vIdx === 0) {
-          promptText = isBottle
-            ? `photorealistic commercial studio photograph of ${baseName} on a clean marble surface, soft natural daylight, warm modern lifestyle aesthetic, shallow depth of field, high resolution`
-            : `bright editorial commercial photograph showcasing ${baseName} (${shortDesc}) on a sleek laptop in a sunlit modern office, crisp interface with colorful charts, natural lighting, high resolution`
-        } else if (vIdx === 1) {
-          promptText = `close-up editorial photograph of a product manager using ${baseName} on a modern desktop monitor, clean colorful analytics dashboard UI on screen, bright natural workspace, shallow depth of field`
-        } else {
-          promptText = `authentic editorial photograph of a modern startup team collaborating around a table with laptops in a bright sunlit conference room, discussing ${baseName}, warm natural lighting, realistic photography`
-        }
-        const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=1280&height=720&nologo=true&model=flux&seed=${seed}`
-        return {
-          ...v,
-          status: 'ready',
-          prompt: v.prompt || promptText,
-          generated_asset_url: fallbackUrl,
-        }
-      })
+      coreVisuals = coreVisuals.map(v => v.generated_asset_url
+        ? { ...v, status: 'ready' }
+        : { ...v, status: v.status === 'failed' ? 'failed' : 'pending_generation' })
 
       // Sync generated image assets into campaign posts
       campaignPosts = campaignPosts.map(p => {
@@ -4372,7 +4452,7 @@ export default function UniversalWorkflowRunner() {
         return {
           ...p,
           generated_asset_url: p.generated_asset_url || matchingVis?.generated_asset_url,
-          visual_status: 'ready',
+          visual_status: matchingVis?.status || p.visual_status || 'pending_generation',
         }
       })
 
@@ -4382,7 +4462,7 @@ export default function UniversalWorkflowRunner() {
       setSelectedNodeId('n5a')
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n5a' || n.id === 'n5b') ? { ...n, status: 'running' } : { ...n, status: 'completed' }))
       setActivePrompt({
-        content: `**Finalizing Campaign Deliverables**\n\n• **Posts Ready**: ${campaignPosts.length} posts prepared for ${channels.join(', ')}\n• **Schedule Ready**: Launch timeline prepared for ${formatDateReadable(launchDate)}.`,
+        content: `**Finalizing Campaign Deliverables**\n\n• **Posts Ready**: ${campaignPosts.length} posts prepared for ${channels.join(', ')}\n• **Images Ready**: ${coreVisuals.filter(v => v.generated_asset_url).length} of ${coreVisuals.length}${coreVisuals.some(v => !v.generated_asset_url) ? ' — retry missing images from their cards below.' : ''}\n• **Schedule Ready**: Launch timeline prepared for ${formatDateReadable(launchDate)}.`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
@@ -4413,17 +4493,18 @@ export default function UniversalWorkflowRunner() {
         const historyKey = `smbflow_runs_history_${workflow.key}`
         const existingHistory = JSON.parse(localStorage.getItem(historyKey) || '[]')
         const updatedHistory = [finalResult, ...existingHistory.filter(h => h.runId !== instanceId)].slice(0, 10)
-        localStorage.setItem(historyKey, JSON.stringify(updatedHistory))
+        const persistedHistory = isProductLaunch ? omitEmbeddedImageData(updatedHistory) : updatedHistory
+        localStorage.setItem(historyKey, JSON.stringify(persistedHistory))
         if (isProductLaunch) {
-          localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(updatedHistory))
-          localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(updatedHistory))
+          localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(persistedHistory))
+          localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(persistedHistory))
         }
       } catch (_) {}
 
       setSynthesizing(false)
 
       setActivePrompt({
-        content: `**Pipeline Execution Complete!**\n\nAll 6 nodes in **Product Launch Sprint** executed cleanly. ${campaignPosts.length} platform posts and ${coreVisuals.length} campaign visuals have been generated and staged below for Action Center review and 1-Click scheduling.`,
+        content: `**Pipeline Execution Complete!**\n\nAll 6 nodes in **Product Launch Sprint** executed. ${campaignPosts.length} posts are staged and ${coreVisuals.filter(v => v.generated_asset_url).length} of ${coreVisuals.length} images are ready${coreVisuals.some(v => !v.generated_asset_url) ? '; retry missing images from their cards below.' : '.'}`,
         timestamp: getISTTime(new Date()),
         fieldIndex: workflow.fields.length,
       })
@@ -4902,30 +4983,26 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           }))
         }
 
-        // If AI image generation was requested, trigger parallel ImageRouter generation for all visuals
+        // Render images one at a time so provider rate limits do not silently drop later assets.
         const shouldGenerateAIImages = currentData.has_images === 'ai_generate' || currentData.has_images !== 'upload'
         if (shouldGenerateAIImages && coreVisuals.length > 0) {
-          try {
-            const genPromises = coreVisuals.map(async (v) => {
-              const visId = v.visual_id || v.id
-              try {
-                const imgRes = await api.post(`/workflows/product-launch/campaign/${instanceId}/visuals/${visId}/generate`).catch(() => null)
-                if (imgRes && imgRes.visual && imgRes.visual.generated_asset_url) {
-                  return { visId, url: imgRes.visual.generated_asset_url }
-                }
-              } catch (_) {}
-              return { visId, url: null }
+          for (const [visualIndex, visual] of coreVisuals.entries()) {
+            const visId = visual.visual_id || visual.id
+            coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, status: 'generating', error: null } : v)
+            setActivePrompt({
+              content: `**Generating campaign image ${visualIndex + 1} of ${coreVisuals.length}**\n\nIf the image provider is busy, that card will show a retry option.`,
+              timestamp: getISTTime(new Date()),
             })
-
-            const genResults = await Promise.all(genPromises)
-            genResults.forEach(r => {
-              if (r.url) {
-                coreVisuals = coreVisuals.map(v => (v.id === r.visId || v.visual_id === r.visId) ? { ...v, status: 'ready', generated_asset_url: r.url } : v)
-                campaignPosts = campaignPosts.map(p => (p.visual_id === r.visId) ? { ...p, generated_asset_url: r.url, visual_status: 'ready' } : p)
-              }
-            })
-          } catch (allImgErr) {
-            console.warn('Batch visual generation error:', allImgErr)
+            try {
+              const imgRes = await api.post(`/workflows/product-launch/campaign/${instanceId}/visuals/${visId}/generate`, {}, { timeout: 120000 })
+              const generated = imgRes?.visual
+              if (!generated?.generated_asset_url) throw new Error(generated?.error || 'Image provider returned no image.')
+              coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, ...generated, status: 'ready', generated_asset_url: generated.generated_asset_url } : v)
+              campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p)
+            } catch (imageError) {
+              coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, status: 'failed', error: imageError.message || 'Image generation failed.' } : v)
+              campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, visual_status: 'failed' } : p)
+            }
           }
         }
       }
@@ -4969,33 +5046,10 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       })
     }
 
-    // Ensure 100% of visuals are generated with photorealistic assets (no pending or spinners)
-
-    coreVisuals = coreVisuals.map((v, vIdx) => {
-      if (v.generated_asset_url && !v.generated_asset_url.includes('undefined')) {
-        return { ...v, status: 'ready' }
-      }
-      const baseName = productName || 'Product'
-      const isBottle = baseName.toLowerCase().includes('bottle')
-      let promptText = ''
-      const seed = 202 + vIdx * 43
-      if (vIdx === 0) {
-        promptText = isBottle
-          ? `photorealistic studio commercial product showcase of ${baseName}, modern minimal aesthetic, sleek lighting, 8k resolution, premium industrial design, high-end editorial photography, octane render, clean dark studio backdrop`
-          : `photorealistic studio commercial product showcase of ${baseName}, ${shortDesc}, modern minimal aesthetic, sleek dramatic studio lighting, 8k resolution, premium industrial design, octane render, dark backdrop with subtle cyan ambient neon`
-      } else if (vIdx === 1) {
-        promptText = `modern clean tech dashboard interface visualization showing ${baseName} workflow execution, crisp UI elements, sleek dark studio backdrop, high-end SaaS product screenshot with holographic data flow nodes and neon connection lines, figma design system aesthetic, 8k resolution`
-      } else {
-        promptText = `sophisticated architectural editorial photograph illustrating clarity and seamless execution replacing chaos with ${baseName}, cinematic neon-soft studio lighting, luxury modern minimal tech workspace, high end aesthetic`
-      }
-      const fallbackUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptText)}?width=1280&height=720&nologo=true&model=flux&seed=${seed}`
-      return {
-        ...v,
-        status: 'ready',
-        prompt: v.prompt || promptText,
-        generated_asset_url: fallbackUrl,
-      }
-    })
+    // Keep failures visible and retryable; never label a missing third-party fallback URL as generated.
+    coreVisuals = coreVisuals.map(v => v.generated_asset_url && !v.generated_asset_url.includes('undefined')
+      ? { ...v, status: 'ready' }
+      : { ...v, status: v.status === 'failed' ? 'failed' : 'pending_generation' })
 
     // Sync generated image assets into campaign posts
     campaignPosts = campaignPosts.map(p => {
@@ -5003,7 +5057,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       return {
         ...p,
         generated_asset_url: p.generated_asset_url || matchingVis?.generated_asset_url,
-        visual_status: 'ready',
+        visual_status: matchingVis?.status || 'pending_generation',
       }
     })
 
@@ -5031,17 +5085,18 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       const historyKey = `smbflow_runs_history_${workflow.key}`
       const existingHistory = JSON.parse(localStorage.getItem(historyKey) || '[]')
       const updatedHistory = [finalResult, ...existingHistory.filter(h => h.runId !== instanceId)].slice(0, 10)
-      localStorage.setItem(historyKey, JSON.stringify(updatedHistory))
+      const persistedHistory = isProductLaunch ? omitEmbeddedImageData(updatedHistory) : updatedHistory
+      localStorage.setItem(historyKey, JSON.stringify(persistedHistory))
       if (isProductLaunch) {
-        localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(updatedHistory))
-        localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(updatedHistory))
+        localStorage.setItem('smbflow_runs_history_product_launch', JSON.stringify(persistedHistory))
+        localStorage.setItem('smbflow_runs_history_product_launch_sprint', JSON.stringify(persistedHistory))
       }
     } catch (_) {}
 
     setSynthesizing(false)
 
     setActivePrompt({
-      content: `**Pipeline Execution Complete!**\n\nAll ${workflow.nodes.length} nodes in **${workflow.displayTitle || workflow.title}** executed cleanly. Multi-platform posts and campaign visuals have been generated and staged below for Action Center review.`,
+      content: `**Pipeline Execution Complete!**\n\nAll ${workflow.nodes.length} nodes in **${workflow.displayTitle || workflow.title}** executed. ${campaignPosts.length} posts are staged and ${coreVisuals.filter(v => v.generated_asset_url).length} of ${coreVisuals.length} images are ready${coreVisuals.some(v => !v.generated_asset_url) ? '; retry missing images from their cards below.' : '.'}`,
       timestamp: getISTTime(new Date()),
       fieldIndex: workflow.fields.length,
     })
@@ -5261,13 +5316,6 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           </div>
         </div>
 
-        {/* Workflow Step Indicator */}
-        {!isMeetingIntelligence && !isEmailSummarizer && (
-          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#233048] rounded-xl px-2.5 py-1 shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Step-by-Step View</span>
-          </div>
-        )}
       </div>
 
       {/* ── QA Testing Verification Banner (Admin QA Mode) ────────────────── */}
@@ -6008,7 +6056,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5 space-y-4">
         {/* ── Tool Integration Readiness & In-Screen Connect Bar ── */}
         <div>
-          {missingExternalTools.length > 0 ? (
+          {!isEmailSummarizer && (missingExternalTools.length > 0 ? (
             <div className={`rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs border ${
               isProductLaunch
                 ? 'p-2.5 px-3.5 bg-amber-50/60 dark:bg-amber-950/20 border-amber-300/50 dark:border-amber-800/40'
@@ -6097,7 +6145,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 )}
               </div>
             </div>
-          )}
+          ))}
 
           {connectionSuccessToast && (
             <div className="mt-2 p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-2 animate-in fade-in">
@@ -6170,26 +6218,6 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#151c2a] border border-slate-200/60 dark:border-[#233048]">
-                <span className="text-slate-400 block text-[11px] font-medium">Connected Account</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 block truncate mt-0.5">
-                  {connections.find(c => (c.tool_name === 'gmail' || c.tool_name === 'google_workspace') && (c.status === 'connected' || c.status === 'active'))?.config?.connected_email || user?.email || 'Click Connect to Sign In'}
-                </span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#151c2a] border border-slate-200/60 dark:border-[#233048]">
-                <span className="text-slate-400 block text-[11px] font-medium">Filter</span>
-                <span className="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 block mt-0.5">
-                  Unread & Recent Inbound Emails
-                </span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#151c2a] border border-slate-200/60 dark:border-[#233048]">
-                <span className="text-slate-400 block text-[11px] font-medium">AI Intelligence</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 block mt-0.5">
-                  Claude 3.5 Sonnet
-                </span>
-              </div>
-            </div>
           </div>
         ) : (
         <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 shadow-xs transition-colors">
@@ -8084,6 +8112,9 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 calendarSyncResult={calendarSyncResult}
                 schedulingCalendar={schedulingCalendar}
                 onSchedulePostInIsolate={handleSchedulePostInIsolate}
+                onGeneratePromoVideo={handleGeneratePromoVideo}
+                onLoadPromoVideo={handleLoadPromoVideo}
+                onRetryCampaignVisual={handleRetryCampaignVisual}
                 onScheduleToGoogleCalendar={handleScheduleToGoogleCalendar}
                 onOpenAllCalendarTabs={handleOpenAllCalendarTabs}
                 onDownloadAsset={downloadCampaignAsset}
@@ -8624,18 +8655,23 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               </div>
             )}
 
-            {/* Generated Campaign Visuals Strip - Automated 100% Ready Assets */}
+            {/* Generated Campaign Visuals Strip */}
             {executionResult.visuals && (
               <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-[#1a2336]">
+                {(() => {
+                  const readyCount = executionResult.visuals.filter(v => v.generated_asset_url || v.url).length
+                  return (
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 " />
                     <span>Generated Campaign Visuals</span>
                   </span>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                    {executionResult.visuals.length} of {executionResult.visuals.length} Assets Ready
+                  <span className="text-[10px] font-mono text-slate-600 dark:text-slate-300 font-semibold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
+                    {readyCount} of {executionResult.visuals.length} assets ready
                   </span>
                 </div>
+                  )
+                })()}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {executionResult.visuals.map((vis) => {
@@ -8671,14 +8707,14 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                               <div className="w-full h-40 flex flex-col items-center justify-center bg-slate-800/80 text-slate-300 p-4 text-center">
                                 <Activity className="w-5 h-5 mb-1.5 animate-pulse" />
                                 <span className="text-xs font-semibold text-slate-200">{vis.role || vis.visual_role || 'Visual Asset'}</span>
-                                <span className="text-[10px] text-slate-400 mt-1">Ready for high-res rendering</span>
+                                <span className="text-[10px] text-slate-400 mt-1">{vis.status === 'failed' ? 'Generation failed — retry below' : vis.status === 'generating' ? 'Generating image…' : 'Waiting for image generation'}</span>
                               </div>
                             )}
                             <div className="absolute top-2 right-2 bg-black/75 backdrop-blur-xs text-white text-[9px] font-mono font-bold px-2 py-0.5 rounded-md border border-white/10">
                               {vis.aspect_ratio || '16:9'}
                             </div>
                             <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-xs text-white text-[9px] font-mono px-2 py-0.5 rounded-md border border-white/10">
-                              8K • Commercial Flux
+                              {vis.status === 'failed' ? 'Generation failed' : vis.status === 'generating' ? 'Generating' : imgUrl ? (vis.generation_model || vis.provider || 'Generated asset') : 'Pending'}
                             </div>
                           </div>
 
@@ -8687,9 +8723,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                             <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                               {vis.role || vis.visual_role || 'Campaign Visual'}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[9px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                              Ready
+                            <span className={`inline-flex items-center gap-1 text-[9px] font-mono font-semibold px-2 py-0.5 rounded-full border ${imgUrl ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800' : vis.status === 'failed' ? 'text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800' : 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800'}`}>
+                              {imgUrl ? 'Ready' : vis.status === 'failed' ? 'Needs retry' : vis.status === 'generating' ? 'Generating' : 'Waiting'}
                             </span>
                           </div>
 
@@ -8722,6 +8757,12 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
 
                         {/* Clean Action Buttons */}
                         <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60 dark:border-[#1a2336]">
+                          {!imgUrl && (
+                            <button type="button" disabled={generatingVisualId === visId} onClick={() => handleGenerateVisual(visId)} className="py-1.5 px-2.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white flex items-center justify-center gap-1.5 disabled:opacity-50">
+                              {generatingVisualId === visId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                              {generatingVisualId === visId ? 'Generating…' : 'Retry image'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => downloadCampaignAsset(imgUrl, `${(formData.name || 'campaign').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}_${visId}.jpg`)}

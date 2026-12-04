@@ -59,6 +59,14 @@ function getCleanProse(caption = '') {
   return caption.replace(/(?:\s*#[a-zA-Z0-9_]+)+\s*$/, '').trim()
 }
 
+function getCampaignFormats(platform = '') {
+  const value = platform.toLowerCase()
+  if (value.includes('youtube')) return ['long']
+  if (value.includes('instagram')) return ['short', 'square']
+  if (value.includes('linkedin') || value.includes('twitter') || value === 'x') return ['square']
+  return []
+}
+
 export default function ProductLaunchDeliverablesView({
   executionResult,
   setExecutionResult,
@@ -70,6 +78,9 @@ export default function ProductLaunchDeliverablesView({
   calendarSyncResult = null,
   schedulingCalendar = false,
   onSchedulePostInIsolate,
+  onGeneratePromoVideo,
+  onLoadPromoVideo,
+  onRetryCampaignVisual,
   onScheduleToGoogleCalendar,
   onOpenAllCalendarTabs,
   onDownloadAsset,
@@ -100,6 +111,89 @@ export default function ProductLaunchDeliverablesView({
   }, [initialPosts])
 
   const visuals = executionResult?.visuals || []
+  const [promoVideos, setPromoVideos] = useState({})
+  const [promoVideoFormat, setPromoVideoFormat] = useState('short')
+  const automaticPromoVideos = useRef(new Set())
+  const [retryingVisuals, setRetryingVisuals] = useState({})
+  const promoVideoUrls = useRef(new Set())
+  const loadedPromoVideoIds = useRef(new Set())
+
+  useEffect(() => () => {
+    promoVideoUrls.current.forEach(url => URL.revokeObjectURL(url))
+    promoVideoUrls.current.clear()
+  }, [])
+
+  useEffect(() => {
+    if (!onLoadPromoVideo) return
+    const readyPosts = (executionResult?.posts || []).filter(post => (post.generated_videos?.[promoVideoFormat]?.video_id && post.generated_videos?.[promoVideoFormat]?.status === 'ready') || (promoVideoFormat === 'short' && post.generated_video_id && post.video_status === 'ready' && (post.generated_video_format === 'short' || !post.generated_video_format)))
+    readyPosts.forEach(async post => {
+      const visualId = post.visual_id || post.id
+      const key = `${visualId}:${promoVideoFormat}`
+      if (loadedPromoVideoIds.current.has(key) || promoVideos[key]?.url || promoVideos[key]?.loading) return
+      loadedPromoVideoIds.current.add(key)
+      setPromoVideos(prev => ({ ...prev, [key]: { ...prev[key], loading: true } }))
+      try {
+        const videoUrl = await onLoadPromoVideo(post, promoVideoFormat)
+        promoVideoUrls.current.add(videoUrl)
+        setPromoVideos(prev => ({ ...prev, [key]: { url: videoUrl, postId: post.id, loading: false, status: 'ready' } }))
+      } catch (error) {
+        setPromoVideos(prev => ({ ...prev, [key]: { ...prev[key], loading: false, status: 'failed', error: error.message } }))
+      }
+    })
+  }, [executionResult?.posts, onLoadPromoVideo, promoVideos, promoVideoFormat])
+
+  async function generatePromoVideo(visual, format = promoVideoFormat) {
+    const visualId = visual.visual_id || visual.id
+    const key = `${visualId}:${format}`
+    setPromoVideos(prev => ({ ...prev, [key]: { ...prev[key], loading: true, status: 'generating', error: '' } }))
+    try {
+      const result = await onGeneratePromoVideo(visual, format, progress => {
+        setPromoVideos(prev => ({ ...prev, [key]: { ...prev[key], loading: true, status: 'generating', progress_percent: progress.progress_percent || 0 } }))
+      })
+      if (result.postId) loadedPromoVideoIds.current.add(key)
+      if (result.videoUrl) promoVideoUrls.current.add(result.videoUrl)
+      setPromoVideos(prev => ({
+        ...prev,
+        [key]: { url: result.videoUrl, postId: result.postId, videoId: result.videoId, loading: false, status: 'ready' },
+      }))
+    } catch (error) {
+      setPromoVideos(prev => ({ ...prev, [key]: { ...prev[key], loading: false, status: 'failed', error: error.message || 'Video render failed.' } }))
+    }
+  }
+
+  useEffect(() => {
+    if (!onGeneratePromoVideo) return
+    visuals.forEach(visual => {
+      const visualId = visual.visual_id || visual.id
+      const imageUrl = visual.generated_asset_url || visual.url
+      const linkedPosts = (executionResult?.posts || []).filter(post => post.visual_id === visualId)
+      const formats = [...new Set(linkedPosts.flatMap(post => getCampaignFormats(post.platform)))]
+      formats.forEach(format => {
+        const key = `${visualId}:${format}`
+        const hasVideo = linkedPosts.some(post => post.generated_videos?.[format]?.status === 'ready' || (format === 'short' && post.video_status === 'ready' && (!post.generated_video_format || post.generated_video_format === 'short')))
+        if (!imageUrl || hasVideo || automaticPromoVideos.current.has(key)) return
+        automaticPromoVideos.current.add(key)
+        void generatePromoVideo(visual, format)
+      })
+    })
+  }, [visuals, executionResult?.posts, onGeneratePromoVideo])
+
+  async function retryCampaignVisual(visual) {
+    const visualId = visual.visual_id || visual.id
+    Object.entries(promoVideos).filter(([key]) => key.startsWith(`${visualId}:`)).forEach(([, record]) => {
+      if (record.url) { URL.revokeObjectURL(record.url); promoVideoUrls.current.delete(record.url) }
+    })
+    setPromoVideos(prev => { const next = { ...prev }; Object.keys(next).filter(key => key.startsWith(`${visualId}:`)).forEach(key => delete next[key]); return next })
+    setRetryingVisuals(prev => ({ ...prev, [visualId]: true }))
+    try {
+      await onRetryCampaignVisual(visual)
+      showToast('Image generated successfully.')
+    } catch (error) {
+      showToast(error.message || 'Image generation failed. Please retry.')
+    } finally {
+      setRetryingVisuals(prev => ({ ...prev, [visualId]: false }))
+    }
+  }
 
   // Queue and Filter State
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -183,6 +277,11 @@ export default function ProductLaunchDeliverablesView({
   }, [filteredPosts.length, currentIndex])
 
   const activePost = filteredPosts[currentIndex] || null
+  const activeVideoFormats = getCampaignFormats(activePost?.platform)
+  useEffect(() => {
+    const preferred = getCampaignFormats(activePost?.platform)[0]
+    if (preferred) setPromoVideoFormat(preferred)
+  }, [activePost?.id])
   const nextPost = filteredPosts[currentIndex + 1] || null
   const thirdPost = filteredPosts[currentIndex + 2] || null
 
@@ -194,14 +293,17 @@ export default function ProductLaunchDeliverablesView({
     }
     if (activePost.visual_id) {
       const match = visuals.find(v => (v.visual_id === activePost.visual_id || v.id === activePost.visual_id))
-      if (match) return match
+      if (match) return { ...match, url: match.generated_asset_url || match.url }
     }
     // Fallback: visual by index
     if (visuals.length > 0) {
-      return visuals[currentIndex % visuals.length]
+      const fallback = visuals[currentIndex % visuals.length]
+      return { ...fallback, url: fallback.generated_asset_url || fallback.url }
     }
     return null
   }, [activePost, visuals, currentIndex])
+  const activeVisualId = activePost?.visual_id || activeVisual?.visual_id || activeVisual?.id
+  const activePromoVideo = promoVideos[`${activeVisualId}:${promoVideoFormat}`]
 
   // Hashtags deduplicated
   const activeHashtags = useMemo(() => {
@@ -963,34 +1065,25 @@ export default function ProductLaunchDeliverablesView({
                       </div>
                     </div>
 
-                    {activePost.platform === 'YouTube' && (
-                      <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg px-3 py-2">
-                        This schedules the deliverable in Isolate only. Upload the video and set its publish time in YouTube Studio.
-                      </p>
-                    )}
-
-                    {/* Visual Asset Preview (if available) */}
-                    {activeVisual?.url && (
-                      <div className="mb-3 rounded-2xl overflow-hidden bg-slate-900 border border-slate-200/80 dark:border-[#233048] h-36 sm:h-44 w-full relative group no-drag">
-                        <img
-                          src={activeVisual.url}
-                          alt="Campaign Visual"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end justify-between p-2.5 sm:p-3">
-                          <span className="text-[10px] sm:text-[11px] text-white/90 font-medium font-mono drop-shadow-sm">
-                            {activeVisual.role || 'Campaign Visual'}
-                          </span>
-                          {onDownloadAsset && (
-                            <button
-                              type="button"
-                              onClick={() => onDownloadAsset(activeVisual.url, `${activePost.platform.toLowerCase()}_asset.jpg`)}
-                              className="px-2.5 py-1 bg-black/60 hover:bg-black/90 text-white rounded-lg text-xs font-semibold backdrop-blur-md flex items-center gap-1 transition-all cursor-pointer"
-                            >
-                              <Download className="w-3 h-3" />
-                              <span>Download</span>
-                            </button>
-                          )}
+                    {activeVisual && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 no-drag">
+                        {activeVisual.url && <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200 dark:border-[#233048] group">
+                          <img src={activeVisual.url} alt={activeVisual.role || 'Campaign visual'} className="w-full h-full object-cover" />
+                          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent p-2.5">
+                            <span className="text-[10px] font-semibold text-white">{activeVisual.role || 'Campaign image'}</span>
+                            {onDownloadAsset && <button type="button" onClick={() => onDownloadAsset(activeVisual.url, `${activePost.platform.toLowerCase()}_asset.jpg`)} className="rounded-lg bg-black/60 px-2 py-1 text-[10px] font-semibold text-white"><Download className="mr-1 inline h-3 w-3" />Download</button>}
+                          </div>
+                        </div>}
+                        <div className="rounded-xl border border-slate-200 dark:border-[#233048] bg-slate-50 dark:bg-[#0b0f17] p-2.5 space-y-2">
+                          {activeVideoFormats.length > 1 && <div className="flex gap-1 rounded-lg bg-white dark:bg-[#121826] p-1">{activeVideoFormats.map(format => <button key={format} type="button" onClick={() => setPromoVideoFormat(format)} className={`flex-1 rounded-md px-2 py-1 text-[10px] font-semibold ${promoVideoFormat === format ? 'bg-blue-600 text-white' : 'text-slate-500'}`}>{format === 'short' ? 'Story / Reel · 9:16' : format === 'square' ? 'Feed · 1:1' : 'Landscape · 16:9'}</button>)}</div>}
+                          <div className="px-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300">{promoVideoFormat === 'short' ? 'Vertical social cut · 20 sec' : promoVideoFormat === 'square' ? 'Square feed cut · 20 sec' : 'Landscape brand film · 60 sec'} · generated automatically</div>
+                          {activePromoVideo?.url
+                            ? <video className="w-full max-h-40 rounded-lg bg-black" src={activePromoVideo.url} controls playsInline />
+                            : <div className="aspect-video rounded-lg bg-slate-900/5 dark:bg-white/5 flex items-center justify-center text-xs text-slate-500">{activePromoVideo?.loading ? `Rendering ${promoVideoFormat} video…` : `${promoVideoFormat === 'short' ? 'Vertical 9:16 social cut' : promoVideoFormat === 'square' ? 'Square 1:1 feed cut' : 'Landscape 16:9 brand film'}`}</div>}
+                          {activePromoVideo?.url
+                            ? <a className="block text-center text-xs font-semibold text-blue-600 underline" href={activePromoVideo.url} download={`campaign_${activeVisualId}_${promoVideoFormat}.mp4`}>Download MP4</a>
+                            : <div className="rounded-lg bg-white dark:bg-[#121826] p-2 text-center text-[10px] text-slate-500">{activePromoVideo?.loading ? `Rendering campaign video · ${activePromoVideo.progress_percent || 0}%` : 'Video rendering starts automatically when the image is ready.'}{activePromoVideo?.loading && <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${activePromoVideo.progress_percent || 0}%` }} /></div>}</div>}
+                          {activePromoVideo?.error && <p className="text-[11px] text-rose-600">{activePromoVideo.error}</p>}
                         </div>
                       </div>
                     )}
@@ -1131,16 +1224,20 @@ export default function ProductLaunchDeliverablesView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 items-start gap-4">
             {visuals.map((vis, vIdx) => {
               const imgUrl = vis.generated_asset_url || vis.url
+              const visualId = vis.visual_id || vis.id
+              const status = imgUrl ? 'ready' : (vis.status || 'pending_generation')
+              const video = promoVideos[`${visualId}:${promoVideoFormat}`]
+              const linkedPost = (executionResult?.posts || []).find(post => post.visual_id === visualId)
               const role = vis.role || vis.visual_role || (vIdx === 0 ? 'Product Hero' : vIdx === 1 ? 'Workflow DAG UI' : 'Collaborative Operations')
               const prompt = vis.prompt || vis.visual_prompt || 'Commercial studio visual.'
 
               return (
                 <div
                   key={vIdx}
-                  className="rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] p-4 flex flex-col justify-between space-y-3 shadow-2xs hover:shadow-md transition-shadow"
+                  className="self-start rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] p-4 flex flex-col gap-3 shadow-2xs hover:shadow-md transition-shadow"
                 >
                   <div>
                     <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200/60 dark:border-[#233048] group">
@@ -1152,22 +1249,45 @@ export default function ProductLaunchDeliverablesView({
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 text-xs">
-                          <ImageIcon className="w-6 h-6 mb-1" />
-                          <span>Generating Asset...</span>
+                          {status === 'generating' || retryingVisuals[visualId] ? <Loader2 className="w-6 h-6 mb-1 animate-spin" /> : <ImageIcon className="w-6 h-6 mb-1" />}
+                          <span>{retryingVisuals[visualId] || status === 'generating' ? 'Generating image…' : status === 'failed' ? 'Image generation failed' : 'Image not generated yet'}</span>
                         </div>
                       )}
                     </div>
                     <div className="mt-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-900 dark:text-white">{role}</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800">Ready</span>
+                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold border ${status === 'ready' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : status === 'failed' ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800' : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'}`}>{status === 'ready' ? 'Ready' : retryingVisuals[visualId] || status === 'generating' ? 'Generating' : status === 'failed' ? 'Needs retry' : 'Waiting'}</span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed font-mono">
                         {prompt}
                       </p>
+                      {(vis.provider || vis.fallback_used) && <span className="mt-1 inline-flex rounded-full bg-violet-50 dark:bg-violet-950/40 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">Generated with {vis.provider || 'fallback image provider'}</span>}
                     </div>
                   </div>
 
+                  {vis.error && !imgUrl && <p className="text-[11px] text-red-600 dark:text-red-300">{vis.error}</p>}
+                  {!imgUrl && onRetryCampaignVisual && (
+                    <button type="button" disabled={Boolean(retryingVisuals[visualId])} onClick={() => retryCampaignVisual(vis)} className="w-full py-1.5 px-3 rounded-xl border border-amber-300 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50">
+                      {retryingVisuals[visualId] ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      {retryingVisuals[visualId] ? 'Generating…' : 'Retry image'}
+                    </button>
+                  )}
+                  {imgUrl && onGeneratePromoVideo && (
+                    <div className="space-y-2">
+                      <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">{promoVideoFormat === 'short' ? 'Vertical 9:16 social cut' : promoVideoFormat === 'square' ? 'Square 1:1 feed cut' : 'Landscape 16:9 brand film'} · generated automatically</div>
+                      {video?.url && <video className="w-full max-h-48 rounded-lg bg-black object-contain" src={video.url} controls playsInline />}
+                      {video?.error && <p className="text-[11px] text-red-600 dark:text-red-300">{video.error}</p>}
+                      {!video?.url && <div className="text-center text-[10px] text-slate-500">{video?.loading ? `Rendering campaign video · ${video.progress_percent || 0}%` : 'Video rendering starts automatically.'}{video?.loading && <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${video.progress_percent || 0}%` }} /></div>}</div>}
+                      {video?.url && <a className="block text-center text-xs text-blue-600 underline" href={video.url} download={`campaign_${visualId}_${promoVideoFormat}.mp4`}>Download MP4</a>}
+                      <p className="text-[10px] text-slate-500">{promoVideoFormat === 'long' ? '60 sec · 1920 × 1080 · landscape' : promoVideoFormat === 'square' ? '20 sec · 1080 × 1080 · square' : '20 sec · 1080 × 1920 · vertical'} · multi-shot campaign cut with timed captions.</p>
+                    </div>
+                  )}
+                  {linkedPost?.caption && <div className="rounded-xl border border-slate-200 dark:border-[#233048] bg-slate-50 dark:bg-[#0b0f17] p-3">
+                    <div className="mb-1 text-[10px] uppercase tracking-wide font-semibold text-slate-500">Matching {linkedPost.platform} caption</div>
+                    <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 line-clamp-4 whitespace-pre-wrap">{linkedPost.caption}</p>
+                    <button type="button" className="mt-2 text-[11px] font-semibold text-blue-600 underline" onClick={() => { navigator.clipboard.writeText(linkedPost.caption); showToast('Post caption copied.') }}>Copy caption</button>
+                  </div>}
                   <div className="pt-2 border-t border-slate-100 dark:border-[#1a2336] flex items-center gap-2">
                     {onDownloadAsset && imgUrl && (
                       <button
@@ -1422,6 +1542,12 @@ export default function ProductLaunchDeliverablesView({
                   )
                 })}
               </div>
+
+              {selectedChannelsToPost.some(channel => ['LinkedIn', 'Instagram'].includes(channel)) && (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 text-[11px] leading-relaxed text-amber-900 dark:text-amber-200">
+                  Publishing is not connected for LinkedIn or Instagram yet. Download the image or MP4 and upload it there manually; copy the caption from this post card.
+                </div>
+              )}
 
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Queues this post in your Schedule tab for the selected channels. Google Calendar creates 1 reminder event for this post; use Publish in Schedule to open each platform with your copy and visual ready.

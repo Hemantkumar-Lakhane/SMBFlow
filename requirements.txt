@@ -56,6 +56,7 @@ orjson
 pyyaml
 python-dateutil
 pytz
+tzdata
 
 # --- CLI / Dashboard ---
 rich

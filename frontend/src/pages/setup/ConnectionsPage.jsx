@@ -621,7 +621,7 @@ export default function ConnectionsPage() {
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                {isSelectedConnected ? 'Live Preview & Account' : 'Account & Permissions'}
+                Account
               </button>
             </div>
 
@@ -750,22 +750,18 @@ export default function ConnectionsPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Credentials are encrypted with MultiFernet in your organization vault and only sent to the authorized domains below.
-                  </p>
-
-                  {/* Auth & Scopes Card */}
+                  {/* Account connection card */}
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#191d27] border border-slate-200 dark:border-white/10 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                          {selectedTool.oauth_provider === 'google' ? 'Google OAuth' : selectedTool.display_name}
+                          {selectedTool.oauth_provider === 'google' ? 'Google account' : selectedTool.display_name}
                         </span>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
                           · {isSelectedConnected
                             ? 'Connected'
                             : selectedConn?.status === 'reauth_required'
-                            ? 'Session expired'
+                            ? 'Reconnect needed'
                             : selectedConn?.status === 'error'
                             ? 'Reconnect needed'
                             : 'Not connected'}
@@ -773,23 +769,13 @@ export default function ConnectionsPage() {
                       </div>
                     </div>
 
-                    {selectedTool.domains && selectedTool.domains.length > 0 && (
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">Domains: </span>
-                        {selectedTool.domains.join(', ')}
-                      </div>
-                    )}
-
-                    {selectedTool.oauth_scopes && selectedTool.oauth_scopes.length > 0 && (
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
-                        <div className="font-medium text-slate-600 dark:text-slate-300">Scopes:</div>
-                        <div className="pl-2 space-y-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400 break-all">
-                          {selectedTool.oauth_scopes.map((s) => (
-                            <div key={s}>{s}</div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {isSelectedConnected
+                        ? `${selectedTool.display_name} is ready for this workflow.`
+                        : selectedConn?.status === 'reauth_required' || selectedConn?.status === 'error'
+                        ? `Reconnect ${selectedTool.oauth_provider === 'google' ? 'your Google account' : selectedTool.display_name} to continue.`
+                        : `Connect ${selectedTool.oauth_provider === 'google' ? 'Gmail' : selectedTool.display_name} to use it with this workflow.`}
+                    </p>
 
                     {/* Connected Account Bar (only when real auth exists) */}
                     {selectedConn && isSelectedConnected ? (
@@ -797,14 +783,9 @@ export default function ConnectionsPage() {
                         <div className="min-w-0">
                           <div className="text-xs font-medium text-slate-900 dark:text-white truncate">
                             {selectedTool.oauth_provider === 'google'
-                              ? (selectedConn.account_email || selectedConn.config?.connected_email || 'Authorized Google Account')
+                              ? (selectedConn.account_email || selectedConn.config?.connected_email || 'Google account')
                               : (selectedConn.config?.last_verify_message || 'Verified API Key')}
                           </div>
-                          {selectedConn.last_tested_at && (
-                            <div className="text-[11px] text-slate-400 mt-0.5">
-                              Verified {new Date(selectedConn.last_tested_at).toLocaleString()}
-                            </div>
-                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -815,7 +796,7 @@ export default function ConnectionsPage() {
                             className="px-2.5 py-1 rounded-md bg-white dark:bg-[#232836] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1.5 cursor-pointer"
                           >
                             {testingId === selectedConn.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                            <span>Test</span>
+                            <span>Check connection</span>
                           </button>
                           <button
                             type="button"
@@ -823,22 +804,13 @@ export default function ConnectionsPage() {
                             onClick={() => handleDisconnect(selectedConn.id, selectedTool.display_name)}
                             className="px-2.5 py-1 rounded-md bg-white dark:bg-[#232836] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
                           >
-                            Sign out
+                            Disconnect
                           </button>
                         </div>
                       </div>
                     ) : selectedTool.oauth_provider === 'google' ? (
                       <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-2.5">
                         <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                              {selectedConn?.status === 'reauth_required'
-                                ? 'OAuth session expired. Reconnect to continue.'
-                                : selectedConn?.status === 'error'
-                                ? (selectedConn?.config?.last_verify_message || 'Permissions incomplete or expired. Please reconnect.')
-                                : 'No Google account authorized yet.'}
-                            </span>
-                          </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {selectedConn && (
                               <button
@@ -857,7 +829,7 @@ export default function ConnectionsPage() {
                               className="px-3.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-medium flex items-center gap-1.5 transition-opacity cursor-pointer disabled:opacity-60 shrink-0"
                             >
                               {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                              <span>{selectedConn ? 'Reconnect with Google' : 'Connect with Google'}</span>
+                              <span>{selectedConn ? 'Reconnect Google' : 'Connect Google'}</span>
                             </button>
                           </div>
                         </div>

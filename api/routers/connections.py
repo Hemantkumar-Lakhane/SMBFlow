@@ -343,13 +343,14 @@ AVAILABLE_CONNECTORS = [
         "tool_name": "youtube",
         "display_name": "YouTube",
         "category": "Google Workspace",
-        "description": "Access channel videos and stats (connect separately from Workspace).",
+        "description": "Read channel videos and stats, and upload or schedule campaign videos (connect separately from Workspace).",
         "auth_type": "oauth2",
         "oauth_provider": "google",
         "domains": ["www.googleapis.com"],
         "oauth_scopes": [
             "https://www.googleapis.com/auth/youtube.readonly",
             "https://www.googleapis.com/auth/yt-analytics.readonly",
+            "https://www.googleapis.com/auth/youtube.upload",
             "https://www.googleapis.com/auth/userinfo.email",
         ],
         "examples": [
@@ -361,6 +362,7 @@ AVAILABLE_CONNECTORS = [
         "config_fields": [],
         "capabilities": [
             {"id": "youtube.read", "name": "Read Channel & Videos", "desc": "Fetch channel stats and uploaded videos", "risk": "low"},
+            {"id": "youtube.upload", "name": "Upload & Schedule Videos", "desc": "Upload campaign videos and set a YouTube publish time", "risk": "medium"},
         ],
     },
     {
@@ -644,6 +646,7 @@ GOOGLE_TOOL_SCOPES = {
     "youtube": [
         "https://www.googleapis.com/auth/youtube.readonly",
         "https://www.googleapis.com/auth/yt-analytics.readonly",
+        "https://www.googleapis.com/auth/youtube.upload",
     ],
     "google_analytics": [
         "https://www.googleapis.com/auth/analytics.readonly",

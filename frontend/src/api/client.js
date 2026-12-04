@@ -172,6 +172,7 @@ export async function apiCall(path, options = {}, token = null) {
   }
 
   if (res.status === 204) return null
+  if (options.responseType === 'blob') return res.blob()
   return res.json()
 }
 
@@ -236,14 +237,16 @@ export function createApiClient(token) {
 
       return requestPromise
     },
-    post: async (path, data) => {
+    post: async (path, data, options = {}) => {
       autoInvalidateOnMutation(path)
       const isFormData = typeof FormData !== 'undefined' && data instanceof FormData
       return call(path, {
+        ...options,
         method: 'POST',
         body: isFormData ? data : JSON.stringify(data),
       })
     },
+    getBlob: (path, options = {}) => call(path, { ...options, method: 'GET', responseType: 'blob' }),
     upload: async (path, formData) => {
       autoInvalidateOnMutation(path)
       return call(path, { method: 'POST', body: formData })

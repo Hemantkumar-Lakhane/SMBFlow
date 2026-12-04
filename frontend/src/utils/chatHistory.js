@@ -6,6 +6,14 @@
 
 const MAX_SESSIONS = 25
 
+export function omitEmbeddedImageData(value) {
+  if (Array.isArray(value)) return value.map(omitEmbeddedImageData)
+  if (!value || typeof value !== 'object') {
+    return typeof value === 'string' && value.startsWith('data:image/') ? null : value
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, omitEmbeddedImageData(child)]))
+}
+
 function sessionsKey(userId) {
   return `smbflow_copilot_sessions_${userId || 'default'}`
 }
@@ -68,7 +76,9 @@ export function saveChatSession(userId, session) {
         id: session.id,
         title: session.title || deriveChatTitle(session.messages),
         updatedAt: session.updatedAt || new Date().toISOString(),
-        messages: session.messages || [],
+        // Campaign images live in the campaign API. Keep chat history small and
+        // rehydrate them by run ID when the chat card is reopened.
+        messages: omitEmbeddedImageData(session.messages || []),
       },
       ...existing,
     ].slice(0, MAX_SESSIONS)

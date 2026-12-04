@@ -305,7 +305,7 @@ function TemplatePreviewModal({ template, onClose, onRun, onRequestAccess, isReq
             <div>
               <div className="flex items-center justify-between mb-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Step-by-Step View
+                  Workflow Timeline
                 </h4>
                 <span className="text-[11px] text-stone-400 dark:text-slate-400">Click any step to inspect details</span>
               </div>

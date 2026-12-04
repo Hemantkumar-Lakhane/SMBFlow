@@ -633,7 +633,7 @@ export default function GeneralSettings() {
         {/* ══════════════════════════════════════════════════════════════════
             CARD 4: DATA RETENTION & SECURITY
             ══════════════════════════════════════════════════════════════════ */}
-        <SectionCard
+        {isPlatformAdmin && <SectionCard
           title="Data Governance & Retention"
           subtitle="Configure multi-tenant audit trail lifespan and evidence retention"
           icon={Database}
@@ -671,7 +671,7 @@ export default function GeneralSettings() {
               </div>
             </div>
           </div>
-        </SectionCard>
+        </SectionCard>}
 
       </div>
     </div>

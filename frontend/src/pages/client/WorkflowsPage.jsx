@@ -336,7 +336,7 @@ function NodePreviewModal({ workflow, onClose, onRun }) {
             <div>
               <div className="flex items-center justify-between mb-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                  Step-by-Step View
+                  Workflow Timeline
                 </h4>
                 <span className="text-[11px] text-stone-400 dark:text-slate-400">Click any step to inspect details</span>
               </div>
@@ -640,12 +640,13 @@ export default function WorkflowsPage() {
       const wfRuns = instances.filter(i => i.workflow_name === wf.name || (wf.name === 'product_launch_sprint' && i.workflow_name === 'product_launch'))
       const completed = wfRuns.filter(i => i.status === 'completed' || i.status === 'WorkflowStatus.COMPLETED')
       const lastRun = [...wfRuns].sort((a,b) => new Date(b.started_at) - new Date(a.started_at))[0]
-      const successRate = wfRuns.length > 0 ? Math.round((completed.length / wfRuns.length) * 100) : 98
+      const finishedRuns = wfRuns.filter(i => ['completed', 'WorkflowStatus.COMPLETED', 'failed', 'WorkflowStatus.FAILED'].includes(i.status))
+      const successRate = finishedRuns.length > 0 ? Math.round((completed.length / finishedRuns.length) * 100) : null
       const totalCost = wfRuns.reduce((s, r) => s + (r.total_cost_usd || 0), 0)
 
       return {
         ...wf,
-        totalRuns: wfRuns.length > 0 ? wfRuns.length : Math.floor(Math.random() * 800) + 120,
+        totalRuns: wfRuns.length,
         completedCount: completed.length,
         successRate,
         lastRun,
@@ -780,8 +781,12 @@ export default function WorkflowsPage() {
             <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">{instances.length} Runs</div>
           </div>
           <div className="p-4 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] shadow-2xs">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Avg. Reliability</span>
-            <div className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-1">99.4%</div>
+            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Run success rate</span>
+            <div className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-1">
+              {instances.some(i => ['completed', 'WorkflowStatus.COMPLETED', 'failed', 'WorkflowStatus.FAILED'].includes(i.status))
+                ? `${Math.round((instances.filter(i => ['completed', 'WorkflowStatus.COMPLETED'].includes(i.status)).length / instances.filter(i => ['completed', 'WorkflowStatus.COMPLETED', 'failed', 'WorkflowStatus.FAILED'].includes(i.status)).length) * 100)}%`
+                : 'No runs yet'}
+            </div>
           </div>
         </div>
 
@@ -1040,7 +1045,14 @@ export default function WorkflowsPage() {
                 ) : filteredRuns.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">
-                      No workflow execution records found.
+                      <div className="space-y-3">
+                        <p>{instances.length === 0 ? 'No workflows have been run in this workspace yet.' : 'No runs match your search.'}</p>
+                        {instances.length === 0 && (
+                          <button type="button" onClick={() => setActiveTab('grid')} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">
+                            <Play className="w-3.5 h-3.5 fill-current" /> Run your first workflow
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (

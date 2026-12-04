@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-        gcc libpq-dev curl && \
+        gcc libpq-dev curl ffmpeg fonts-dejavu-core && \
     pip install --upgrade pip && \
     pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
     pip install -r requirements-ml.txt && \
@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY . .
 
 # Create evidence and logs directories
-RUN mkdir -p /app/evidence /app/logs
+RUN mkdir -p /app/evidence /app/evidence/generated_videos /app/logs
 
 EXPOSE 8000
 

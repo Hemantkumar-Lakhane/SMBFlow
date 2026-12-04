@@ -121,6 +121,7 @@ function EvidenceModal({ artifact, open, onClose, api }) {
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function EvidencePage() {
   const { api }                   = useAuth()
+  const navigate                  = useNavigate()
   const [artifacts, setArtifacts] = useState([])
   const [loading,   setLoading]   = useState(true)
   const [search,    setSearch]    = useState('')
@@ -188,11 +189,14 @@ export default function EvidencePage() {
                   <div className="flex flex-col items-center gap-3">
                     <FileSearch className="w-10 h-10 text-stone-300 dark:text-slate-600" />
                     <div>
-                      <p className="text-sm font-medium text-stone-500 dark:text-slate-400">No evidence records</p>
+                        <p className="text-sm font-medium text-stone-500 dark:text-slate-400">No workflow evidence yet</p>
                       <p className="text-xs text-stone-400 dark:text-slate-500 mt-1">
-                        Evidence will appear here when workflows run<br />and produce recommendations and actions.
+                        Evidence appears here after a workflow runs in your workspace.
                       </p>
                     </div>
+                    <button type="button" onClick={() => navigate('/workflows')} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">
+                      Run your first workflow
+                    </button>
                   </div>
                 </td>
               </tr>
