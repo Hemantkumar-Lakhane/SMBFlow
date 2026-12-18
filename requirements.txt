@@ -78,6 +78,10 @@ google-api-python-client
 # --- Audit / Observability ---
 epi-recorder
 
+# --- Document Rendering (AER Phase 6) ---
+reportlab
+python-docx
+
 # --- Testing ---
 pytest
 pytest-asyncio

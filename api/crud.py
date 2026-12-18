@@ -15,7 +15,10 @@ from datetime import datetime, timezone, timedelta
 from typing import Any, Optional
 
 import structlog
-from sqlalchemy import delete, func, select, update, Integer
+from sqlalchemy import delete, func, or_, select, update, Integer
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.state_manager import (
@@ -39,6 +42,11 @@ from db.models.core import (
     WorkflowTestRun,
     WorkflowDefect,
     WorkflowReleaseApproval,
+    ExecutionReport,
+    ReportJob,
+    ReportDeliveryLog,
+    WorkflowRunnerLease,
+    utcnow,
 )
 
 log = structlog.get_logger()
@@ -269,6 +277,45 @@ async def invalidate_user_reset_tokens(db: AsyncSession, user_id: str) -> None:
 # Workflow Instances
 # ─────────────────────────────────────────────────────────────────────────────
 
+_AUTONOMOUS_SOURCES = {"system", "webhook", "event_detector", "startup_demo", "scheduled", "cron"}
+_QA_SOURCES = {"qa", "qa_test", "admin_qa", "workflow_test", "test_run"}
+
+
+def _parse_uuid_or_none(value: Any) -> Optional[uuid.UUID]:
+    if value is None or value == "":
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def resolve_initiator_identity(
+    current_user: Any = None,
+    initiation_source: str = "user",
+) -> tuple[Optional[uuid.UUID], Optional[str], str]:
+    """
+    Resolve (initiated_by_user_id, initiated_by_email, initiation_source) from an
+    authenticated TokenData or return null user identity for autonomous/system runs.
+    Synthetic, missing, or unverified emails are always excluded (returned as None).
+    """
+    from api.auth import resolve_verified_email
+
+    source = (initiation_source or "system").strip().lower() or "system"
+    if source in _AUTONOMOUS_SOURCES or source in _QA_SOURCES or current_user is None:
+        return None, None, source
+
+    raw_uid = getattr(current_user, "user_id", None)
+    if raw_uid and str(raw_uid).strip().lower() in _AUTONOMOUS_SOURCES:
+        return None, None, "webhook" if str(raw_uid).strip().lower() == "webhook" else source
+
+    user_uuid = _parse_uuid_or_none(raw_uid)
+    verified_email = resolve_verified_email(current_user)
+    return user_uuid, verified_email, source
+
+
 async def create_workflow_instance(
     db: AsyncSession,
     run_id: str,
@@ -277,13 +324,60 @@ async def create_workflow_instance(
     trigger_signal: dict,
     triggered_by: Optional[str] = None,
     tenant_config: Optional[dict] = None,
+    initiated_by_user_id: Optional[Any] = None,
+    initiated_by_email: Optional[str] = None,
+    initiation_source: Optional[str] = None,
+    parent_instance_id: Optional[Any] = None,
+    current_user: Any = None,
+    initiated_by_email_verified: bool = False,
 ) -> WorkflowInstance:
+    from api.auth import is_synthetic_email, resolve_verified_email
+
+    # Infer safe initiation_source for backward-compatible callers if omitted
+    resolved_source = (initiation_source or "").strip().lower()
+    if not resolved_source:
+        tb_str = str(triggered_by or "").strip().lower()
+        if tb_str in _AUTONOMOUS_SOURCES:
+            resolved_source = tb_str
+        elif initiated_by_user_id is not None or _parse_uuid_or_none(triggered_by) is not None or current_user is not None:
+            resolved_source = "user"
+        else:
+            resolved_source = "system"
+
+    resolved_uid: Optional[uuid.UUID] = None
+    clean_email: Optional[str] = None
+    if resolved_source not in _AUTONOMOUS_SOURCES and resolved_source not in _QA_SOURCES:
+        resolved_uid = _parse_uuid_or_none(initiated_by_user_id)
+        if resolved_uid is None and current_user is not None:
+            resolved_uid = _parse_uuid_or_none(getattr(current_user, "user_id", None))
+        if resolved_uid is None:
+            resolved_uid = _parse_uuid_or_none(triggered_by)
+
+        if current_user is not None:
+            clean_email = resolve_verified_email(current_user)
+        elif (
+            initiated_by_email_verified is True
+            and resolved_uid is not None
+            and initiated_by_email
+            and not is_synthetic_email(
+                initiated_by_email,
+                str(resolved_uid),
+            )
+        ):
+            clean_email = initiated_by_email.strip()
+
+    resolved_parent = _parse_uuid_or_none(parent_instance_id)
+
     inst = WorkflowInstance(
         id=uuid.UUID(run_id) if isinstance(run_id, str) else run_id,
         tenant_id=uuid.UUID(tenant_id) if isinstance(tenant_id, str) else tenant_id,
         workflow_name=workflow_name,
         status=WorkflowStatus.PENDING,
         trigger_signal=trigger_signal,
+        initiated_by_user_id=resolved_uid,
+        initiated_by_email=clean_email,
+        initiation_source=resolved_source,
+        parent_instance_id=resolved_parent,
         context={
             "trigger_signal": trigger_signal,
             "tenant_id": str(tenant_id),
@@ -298,6 +392,25 @@ async def create_workflow_instance(
     await db.commit()
     await db.refresh(inst)
     return inst
+
+
+async def get_workflow_instance_for_org(
+    db: AsyncSession,
+    run_id: str,
+    organization_id: Any,
+) -> Optional[WorkflowInstance]:
+    """Fetch a WorkflowInstance strictly scoped to the given organization_id."""
+    u_id = _parse_uuid_or_none(run_id)
+    org_uuid = _parse_uuid_or_none(organization_id)
+    if u_id is None or org_uuid is None:
+        return None
+    result = await db.execute(
+        select(WorkflowInstance).where(
+            WorkflowInstance.id == u_id,
+            WorkflowInstance.tenant_id == org_uuid,
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 async def get_workflow_instance(db: AsyncSession, run_id: str) -> Optional[WorkflowInstance]:
@@ -374,7 +487,11 @@ async def update_workflow_status(
     cost_delta: float = 0.0,
     tokens_in_delta: int = 0,
     tokens_out_delta: int = 0,
+    mark_finalized: bool = False,
 ) -> None:
+    target_id = _parse_uuid_or_none(run_id) or run_id
+    now_utc = utcnow()
+    now_naive = now_utc.replace(tzinfo=None)
     updates: dict[str, Any] = {"status": status}
     if current_node is not None:
         updates["current_node"] = current_node
@@ -383,7 +500,9 @@ async def update_workflow_status(
     if error is not None:
         updates["error_log"] = error
     if status in ("completed", "failed", "stopped"):
-        updates["completed_at"] = datetime.utcnow()
+        updates["completed_at"] = now_naive
+        if mark_finalized:
+            updates["finalized_at"] = now_utc
     if cost_delta or tokens_in_delta or tokens_out_delta :
         # Row-lock the instance for this read-modify-write: cost/token accumulation and
         # the agent_runs JSONB append are non-atomic in SQL, so concurrent per-agent
@@ -395,7 +514,7 @@ async def update_workflow_status(
                 WorkflowInstance.total_tokens_in,
                 WorkflowInstance.total_tokens_out,
                 WorkflowInstance.agent_runs,
-            ).where(WorkflowInstance.id == run_id).with_for_update()
+            ).where(WorkflowInstance.id == target_id).with_for_update()
         )
         row = result.one_or_none()
         if row:
@@ -412,9 +531,336 @@ async def update_workflow_status(
                 updates["agent_runs"] = existing_runs
 
     await db.execute(
-        update(WorkflowInstance).where(WorkflowInstance.id == run_id).values(**updates)
+        update(WorkflowInstance).where(WorkflowInstance.id == target_id).values(**updates)
     )
     await db.commit()
+
+
+_TERMINAL_FINALIZABLE_STATUSES = ("completed", "failed", "stopped")
+
+
+def _get_dialect_name(db: AsyncSession) -> str:
+    try:
+        bind = db.get_bind()
+        return (bind.dialect.name or "").lower()
+    except Exception:
+        return ""
+
+
+async def mark_workflow_finalized(
+    db: AsyncSession,
+    run_id: Any,
+    *,
+    organization_id: Optional[Any] = None,
+    finalized_at: Optional[datetime] = None,
+) -> bool:
+    """
+    Atomically mark a terminal WorkflowInstance (`completed`, `failed`, or `stopped`)
+    as finalized (post-loop AgentRunRecord persistence, cost reconciliation, evidence,
+    and usage recording finished) so AER reconciliation sweeps can safely claim it.
+
+    Enforces:
+      - Non-terminal instances (`pending`, `running`, `paused`, `escalated`, `pending_a2a`,
+        `processed`, `capture_completed`) are never finalized.
+      - Existing `finalized_at` timestamps are strictly preserved (never overwritten).
+      - Optional tenant scoping when `organization_id` is supplied.
+
+    Returns True if this call set `finalized_at`, False otherwise.
+    """
+    target_id = _parse_uuid_or_none(run_id)
+    if target_id is None:
+        return False
+
+    conditions = [
+        WorkflowInstance.id == target_id,
+        WorkflowInstance.status.in_(_TERMINAL_FINALIZABLE_STATUSES),
+        WorkflowInstance.finalized_at.is_(None),
+    ]
+    if organization_id is not None:
+        org_uuid = _parse_uuid_or_none(organization_id)
+        if org_uuid is None:
+            return False
+        conditions.append(WorkflowInstance.organization_id == org_uuid)
+
+    dialect_name = _get_dialect_name(db)
+    now_utc = finalized_at or utcnow()
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
+    else:
+        now_utc = now_utc.astimezone(timezone.utc)
+    comp_now = now_utc.replace(tzinfo=None)
+    fin_expr = func.now() if (finalized_at is None and dialect_name == "postgresql") else now_utc
+
+    result = await db.execute(
+        update(WorkflowInstance)
+        .where(*conditions)
+        .values(
+            finalized_at=func.coalesce(WorkflowInstance.finalized_at, fin_expr),
+            completed_at=func.coalesce(WorkflowInstance.completed_at, comp_now),
+        )
+    )
+    await db.commit()
+    rc = getattr(result, "rowcount", None)
+    return isinstance(rc, int) and rc > 0
+
+
+async def acquire_workflow_runner_lease(
+    db: AsyncSession,
+    run_id: Any,
+    worker_id: str,
+    *,
+    ttl_seconds: float = 60.0,
+) -> bool:
+    """
+    Atomically claim an unleased/expired lease or renew a lease already owned by `worker_id`.
+    Never overwrites another live worker's active unexpired lease (`lease_expires_at > now`).
+    Uses database server clock (`NOW()`) on PostgreSQL and normalized UTC on SQLite.
+
+    Returns True ONLY if `worker_id` owns a valid lease after the statement; returns False
+    on conflict with another active worker or when Migration 011 is unavailable.
+    """
+    inst_uuid = _parse_uuid_or_none(run_id)
+    if inst_uuid is None or not worker_id:
+        return False
+
+    wid = worker_id[:120]
+    ttl = max(5.0, float(ttl_seconds))
+    ttl_delta = timedelta(seconds=ttl)
+    dialect_name = _get_dialect_name(db)
+    now_utc = utcnow()
+    expires_utc = now_utc + ttl_delta
+
+    try:
+        if dialect_name == "postgresql":
+            db_now = func.now()
+            db_expires = func.now() + ttl_delta
+            stmt = (
+                pg_insert(WorkflowRunnerLease)
+                .values(
+                    instance_id=inst_uuid,
+                    worker_id=wid,
+                    acquired_at=db_now,
+                    heartbeat_at=db_now,
+                    lease_expires_at=db_expires,
+                )
+                .on_conflict_do_update(
+                    index_elements=["instance_id"],
+                    set_={
+                        "worker_id": wid,
+                        "acquired_at": db_now,
+                        "heartbeat_at": db_now,
+                        "lease_expires_at": db_expires,
+                    },
+                    where=or_(
+                        WorkflowRunnerLease.worker_id == wid,
+                        WorkflowRunnerLease.lease_expires_at <= db_now,
+                    ),
+                )
+                .returning(WorkflowRunnerLease.instance_id)
+            )
+            res = await db.execute(stmt)
+            claimed_id = res.scalar_one_or_none()
+            await db.commit()
+            return claimed_id is not None
+
+        if dialect_name == "sqlite":
+            stmt = (
+                sqlite_insert(WorkflowRunnerLease)
+                .values(
+                    instance_id=inst_uuid,
+                    worker_id=wid,
+                    acquired_at=now_utc,
+                    heartbeat_at=now_utc,
+                    lease_expires_at=expires_utc,
+                )
+                .on_conflict_do_update(
+                    index_elements=["instance_id"],
+                    set_={
+                        "worker_id": wid,
+                        "acquired_at": now_utc,
+                        "heartbeat_at": now_utc,
+                        "lease_expires_at": expires_utc,
+                    },
+                    where=or_(
+                        WorkflowRunnerLease.worker_id == wid,
+                        WorkflowRunnerLease.lease_expires_at <= now_utc,
+                    ),
+                )
+                .returning(WorkflowRunnerLease.instance_id)
+            )
+            res = await db.execute(stmt)
+            claimed_id = res.scalar_one_or_none()
+            await db.commit()
+            return claimed_id is not None
+
+        # Non-PG/non-SQLite fallback: conditional atomic update first, then insert if missing
+        upd_res = await db.execute(
+            update(WorkflowRunnerLease)
+            .where(
+                WorkflowRunnerLease.instance_id == inst_uuid,
+                or_(
+                    WorkflowRunnerLease.worker_id == wid,
+                    WorkflowRunnerLease.lease_expires_at <= now_utc,
+                ),
+            )
+            .values(
+                worker_id=wid,
+                acquired_at=now_utc,
+                heartbeat_at=now_utc,
+                lease_expires_at=expires_utc,
+            )
+        )
+        rc = getattr(upd_res, "rowcount", None)
+        if isinstance(rc, int) and rc > 0:
+            await db.commit()
+            return True
+        existing = (
+            await db.execute(
+                select(WorkflowRunnerLease.worker_id, WorkflowRunnerLease.lease_expires_at).where(
+                    WorkflowRunnerLease.instance_id == inst_uuid
+                )
+            )
+        ).first()
+        if existing is not None:
+            await db.rollback()
+            return False
+        db.add(
+            WorkflowRunnerLease(
+                instance_id=inst_uuid,
+                worker_id=wid,
+                acquired_at=now_utc,
+                heartbeat_at=now_utc,
+                lease_expires_at=expires_utc,
+            )
+        )
+        await db.commit()
+        return True
+    except IntegrityError:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        return False
+    except (OperationalError, ProgrammingError) as exc:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        log.warning("Runner lease acquire failed (Migration 011 unavailable or DB error)", error=str(exc))
+        return False
+
+
+async def renew_active_workflow_runner_leases(
+    db: AsyncSession,
+    run_ids: list[Any],
+    worker_id: str,
+    *,
+    ttl_seconds: float = 60.0,
+) -> Optional[set[str]]:
+    """
+    Extend active unexpired execution leases currently owned by `worker_id`.
+
+    Returns:
+      - `set[str]` of `run_id` strings whose lease was renewed (missing IDs indicate
+        lost ownership or expired lease), or
+      - `None` if a database/operational error prevented renewal checks.
+    """
+    parsed_ids = [u for u in (_parse_uuid_or_none(r) for r in run_ids) if u is not None]
+    if not parsed_ids or not worker_id:
+        return set()
+
+    wid = worker_id[:120]
+    ttl = max(5.0, float(ttl_seconds))
+    ttl_delta = timedelta(seconds=ttl)
+    dialect_name = _get_dialect_name(db)
+    now_utc = utcnow()
+    db_now = func.now() if dialect_name == "postgresql" else now_utc
+    db_expires = (func.now() + ttl_delta) if dialect_name == "postgresql" else (now_utc + ttl_delta)
+
+    try:
+        res = await db.execute(
+            update(WorkflowRunnerLease)
+            .where(
+                WorkflowRunnerLease.instance_id.in_(parsed_ids),
+                WorkflowRunnerLease.worker_id == wid,
+                WorkflowRunnerLease.lease_expires_at > db_now,
+            )
+            .values(heartbeat_at=db_now, lease_expires_at=db_expires)
+            .returning(WorkflowRunnerLease.instance_id)
+        )
+        renewed_rows = [str(row[0]) for row in res.all()]
+        await db.commit()
+        return set(renewed_rows)
+    except (OperationalError, ProgrammingError) as exc:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        log.warning("Runner lease renewal DB check failed", error=str(exc))
+        return None
+    except Exception as exc:
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        log.warning("Runner lease renewal unexpected failure", error=str(exc))
+        return None
+
+
+async def renew_workflow_runner_leases(
+    db: AsyncSession,
+    run_ids: list[Any],
+    worker_id: str,
+    *,
+    ttl_seconds: float = 60.0,
+) -> int:
+    """Extend active execution leases currently owned by `worker_id` (count wrapper)."""
+    renewed = await renew_active_workflow_runner_leases(
+        db, run_ids, worker_id, ttl_seconds=ttl_seconds
+    )
+    return len(renewed) if renewed is not None else 0
+
+
+async def release_workflow_runner_lease(
+    db: AsyncSession,
+    run_id: Any,
+    *,
+    worker_id: Optional[str] = None,
+) -> None:
+    """Release an execution lease when a runner completes, fails, stops, or suspends."""
+    inst_uuid = _parse_uuid_or_none(run_id)
+    if inst_uuid is None:
+        return
+    conds = [WorkflowRunnerLease.instance_id == inst_uuid]
+    if worker_id:
+        conds.append(WorkflowRunnerLease.worker_id == worker_id[:120])
+    try:
+        await db.execute(delete(WorkflowRunnerLease).where(*conds))
+        await db.commit()
+    except (OperationalError, ProgrammingError):
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+
+async def release_worker_runner_leases(db: AsyncSession, worker_id: str) -> int:
+    """Release all execution leases held by `worker_id` during graceful shutdown."""
+    if not worker_id:
+        return 0
+    try:
+        res = await db.execute(
+            delete(WorkflowRunnerLease).where(WorkflowRunnerLease.worker_id == worker_id[:120])
+        )
+        await db.commit()
+        rc = getattr(res, "rowcount", 0)
+        return rc if isinstance(rc, int) else 0
+    except (OperationalError, ProgrammingError):
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        return 0
 
 
 def workflow_to_dict(inst: WorkflowInstance) -> dict:
@@ -473,6 +919,10 @@ def workflow_to_dict(inst: WorkflowInstance) -> dict:
         "trigger_type": trigger_type,
         "message_count": message_count,
         "error": getattr(inst, "error_log", None),
+        "initiated_by_user_id": str(inst.initiated_by_user_id) if getattr(inst, "initiated_by_user_id", None) else None,
+        "initiated_by_email": getattr(inst, "initiated_by_email", None),
+        "initiation_source": getattr(inst, "initiation_source", None) or "system",
+        "parent_instance_id": str(inst.parent_instance_id) if getattr(inst, "parent_instance_id", None) else None,
     }
 
 
@@ -709,8 +1159,8 @@ async def log_event(
     ev = SystemEvent(
         id=uuid.uuid4(),
         event_type=event_type,
-        tenant_id=tenant_id,
-        instance_id=instance_id,
+        tenant_id=_parse_uuid_or_none(tenant_id),
+        instance_id=_parse_uuid_or_none(instance_id),
         message=message[:1000],
         metadata_=metadata or {},
     )
@@ -3676,3 +4126,176 @@ async def get_qa_dashboard_metrics(db: AsyncSession) -> dict:
         "deleted": deleted_count,
         "total_test_runs": len(all_runs),
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Automated Execution Reporting (AER) — Phase 2 Data Access Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def resolve_verified_report_recipient(
+    current_user: Any = None,
+    workflow_instance: Any = None,
+) -> Optional[str]:
+    """
+    Resolve a verified, non-synthetic report delivery recipient.
+    Never returns unverified strings, agent inputs, or autonomous/system addresses.
+    """
+    from api.auth import is_synthetic_email, resolve_verified_email
+
+    if current_user is not None:
+        return resolve_verified_email(current_user)
+
+    if workflow_instance is not None:
+        src = (getattr(workflow_instance, "initiation_source", None) or "system").strip().lower()
+        if src in _AUTONOMOUS_SOURCES:
+            return None
+        uid = getattr(workflow_instance, "initiated_by_user_id", None)
+        stored_email = getattr(workflow_instance, "initiated_by_email", None)
+        if uid and stored_email and not is_synthetic_email(stored_email, str(uid)):
+            return stored_email.strip()
+
+    return None
+
+
+async def create_execution_report(
+    db: AsyncSession,
+    *,
+    instance_id: Any,
+    organization_id: Any,
+    workflow_key: str,
+    terminal_status: str,
+    report_kind: str,
+    template_id: str = "generic",
+    report_cycle: int = 1,
+    initiated_by_user_id: Optional[Any] = None,
+    initiated_by_email: Optional[str] = None,
+    recipient_email: Optional[str] = None,
+    current_user: Any = None,
+    initiated_by_email_verified: bool = False,
+    recipient_email_verified: bool = False,
+    epi_artifact_path: Optional[str] = None,
+) -> ExecutionReport:
+    """Persist an ExecutionReport row while strictly requiring verified identity for initiator/recipient emails."""
+    from api.auth import is_synthetic_email, resolve_verified_email
+
+    uid = _parse_uuid_or_none(initiated_by_user_id)
+    if uid is None and current_user is not None:
+        uid = _parse_uuid_or_none(getattr(current_user, "user_id", None))
+    uid_str = str(uid) if uid else None
+
+    if current_user is not None:
+        verified_from_token = resolve_verified_email(current_user)
+        clean_init_email = verified_from_token
+        clean_recip_email = verified_from_token
+    else:
+        clean_init_email = (
+            initiated_by_email.strip()
+            if initiated_by_email_verified is True
+            and initiated_by_email
+            and not is_synthetic_email(initiated_by_email, uid_str)
+            else None
+        )
+        clean_recip_email = (
+            recipient_email.strip()
+            if recipient_email_verified is True
+            and recipient_email
+            and not is_synthetic_email(recipient_email, uid_str)
+            else None
+        )
+
+    report = ExecutionReport(
+        id=uuid.uuid4(),
+        instance_id=_parse_uuid_or_none(instance_id),
+        organization_id=_parse_uuid_or_none(organization_id),
+        workflow_key=workflow_key,
+        report_cycle=report_cycle,
+        terminal_status=terminal_status,
+        report_kind=report_kind,
+        template_id=template_id,
+        initiated_by_user_id=uid,
+        initiated_by_email=clean_init_email,
+        recipient_email=clean_recip_email,
+        epi_artifact_path=epi_artifact_path,
+    )
+    db.add(report)
+    await db.commit()
+    await db.refresh(report)
+    return report
+
+
+async def get_execution_report_by_instance(
+    db: AsyncSession,
+    instance_id: Any,
+    report_cycle: int = 1,
+    organization_id: Optional[Any] = None,
+) -> Optional[ExecutionReport]:
+    inst_uuid = _parse_uuid_or_none(instance_id)
+    if inst_uuid is None:
+        return None
+    q = select(ExecutionReport).where(
+        ExecutionReport.instance_id == inst_uuid,
+        ExecutionReport.report_cycle == report_cycle,
+    )
+    if organization_id is not None:
+        org_uuid = _parse_uuid_or_none(organization_id)
+        if org_uuid is None:
+            return None
+        q = q.where(ExecutionReport.organization_id == org_uuid)
+    result = await db.execute(q)
+    return result.scalar_one_or_none()
+
+
+async def create_report_job(
+    db: AsyncSession,
+    *,
+    report_id: Any,
+    organization_id: Any,
+    job_type: str = "generate_and_deliver",
+    max_attempts: int = 5,
+    next_run_at: Optional[datetime] = None,
+) -> ReportJob:
+    job = ReportJob(
+        id=uuid.uuid4(),
+        report_id=_parse_uuid_or_none(report_id),
+        organization_id=_parse_uuid_or_none(organization_id),
+        job_type=job_type,
+        status="queued",
+        attempts=0,
+        max_attempts=max_attempts,
+        next_run_at=next_run_at or datetime.utcnow(),
+    )
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def create_report_delivery_log(
+    db: AsyncSession,
+    *,
+    report_id: Any,
+    organization_id: Any,
+    attempt_status: str,
+    job_id: Optional[Any] = None,
+    recipient: Optional[str] = None,
+    delivery_channel: str = "smtp",
+    error_details: Optional[str] = None,
+    provider_message_id: Optional[str] = None,
+    metadata: Optional[dict] = None,
+) -> ReportDeliveryLog:
+    entry = ReportDeliveryLog(
+        id=uuid.uuid4(),
+        report_id=_parse_uuid_or_none(report_id),
+        job_id=_parse_uuid_or_none(job_id),
+        organization_id=_parse_uuid_or_none(organization_id),
+        recipient=recipient,
+        delivery_channel=delivery_channel,
+        attempt_status=attempt_status,
+        error_details=error_details,
+        provider_message_id=provider_message_id,
+        metadata_=metadata or {},
+    )
+    db.add(entry)
+    await db.commit()
+    await db.refresh(entry)
+    return entry

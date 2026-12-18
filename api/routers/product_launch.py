@@ -274,11 +274,19 @@ async def save_product_launch_draft(
     draft_inst = result.scalars().first()
 
     if not draft_inst:
+        from api import crud as _crud
+        init_uid, init_email, init_source = _crud.resolve_initiator_identity(
+            current_user=current_user,
+            initiation_source="user",
+        )
         draft_inst = WorkflowInstance(
             id=uuid.uuid4(),
             organization_id=org_uuid,
             workflow_name="product_launch_sprint",
             status=WorkflowStatus.PENDING.value,
+            initiated_by_user_id=init_uid,
+            initiated_by_email=init_email,
+            initiation_source=init_source,
             trigger_payload={"source": "manual_ui_draft"},
             context={"brief": req.brief_data, "updated_at": datetime.utcnow().isoformat()},
         )
@@ -431,6 +439,11 @@ async def create_product_launch_campaign(
     selected_platforms = brief.get("platforms") or ["LinkedIn", "X"]
 
     # Build WorkflowInstance in 'escalated' status (awaiting human decision/approval)
+    from api import crud as _crud
+    init_uid, init_email, init_source = _crud.resolve_initiator_identity(
+        current_user=current_user,
+        initiation_source="user",
+    )
     instance_id = uuid.uuid4()
     expires_at = (datetime.utcnow() + timedelta(days=7)).isoformat()
     wf_instance = WorkflowInstance(
@@ -438,6 +451,9 @@ async def create_product_launch_campaign(
         organization_id=org_uuid,
         workflow_name="product_launch_sprint",
         status=WorkflowStatus.ESCALATED.value,
+        initiated_by_user_id=init_uid,
+        initiated_by_email=init_email,
+        initiation_source=init_source,
         trigger_payload={"source": "create_campaign_ui", "brief": brief},
         started_at=datetime.utcnow(),
     )

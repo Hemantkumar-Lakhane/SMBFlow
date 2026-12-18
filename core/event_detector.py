@@ -183,6 +183,9 @@ class EmailEventDetector:
                     trigger_signal=trigger_signal,
                     triggered_by="event_detector",
                     tenant_config=tenant_config,
+                    initiated_by_user_id=None,
+                    initiated_by_email=None,
+                    initiation_source="system",
                 )
 
                 budget = await crud.get_budget_settings(session, target_tenant_id) or {}

@@ -12,6 +12,8 @@ Phase 1 (Node 1 — Conversation Capture):
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
 import json
 import os
 import re
@@ -49,6 +51,7 @@ from db.models.core import (
     RelationshipMemoryItem,
     ToolConnection,
     WorkflowInstance,
+    utcnow,
 )
 from integrations.key_vault import decrypt_credentials
 from integrations.connectors import GoogleWorkspaceConnector, GmailConnector, RecallAIConnector
@@ -62,6 +65,12 @@ from core.business_context import (
 from core.central_memory_query import query_central_memory
 
 log = structlog.get_logger()
+
+# Marks execution inside execute_full_meeting_intelligence_pipeline() so that
+# process_followup_draft() avoids double-enqueuing when orchestrated end-to-end.
+_MI_FULL_PIPELINE_ACTIVE: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "_mi_full_pipeline_active", default=False
+)
 router = APIRouter(prefix="/api/v1/workflows/meeting-intelligence", tags=["Meeting Intelligence & Follow-up"])
 
 
@@ -776,12 +785,20 @@ async def capture_conversation(
         "captured_at": datetime.utcnow().isoformat(),
     }
 
+    from api import crud as _crud
+    init_uid, init_email, init_source = _crud.resolve_initiator_identity(
+        current_user=current_user,
+        initiation_source="user",
+    )
     workflow_inst = WorkflowInstance(
         id=instance_id,
         organization_id=org_uuid,
         workflow_name="meeting_intelligence_followup",
         status="capture_completed",
         current_node="n1",
+        initiated_by_user_id=init_uid,
+        initiated_by_email=init_email,
+        initiation_source=init_source,
         trigger_payload={
             "source": "manual_conversation_capture",
             **captured_data,
@@ -1201,6 +1218,169 @@ Extract structured intelligence following all rules and output strictly valid JS
 
 # ── Node 2: Process Conversation Endpoint ─────────────────────────────────────
 
+
+async def _finalize_mi_instance_after_commit(
+    db: AsyncSession,
+    workflow_inst: WorkflowInstance,
+    instance_uuid: uuid.UUID,
+    org_uuid: uuid.UUID,
+) -> None:
+    """Set finalized_at after terminal status and execution history commit."""
+    from api import crud as _crud
+
+    has_real_bind = False
+    try:
+        has_real_bind = callable(getattr(db, "get_bind", None)) and db.get_bind() is not None
+    except Exception:
+        has_real_bind = False
+
+    finalized = await _crud.mark_workflow_finalized(
+        db, instance_uuid, organization_id=org_uuid
+    )
+    if finalized:
+        try:
+            await db.refresh(workflow_inst)
+        except Exception:
+            pass
+    elif not has_real_bind and workflow_inst.finalized_at is None and workflow_inst.status in ("completed", "failed", "stopped"):
+        # Non-SQL mock session fallback (e.g. IngestionMockSession in unit tests)
+        workflow_inst.finalized_at = utcnow()
+        await db.commit()
+
+
+def _build_mi_completion_outcome(
+    existing_outcome: Any,
+    *,
+    conv_title: Optional[str],
+    conv_date: Optional[str],
+    contact_name: Optional[str],
+    summary: Optional[str],
+    participants: Optional[list[Any]],
+    our_cmts: list[Any],
+    contact_cmts: list[Any],
+    ai_suggs: list[Any],
+    draft_id: Any,
+    draft_subject: str,
+    draft_body: str,
+    recipient_email_available: bool,
+    draft_status: str,
+) -> Dict[str, Any]:
+    """Build sanitized terminal outcome payload including follow-up draft and approval status."""
+    base = dict(existing_outcome) if isinstance(existing_outcome, dict) else {}
+    followup_text = ""
+    if draft_subject and draft_body:
+        followup_text = f"Subject: {draft_subject}\n\n{draft_body}"
+    elif draft_body:
+        followup_text = draft_body
+    elif draft_subject:
+        followup_text = draft_subject
+
+    merged: Dict[str, Any] = {
+        **base,
+        "status": "completed",
+        "executed_nodes": ["n1", "n2", "n3", "n4", "n5"],
+        "our_commitments": list(our_cmts),
+        "contact_commitments": list(contact_cmts),
+        "suggested_actions": list(ai_suggs),
+        "followup_draft": {
+            "draft_id": str(draft_id),
+            "status": draft_status,
+            "subject": draft_subject,
+            "recipient_name": contact_name,
+            "recipient_email_available": recipient_email_available,
+        },
+        "followup_draft_status": draft_status,
+    }
+    if conv_title:
+        merged["meeting_title"] = conv_title
+    if conv_date:
+        merged["meeting_date"] = conv_date
+    if contact_name:
+        merged["contact_name"] = contact_name
+    if participants:
+        merged["participants"] = list(participants)
+    if summary:
+        merged["summary"] = summary
+    if followup_text:
+        merged["followup_email"] = followup_text
+    return merged
+
+
+async def _finalize_and_enqueue_mi_completion(
+    db: AsyncSession,
+    workflow_inst: WorkflowInstance,
+    instance_uuid: uuid.UUID,
+    org_uuid: uuid.UUID,
+) -> None:
+    """Finalize committed Meeting Intelligence instance and enqueue AER report once (non-fatal)."""
+    await _finalize_mi_instance_after_commit(db, workflow_inst, instance_uuid, org_uuid)
+    has_real_bind = False
+    try:
+        has_real_bind = callable(getattr(db, "get_bind", None)) and db.get_bind() is not None
+    except Exception:
+        has_real_bind = False
+    if not has_real_bind:
+        # Non-SQL mock unit test sessions (e.g. Node5AMockSession) must not open live DB connections.
+        return
+    try:
+        from core.reporting.report_service import safe_enqueue_report_for_instance
+
+        await safe_enqueue_report_for_instance(
+            instance_id=instance_uuid,
+            organization_id=org_uuid,
+            terminal_status="completed",
+            report_cycle=1,
+        )
+    except Exception as aer_err:
+        log.warning("Meeting Intelligence completion AER enqueue failed (non-fatal)", error=str(aer_err))
+
+
+async def _record_process_conversation_failure(
+    db: AsyncSession,
+    workflow_inst: WorkflowInstance,
+    instance_uuid: uuid.UUID,
+    org_uuid: uuid.UUID,
+    error_message: str,
+) -> None:
+    """Persist Node 2 failure status + AgentRunRecord, commit history, finalize, and enqueue AER report."""
+    now = datetime.utcnow()
+    err_str = str(error_message or "Conversation processing failed")
+    workflow_inst.status = "failed"
+    workflow_inst.current_node = "n2"
+    workflow_inst.completed_at = workflow_inst.completed_at or now
+    workflow_inst.error_log = err_str[:500]
+    existing_outcome = workflow_inst.outcome if isinstance(workflow_inst.outcome, dict) else {}
+    workflow_inst.outcome = {
+        **existing_outcome,
+        "status": "failed",
+        "failed_node": "n2",
+        "error": err_str[:500],
+    }
+    fail_run = AgentRunRecord(
+        id=uuid.uuid4(),
+        instance_id=instance_uuid,
+        node_id="n2",
+        agent_capability="conversation_processing",
+        status="failed",
+        error=err_str,
+        completed_at=now,
+    )
+    db.add(fail_run)
+    await db.commit()
+    await _finalize_mi_instance_after_commit(db, workflow_inst, instance_uuid, org_uuid)
+    try:
+        from core.reporting.report_service import safe_enqueue_report_for_instance
+
+        await safe_enqueue_report_for_instance(
+            instance_id=instance_uuid,
+            organization_id=org_uuid,
+            terminal_status="failed",
+            report_cycle=1,
+        )
+    except Exception as aer_err:
+        log.warning("Meeting Intelligence failure AER enqueue failed (non-fatal)", error=str(aer_err))
+
+
 @router.post("/process-conversation", response_model=ProcessConversationResponse)
 async def process_conversation(
     req: ProcessConversationRequest,
@@ -1279,70 +1459,45 @@ async def process_conversation(
         if input_mode in ["google_meet", "meet_url"] or ("meet.google.com" in stored_path_str.lower()):
             gw_tuple = await _get_connected_google_workspace(db, org_uuid)
             if not gw_tuple:
-                workflow_inst.status = "failed"
-                fail_run = AgentRunRecord(
-                    id=uuid.uuid4(),
-                    instance_id=instance_uuid,
-                    node_id="n2",
-                    agent_capability="conversation_processing",
-                    status="failed",
-                    error="Google Workspace connection required to retrieve Google Meet transcripts. Please connect your Google account in Integrations.",
-                    completed_at=datetime.utcnow(),
-                )
-                db.add(fail_run)
-                await db.commit()
+                err_msg = "Google Workspace connection required to retrieve Google Meet transcripts. Please connect your Google account in Integrations."
+                await _record_process_conversation_failure(db, workflow_inst, instance_uuid, org_uuid, err_msg)
                 raise HTTPException(
                     status_code=400,
-                    detail="Google Workspace connection required to retrieve Google Meet transcripts. Please connect your Google account in Integrations.",
+                    detail=err_msg,
                 )
 
         if not stored_path_str:
             # Mark failure on instance
-            workflow_inst.status = "failed"
-            fail_run = AgentRunRecord(
-                id=uuid.uuid4(),
-                instance_id=instance_uuid,
-                node_id="n2",
-                agent_capability="conversation_processing",
-                status="failed",
-                error="Missing audio recording reference in workflow instance.",
-                completed_at=datetime.utcnow(),
+            await _record_process_conversation_failure(
+                db,
+                workflow_inst,
+                instance_uuid,
+                org_uuid,
+                "Missing audio recording reference in workflow instance.",
             )
-            db.add(fail_run)
-            await db.commit()
             raise HTTPException(status_code=404, detail="No audio recording found for this workflow run.")
 
         audio_file_path = Path(stored_path_str)
         # Check directory boundary to prevent traversal
         resolved_audio_path = audio_file_path.resolve()
         if not str(resolved_audio_path).startswith(str(STORAGE_DIR.resolve())):
-            workflow_inst.status = "failed"
-            fail_run = AgentRunRecord(
-                id=uuid.uuid4(),
-                instance_id=instance_uuid,
-                node_id="n2",
-                agent_capability="conversation_processing",
-                status="failed",
-                error="Audio file path traversal violation.",
-                completed_at=datetime.utcnow(),
+            await _record_process_conversation_failure(
+                db,
+                workflow_inst,
+                instance_uuid,
+                org_uuid,
+                "Audio file path traversal violation.",
             )
-            db.add(fail_run)
-            await db.commit()
             raise HTTPException(status_code=400, detail="Invalid audio file path.")
 
         if not audio_file_path.is_file():
-            workflow_inst.status = "failed"
-            fail_run = AgentRunRecord(
-                id=uuid.uuid4(),
-                instance_id=instance_uuid,
-                node_id="n2",
-                agent_capability="conversation_processing",
-                status="failed",
-                error=f"Audio file '{audio_file_path.name}' not found on disk.",
-                completed_at=datetime.utcnow(),
+            await _record_process_conversation_failure(
+                db,
+                workflow_inst,
+                instance_uuid,
+                org_uuid,
+                f"Audio file '{audio_file_path.name}' not found on disk.",
             )
-            db.add(fail_run)
-            await db.commit()
             raise HTTPException(status_code=404, detail=f"Audio file '{audio_file_path.name}' not found on disk.")
 
         # 5. Transcription
@@ -1352,32 +1507,14 @@ async def process_conversation(
                 language_hint=language_hint,
             )
         except HTTPException as stt_http_err:
-            workflow_inst.status = "failed"
-            fail_run = AgentRunRecord(
-                id=uuid.uuid4(),
-                instance_id=instance_uuid,
-                node_id="n2",
-                agent_capability="conversation_processing",
-                status="failed",
-                error=stt_http_err.detail,
-                completed_at=datetime.utcnow(),
+            await _record_process_conversation_failure(
+                db, workflow_inst, instance_uuid, org_uuid, str(stt_http_err.detail)
             )
-            db.add(fail_run)
-            await db.commit()
             raise stt_http_err
         except Exception as stt_generic_err:
-            workflow_inst.status = "failed"
-            fail_run = AgentRunRecord(
-                id=uuid.uuid4(),
-                instance_id=instance_uuid,
-                node_id="n2",
-                agent_capability="conversation_processing",
-                status="failed",
-                error=str(stt_generic_err),
-                completed_at=datetime.utcnow(),
+            await _record_process_conversation_failure(
+                db, workflow_inst, instance_uuid, org_uuid, str(stt_generic_err)
             )
-            db.add(fail_run)
-            await db.commit()
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Transcription failed: {str(stt_generic_err)}",
@@ -1392,32 +1529,14 @@ async def process_conversation(
             conversation_type=conversation_type,
         )
     except HTTPException as llm_http_err:
-        workflow_inst.status = "failed"
-        fail_run = AgentRunRecord(
-            id=uuid.uuid4(),
-            instance_id=instance_uuid,
-            node_id="n2",
-            agent_capability="conversation_processing",
-            status="failed",
-            error=llm_http_err.detail,
-            completed_at=datetime.utcnow(),
+        await _record_process_conversation_failure(
+            db, workflow_inst, instance_uuid, org_uuid, str(llm_http_err.detail)
         )
-        db.add(fail_run)
-        await db.commit()
         raise llm_http_err
     except Exception as llm_generic_err:
-        workflow_inst.status = "failed"
-        fail_run = AgentRunRecord(
-            id=uuid.uuid4(),
-            instance_id=instance_uuid,
-            node_id="n2",
-            agent_capability="conversation_processing",
-            status="failed",
-            error=str(llm_generic_err),
-            completed_at=datetime.utcnow(),
+        await _record_process_conversation_failure(
+            db, workflow_inst, instance_uuid, org_uuid, str(llm_generic_err)
         )
-        db.add(fail_run)
-        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Extraction failed: {str(llm_generic_err)}",
@@ -3115,6 +3234,41 @@ async def process_followup_draft(
 
     if existing_appr:
         ep = existing_appr.payload or {}
+        if not _MI_FULL_PIPELINE_ACTIVE.get():
+            needs_completion = (
+                workflow_inst.status not in ("completed", "failed", "stopped")
+                or workflow_inst.finalized_at is None
+            )
+            if needs_completion and workflow_inst.status not in ("failed", "stopped"):
+                now_idemp = datetime.utcnow()
+                updated_ctx_idemp = dict(ctx)
+                updated_ctx_idemp["implemented_nodes"] = ["n1", "n2", "n3", "n4", "n5"]
+                updated_ctx_idemp["pending_nodes"] = []
+                workflow_inst.context = updated_ctx_idemp
+                workflow_inst.current_node = "n5"
+                workflow_inst.status = "completed"
+                workflow_inst.completed_at = workflow_inst.completed_at or now_idemp
+                workflow_inst.outcome = _build_mi_completion_outcome(
+                    workflow_inst.outcome,
+                    conv_title=ep.get("conversation_title") or (ctx.get("conversation_capture") or {}).get("conversation_title"),
+                    conv_date=ep.get("conversation_date") or (ctx.get("conversation_capture") or {}).get("conversation_date"),
+                    contact_name=ep.get("recipient_name") or (ctx.get("conversation_capture") or {}).get("contact_name"),
+                    summary=((ctx.get("node2_process_conversation") or {}).get("extraction") or {}).get("summary"),
+                    participants=((ctx.get("node2_process_conversation") or {}).get("extraction") or {}).get("people"),
+                    our_cmts=list(node4_data.get("our_commitments") or []),
+                    contact_cmts=list(node4_data.get("contact_commitments") or []),
+                    ai_suggs=list(node4_data.get("suggested_actions") or node4_data.get("ai_suggestions") or []),
+                    draft_id=existing_appr.id,
+                    draft_subject=ep.get("subject", ""),
+                    draft_body=ep.get("body", ""),
+                    recipient_email_available=bool(ep.get("recipient_email_available", False)),
+                    draft_status=existing_appr.status,
+                )
+                await db.commit()
+                await _finalize_and_enqueue_mi_completion(
+                    db, workflow_inst, instance_uuid, org_uuid
+                )
+
         draft_item = FollowupDraftItem(
             id=str(existing_appr.id),
             approval_id=str(existing_appr.id),
@@ -3377,7 +3531,8 @@ Generate the concise professional follow-up email draft in strict JSON format.""
     )
     db.add(new_appr)
 
-    # ── 5. Update WorkflowInstance Context ────────────────────────────────────
+    # ── 5. Update WorkflowInstance Context & Terminal Completion ──────────────
+    now_done = datetime.utcnow()
     updated_ctx = dict(workflow_inst.context or {})
     updated_ctx["node5_followup_draft"] = {
         "draft_id": str(draft_id),
@@ -3388,11 +3543,37 @@ Generate the concise professional follow-up email draft in strict JSON format.""
         "recipient_email": recipient_email,
         "recipient_email_available": recipient_email_available,
         "contact_id": contact_id_str,
-        "generated_at": datetime.utcnow().isoformat(),
+        "generated_at": now_done.isoformat(),
         "model_used": model_used,
     }
+    updated_ctx["implemented_nodes"] = ["n1", "n2", "n3", "n4", "n5"]
+    updated_ctx["pending_nodes"] = []
     workflow_inst.context = updated_ctx
     workflow_inst.current_node = "n5"
+    workflow_inst.total_tokens_in = (workflow_inst.total_tokens_in or 0) + tokens_in
+    workflow_inst.total_tokens_out = (workflow_inst.total_tokens_out or 0) + tokens_out
+    workflow_inst.total_cost_usd = (workflow_inst.total_cost_usd or 0.0) + cost_usd
+    workflow_inst.outcome = _build_mi_completion_outcome(
+        workflow_inst.outcome,
+        conv_title=conv_title,
+        conv_date=conv_date,
+        contact_name=contact_name,
+        summary=summary,
+        participants=extraction_data.get("people") or [],
+        our_cmts=our_cmts,
+        contact_cmts=contact_cmts,
+        ai_suggs=ai_suggs,
+        draft_id=draft_id,
+        draft_subject=draft_subject,
+        draft_body=draft_body,
+        recipient_email_available=recipient_email_available,
+        draft_status="awaiting_review",
+    )
+
+    in_full_pipeline = _MI_FULL_PIPELINE_ACTIVE.get()
+    if not in_full_pipeline and workflow_inst.status not in ("failed", "stopped"):
+        workflow_inst.status = "completed"
+        workflow_inst.completed_at = workflow_inst.completed_at or now_done
 
     duration_ms = int((time.perf_counter() - start_time) * 1000)
 
@@ -3408,7 +3589,7 @@ Generate the concise professional follow-up email draft in strict JSON format.""
         tokens_out=tokens_out,
         model_used=model_used,
         duration_ms=duration_ms,
-        completed_at=datetime.utcnow(),
+        completed_at=now_done,
         tools_used=["llm_router", "approval_items"],
     )
     db.add(agent_record)
@@ -3431,11 +3612,18 @@ Generate the concise professional follow-up email draft in strict JSON format.""
             "model_used": model_used,
             "sending_executed": False,
         },
-        created_at=datetime.utcnow(),
+        created_at=now_done,
     )
     db.add(audit_event)
 
     await db.commit()
+
+    # Finalize and enqueue AER report once AI processing completes, completely
+    # independent of whether the user approves or sends the follow-up email.
+    if not in_full_pipeline and workflow_inst.status == "completed":
+        await _finalize_and_enqueue_mi_completion(
+            db, workflow_inst, instance_uuid, org_uuid
+        )
 
     draft_item = FollowupDraftItem(
         id=str(draft_id),
@@ -5789,6 +5977,142 @@ class ConversationIngestionListResponse(BaseModel):
 
 # ── Pipeline Execution Helper ────────────────────────────────────────────────
 
+_MI_NODE_CAPABILITIES = {
+    "n2": "conversation_processing",
+    "n3": "central_memory",
+    "n4": "action_generator",
+    "n5a": "followup_draft",
+}
+_RETRYABLE_HTTP_STATUS_CODES = frozenset({408, 429, 503, 504})
+
+
+def _is_retryable_pipeline_exception(exc: Exception) -> bool:
+    """
+    Classify clearly temporary/retryable downstream errors (timeouts, transport
+    blips, HTTP 408/429/503/504, or explicit retryable=True markers) so automated
+    pipelines do not prematurely convert retryable intermediate states into terminal
+    workflow failures or generate spurious failure reports.
+    """
+    if getattr(exc, "retryable", False) is True:
+        return True
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError, ConnectionError, httpx.TimeoutException, httpx.TransportError)):
+        return True
+    if isinstance(exc, HTTPException) and getattr(exc, "status_code", None) in _RETRYABLE_HTTP_STATUS_CODES:
+        return True
+    return False
+
+
+async def _record_pipeline_node_failure(
+    db: AsyncSession,
+    *,
+    instance_id: uuid.UUID,
+    org_uuid: uuid.UUID,
+    failed_node: str,
+    executed_nodes: list[str],
+    exc: Exception,
+    current_user: TokenData,
+) -> None:
+    """
+    Persist a permanent Meeting Intelligence pipeline failure (Nodes 2–5a) on
+    the scoped WorkflowInstance, commit execution history + AgentRunRecord before
+    setting `finalized_at`, and safely enqueue the AER failure report idempotently.
+    """
+    try:
+        await db.rollback()
+    except Exception:
+        pass
+
+    err_msg = (
+        str(exc.detail)
+        if isinstance(exc, HTTPException) and getattr(exc, "detail", None) is not None
+        else str(exc)
+    ) or f"Pipeline failed at {failed_node}"
+
+    wf_res = await db.execute(
+        select(WorkflowInstance).where(
+            WorkflowInstance.id == instance_id,
+            WorkflowInstance.organization_id == org_uuid,
+        )
+    )
+    wf_inst = wf_res.scalars().first()
+    if wf_inst is None:
+        log.warning(
+            "Meeting Intelligence failure persistence skipped: scoped WorkflowInstance not found",
+            instance_id=str(instance_id),
+            organization_id=str(org_uuid),
+            failed_node=failed_node,
+        )
+        return
+
+    # Avoid duplicating failure AgentRunRecords if this exact node failure was already recorded
+    existing_fail_res = await db.execute(
+        select(AgentRunRecord).where(
+            AgentRunRecord.instance_id == instance_id,
+            AgentRunRecord.node_id == failed_node,
+            AgentRunRecord.status == "failed",
+        )
+    )
+    already_recorded_node_failure = (
+        wf_inst.status == "failed" and existing_fail_res.scalars().first() is not None
+    )
+
+    if not already_recorded_node_failure:
+        now = datetime.utcnow()
+        wf_inst.status = "failed"
+        wf_inst.current_node = failed_node
+        wf_inst.completed_at = wf_inst.completed_at or now
+        wf_inst.error_log = err_msg[:500]
+        existing_outcome = wf_inst.outcome if isinstance(wf_inst.outcome, dict) else {}
+        wf_inst.outcome = {
+            **existing_outcome,
+            "status": "failed",
+            "failed_node": failed_node,
+            "error": err_msg[:500],
+            "executed_nodes": list(executed_nodes),
+        }
+        fail_run = AgentRunRecord(
+            id=uuid.uuid4(),
+            instance_id=instance_id,
+            node_id=failed_node,
+            agent_capability=_MI_NODE_CAPABILITIES.get(failed_node, "meeting_pipeline"),
+            status="failed",
+            error=err_msg,
+            completed_at=now,
+        )
+        db.add(fail_run)
+        audit_evt = AuditEvent(
+            id=uuid.uuid4(),
+            organization_id=org_uuid,
+            actor_id=str(getattr(current_user, "email", None) or getattr(current_user, "user_id", "system")),
+            action="meeting_pipeline_failed",
+            entity_type="workflow_instance",
+            entity_id=str(instance_id),
+            metadata_={
+                "workflow": "meeting_intelligence_followup",
+                "failed_node": failed_node,
+                "executed_nodes": list(executed_nodes),
+                "error": err_msg[:300],
+            },
+        )
+        db.add(audit_evt)
+        # Commit all execution history before setting finalized_at
+        await db.commit()
+
+    await _finalize_mi_instance_after_commit(db, wf_inst, instance_id, org_uuid)
+
+    try:
+        from core.reporting.report_service import safe_enqueue_report_for_instance
+
+        await safe_enqueue_report_for_instance(
+            instance_id=instance_id,
+            organization_id=org_uuid,
+            terminal_status="failed",
+            report_cycle=1,
+        )
+    except Exception as aer_err:
+        log.warning("Meeting Intelligence pipeline failure AER enqueue failed (non-fatal)", error=str(aer_err))
+
+
 async def execute_full_meeting_intelligence_pipeline(
     instance_id: uuid.UUID,
     org_uuid: uuid.UUID,
@@ -5798,28 +6122,100 @@ async def execute_full_meeting_intelligence_pipeline(
     """
     Feeds an ingested conversation through the existing 5-node Meeting Intelligence pipeline.
     Reuses existing node processing functions directly without duplicating Node 2–5 logic.
+    Ensures failures across Nodes 2–5a transition `WorkflowInstance.status = 'failed'`,
+    persist execution history before finalization, and idempotently enqueue AER failure reports.
     """
     executed_nodes = ["n1"]
+    current_node = "n2"
+    pipeline_token = _MI_FULL_PIPELINE_ACTIVE.set(True)
 
-    # Node 2: Process Conversation (Transcription + Structured Extraction)
-    p2_req = ProcessConversationRequest(instance_id=str(instance_id))
-    p2_res = await process_conversation(p2_req, db=db, current_user=current_user)
-    executed_nodes.append("n2")
+    try:
+        # Node 2: Process Conversation (Transcription + Structured Extraction)
+        current_node = "n2"
+        p2_req = ProcessConversationRequest(instance_id=str(instance_id))
+        p2_res = await process_conversation(p2_req, db=db, current_user=current_user)
+        executed_nodes.append("n2")
 
-    # Node 3: Central Memory (Deterministic contact resolution & relationship memory indexing)
-    p3_req = CentralMemoryRequest(instance_id=str(instance_id))
-    p3_res = await process_central_memory(p3_req, db=db, current_user=current_user)
-    executed_nodes.append("n3")
+        # Node 3: Central Memory (Deterministic contact resolution & relationship memory indexing)
+        current_node = "n3"
+        p3_req = CentralMemoryRequest(instance_id=str(instance_id))
+        p3_res = await process_central_memory(p3_req, db=db, current_user=current_user)
+        executed_nodes.append("n3")
 
-    # Node 4: Action Generator (Commitments, waiting items, and AI suggestions)
-    p4_req = ActionGeneratorRequest(instance_id=str(instance_id))
-    p4_res = await process_action_generator(p4_req, db=db, current_user=current_user)
-    executed_nodes.append("n4")
+        # Node 4: Action Generator (Commitments, waiting items, and AI suggestions)
+        current_node = "n4"
+        p4_req = ActionGeneratorRequest(instance_id=str(instance_id))
+        p4_res = await process_action_generator(p4_req, db=db, current_user=current_user)
+        executed_nodes.append("n4")
 
-    # Node 5A: Follow-up Email Draft (Grounded draft generation, STRICTLY NO SEND)
-    p5_req = FollowupDraftRequest(instance_id=str(instance_id))
-    p5_res = await process_followup_draft(p5_req, db=db, current_user=current_user)
-    executed_nodes.append("n5a")
+        # Node 5A: Follow-up Email Draft (Grounded draft generation, STRICTLY NO SEND)
+        current_node = "n5a"
+        p5_req = FollowupDraftRequest(instance_id=str(instance_id))
+        p5_res = await process_followup_draft(p5_req, db=db, current_user=current_user)
+        executed_nodes.append("n5a")
+    except Exception as node_err:
+        # Preserve retryable intermediate states (e.g. n2 processed) when transient errors
+        # occur on Nodes 3-5a (HTTP 429/503/timeouts/transport errors); re-raise without
+        # converting the workflow into a terminal failure or triggering a failure report.
+        if current_node != "n2" and _is_retryable_pipeline_exception(node_err):
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+            log.warning(
+                "Meeting Intelligence downstream node hit transient/retryable error; preserving retryable state",
+                instance_id=str(instance_id),
+                organization_id=str(org_uuid),
+                failed_node=current_node,
+                error=str(node_err),
+            )
+            raise
+
+        try:
+            await _record_pipeline_node_failure(
+                db,
+                instance_id=instance_id,
+                org_uuid=org_uuid,
+                failed_node=current_node,
+                executed_nodes=executed_nodes,
+                exc=node_err,
+                current_user=current_user,
+            )
+        except Exception as rec_err:
+            log.warning(
+                "Meeting Intelligence pipeline failure persistence raised (non-fatal)",
+                failed_node=current_node,
+                error=str(rec_err),
+            )
+        raise
+
+    finally:
+        _MI_FULL_PIPELINE_ACTIVE.reset(pipeline_token)
+
+    # End-to-end 5-node pipeline reached terminal completion on the WorkflowInstance
+    try:
+        wf_res = await db.execute(
+            select(WorkflowInstance).where(
+                WorkflowInstance.id == instance_id,
+                WorkflowInstance.organization_id == org_uuid,
+            )
+        )
+        wf_inst = wf_res.scalars().first()
+        if wf_inst is not None:
+            now = datetime.utcnow()
+            wf_inst.status = "completed"
+            wf_inst.current_node = "n5a"
+            wf_inst.completed_at = now
+            existing_outcome = wf_inst.outcome if isinstance(wf_inst.outcome, dict) else {}
+            wf_inst.outcome = {
+                **existing_outcome,
+                "status": "completed",
+                "executed_nodes": list(executed_nodes),
+            }
+            await db.commit()
+            await _finalize_and_enqueue_mi_completion(db, wf_inst, instance_id, org_uuid)
+    except Exception as aer_err:
+        log.warning("Meeting Intelligence full-pipeline AER completion failed (non-fatal)", error=str(aer_err))
 
     return {
         "executed_nodes": executed_nodes,
@@ -6029,12 +6425,23 @@ async def ingest_conversation_core(
             "transcript_text": transcript_text_val if transcript_text_val else None,
         }
 
+        from api import crud as _crud
+        if record.source == "webhook" or (getattr(current_user, "user_id", None) == "webhook"):
+            init_uid, init_email, init_source = None, None, "webhook"
+        else:
+            init_uid, init_email, init_source = _crud.resolve_initiator_identity(
+                current_user=current_user,
+                initiation_source="user",
+            )
         workflow_inst = WorkflowInstance(
             id=instance_id,
             organization_id=org_uuid,
             workflow_name="meeting_intelligence_followup",
             status="capture_completed",
             current_node="n1",
+            initiated_by_user_id=init_uid,
+            initiated_by_email=init_email,
+            initiation_source=init_source,
             trigger_payload={
                 "source": f"auto_ingestion_{record.source}",
                 **captured_data,
@@ -7610,20 +8017,41 @@ async def run_meeting_intelligence_from_meet(
     org_id = getattr(current_user, "organization_id", None) or getattr(current_user, "tenant_id", None)
     if org_id:
         try:
+            from api import crud as _crud
+            init_uid, init_email, init_source = _crud.resolve_initiator_identity(
+                current_user=current_user,
+                initiation_source="user",
+            )
             wf_inst = WorkflowInstance(
                 id=uuid.uuid4(),
                 organization_id=uuid.UUID(str(org_id)),
                 workflow_name="Meeting Intelligence & Follow-up",
                 status="completed",
+                initiated_by_user_id=init_uid,
+                initiated_by_email=init_email,
+                initiation_source=init_source,
                 trigger_payload={"meet_url": extract_resp.meeting_url, "participants": extract_resp.participants},
                 outcome={"summary": intel_data.summary, "commitments": commitments_list},
                 total_tokens_in=t_in,
                 total_tokens_out=t_out,
                 total_cost_usd=cost,
+                completed_at=datetime.utcnow(),
+                finalized_at=datetime.utcnow(),
             )
             db.add(wf_inst)
             await db.commit()
             instance_id = str(wf_inst.id)
+            try:
+                from core.reporting.report_service import safe_enqueue_report_for_instance
+
+                await safe_enqueue_report_for_instance(
+                    instance_id=wf_inst.id,
+                    organization_id=uuid.UUID(str(org_id)),
+                    terminal_status="completed",
+                    report_cycle=1,
+                )
+            except Exception as aer_err:
+                log.warning("Meeting Intelligence completion AER enqueue failed (non-fatal)", error=str(aer_err))
         except Exception as persist_err:
             log.warning("Could not persist WorkflowInstance", error=str(persist_err))
 

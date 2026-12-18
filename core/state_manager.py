@@ -15,11 +15,12 @@ from enum import Enum
 from typing import Any, Optional
 
 import structlog
-from sqlalchemy import (Column, DateTime, Float, Integer, String, Text,
+from sqlalchemy import (Column, DateTime, Float, ForeignKey, Integer, String, Text,
                          Boolean, select, update)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, mapped_column, synonym
+from db.models.core import UTCDateTime
 import uuid
 from datetime import datetime
 log = structlog.get_logger()
@@ -92,6 +93,7 @@ class WorkflowInstance(Base):
     context          = Column(JSONB, default={})
     started_at       = Column(DateTime, default=datetime.utcnow)
     completed_at     = Column(DateTime)
+    finalized_at     = Column(UTCDateTime(), nullable=True, index=True)
     outcome          = Column(JSONB)
     error_log        = Column(Text)
 
@@ -109,6 +111,12 @@ class WorkflowInstance(Base):
     # so current_node/per-node status never persist and completed runs can't rehydrate
     # their pipeline coloring on reload.
     agent_runs       = Column(JSONB, default=list)
+
+    # Initiator & fork lineage tracking (Migration 009 — mirrored with db/models/core.py)
+    initiated_by_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    initiated_by_email   = Column(String(255), nullable=True)
+    initiation_source    = Column(String(50), nullable=False, default="system", index=True)
+    parent_instance_id   = Column(UUID(as_uuid=True), ForeignKey("workflow_instances.id", ondelete="SET NULL"), nullable=True, index=True)
 
 
 class AgentRun(Base):

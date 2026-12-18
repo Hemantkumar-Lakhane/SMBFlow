@@ -188,5 +188,17 @@ def check_config(config_path: str):
         raise SystemExit(1)
 
 
+@cli.command("worker")
+def worker():
+    """📬 Start the standalone durable AER email delivery & maintenance worker."""
+    from core.reporting.delivery.worker import _run_cli_worker
+
+    click.echo("Starting SMBFlow AER durable delivery worker...")
+    try:
+        asyncio.run(_run_cli_worker())
+    except KeyboardInterrupt:
+        click.echo("\nAER delivery worker stopped.")
+
+
 if __name__ == "__main__":
     cli()

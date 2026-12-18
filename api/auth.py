@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.request
 from datetime import datetime, timedelta
 from typing import Any, Optional
@@ -50,6 +51,110 @@ security = HTTPBearer()
 # Pydantic Models
 # ─────────────────────────────────────────────────────────────────────────────
 
+_EMAIL_FORMAT_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]{2,}$")
+_UUID_LIKE_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+_SYSTEM_ACTOR_IDS = {"webhook", "system", "event_detector", "startup_demo", "scheduler", "cron"}
+
+
+def is_valid_email_format(email: Optional[str]) -> bool:
+    """Return True if email has a valid basic RFC-like local@domain.tld structure."""
+    if not email or not isinstance(email, str):
+        return False
+    return bool(_EMAIL_FORMAT_RE.match(email.strip()))
+
+
+def is_synthetic_email(email: Optional[str], user_id: Optional[str] = None) -> bool:
+    """
+    Detect synthetic, fallback, or non-routable system email addresses that must
+    never be persisted as verified human initiator emails or used for AER delivery.
+    """
+    if not email or not isinstance(email, str):
+        return True
+    clean = email.strip().lower()
+    if not is_valid_email_format(clean):
+        return True
+
+    local, domain = clean.rsplit("@", 1)
+    if domain.endswith(".local") or domain.endswith(".internal") or domain.endswith(".invalid"):
+        return True
+
+    if user_id:
+        uid_clean = str(user_id).strip().lower()
+        if uid_clean in _SYSTEM_ACTOR_IDS:
+            return True
+        if clean == f"{uid_clean}@smbflow.com":
+            return True
+
+    if domain == "smbflow.com" and (_UUID_LIKE_RE.match(local) or local in _SYSTEM_ACTOR_IDS):
+        return True
+
+    if local in _SYSTEM_ACTOR_IDS and domain in ("smbflow.com", "opsgrid.io"):
+        return True
+
+    return False
+
+
+def _extract_email_claims(
+    payload: dict,
+    user_id: str,
+    online_user: bool = False,
+) -> tuple[str, bool, Optional[str]]:
+    """
+    Extract display email, verification flag, and verified email from JWT or
+    Supabase /auth/v1/user payload without promoting synthetic or unverified emails.
+
+    Requires explicit trusted verification evidence; missing email_verified
+    claims never default to verified, and user_metadata is never trusted.
+    """
+    raw_email = (payload.get("email") or "").strip()
+    if not raw_email or is_synthetic_email(raw_email, user_id):
+        return (raw_email or f"{user_id}@smbflow.com"), False, None
+
+    if payload.get("email_verified") is False:
+        return raw_email, False, None
+
+    if online_user:
+        confirmed = bool(payload.get("email_confirmed_at") or payload.get("confirmed_at"))
+        if not confirmed:
+            return raw_email, False, None
+        return raw_email, True, raw_email
+
+    app_meta = payload.get("app_metadata")
+    explicit_verified = (
+        payload.get("email_verified") is True
+        or bool(payload.get("email_confirmed_at") or payload.get("confirmed_at"))
+        or (isinstance(app_meta, dict) and app_meta.get("email_verified") is True)
+    )
+    if not explicit_verified:
+        return raw_email, False, None
+
+    return raw_email, True, raw_email
+
+
+def resolve_verified_email(
+    user: Optional["TokenData"],
+    fallback_email: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Return a verified, non-synthetic initiator email or None.
+    Never returns synthetic fallback emails, system-actor addresses, or
+    unverified fallback_email arguments.
+    """
+    _ = fallback_email
+    if user is None:
+        return None
+    uid = (user.user_id or "").strip().lower()
+    if uid in _SYSTEM_ACTOR_IDS:
+        return None
+    if user.email_verified is not True:
+        return None
+    if user.verified_email and not is_synthetic_email(user.verified_email, user.user_id):
+        return user.verified_email.strip()
+    if user.email and not is_synthetic_email(user.email, user.user_id):
+        return user.email.strip()
+    return None
+
+
 class TokenData(BaseModel):
     user_id: str
     email: str
@@ -57,12 +162,27 @@ class TokenData(BaseModel):
     tenant_id: Optional[str] = None
     organization_id: Optional[str] = None
     full_name: Optional[str] = None
+    email_verified: bool = False
+    verified_email: Optional[str] = None
 
     def model_post_init(self, __context: Any) -> None:
         if not self.organization_id and self.tenant_id:
             self.organization_id = self.tenant_id
         elif not self.tenant_id and self.organization_id:
             self.tenant_id = self.organization_id
+
+        # Never promote an explicit or absent email_verified=False to True.
+        if self.email_verified is not True:
+            self.email_verified = False
+            self.verified_email = None
+            return
+
+        candidate = (self.verified_email or self.email or "").strip()
+        if not candidate or is_synthetic_email(candidate, self.user_id):
+            self.email_verified = False
+            self.verified_email = None
+        else:
+            self.verified_email = candidate
 
 
 
@@ -332,7 +452,19 @@ def decode_token(token: str) -> TokenData:
                     detail="Token subject missing",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            email = payload.get("email", f"{user_id}@smbflow.com")
+            email, email_verified, verified_email = _extract_email_claims(payload, str(user_id), online_user=False)
+            # Standard Supabase Auth ES256/RS256 access tokens omit top-level
+            # `email_verified`/`email_confirmed_at`, placing provider flags in
+            # user-editable `user_metadata`. Consult Supabase `/auth/v1/user`
+            # for authoritative `email_confirmed_at` confirmation unless explicitly False.
+            if not email_verified and payload.get("email_verified") is not False:
+                online_user_data = _verify_supabase_token_online(token)
+                if online_user_data and str(online_user_data.get("id") or "") == str(user_id):
+                    email, email_verified, verified_email = _extract_email_claims(
+                        online_user_data,
+                        str(user_id),
+                        online_user=True,
+                    )
             user_meta = payload.get("user_metadata") or {}
             role = payload.get("role") or user_meta.get("role", "org_user")
             if role == "super_admin":
@@ -348,6 +480,8 @@ def decode_token(token: str) -> TokenData:
                 organization_id=str(org_id) if org_id else None,
                 tenant_id=str(org_id) if org_id else None,
                 full_name=full_name,
+                email_verified=email_verified,
+                verified_email=verified_email,
             )
 
 
@@ -355,7 +489,7 @@ def decode_token(token: str) -> TokenData:
         user_data = _verify_supabase_token_online(token)
         if user_data and user_data.get("id"):
             user_id = user_data["id"]
-            email = user_data.get("email", f"{user_id}@smbflow.com")
+            email, email_verified, verified_email = _extract_email_claims(user_data, str(user_id), online_user=True)
             user_meta = user_data.get("user_metadata") or {}
             role = user_data.get("role") or user_meta.get("role", "org_user")
             if role == "super_admin":
@@ -371,6 +505,8 @@ def decode_token(token: str) -> TokenData:
                 organization_id=str(org_id) if org_id else None,
                 tenant_id=str(org_id) if org_id else None,
                 full_name=full_name,
+                email_verified=email_verified,
+                verified_email=verified_email,
             )
 
         raise HTTPException(
@@ -436,7 +572,7 @@ def decode_token(token: str) -> TokenData:
                     detail="Token subject missing",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            email = payload.get("email") or f"{user_id}@smbflow.com"
+            email, email_verified, verified_email = _extract_email_claims(payload, str(user_id), online_user=False)
             user_meta = payload.get("user_metadata") or {}
             role = payload.get("role") or user_meta.get("role", "org_user")
             if role == "super_admin":
@@ -452,13 +588,15 @@ def decode_token(token: str) -> TokenData:
                 organization_id=str(org_id) if org_id else None,
                 tenant_id=str(org_id) if org_id else None,
                 full_name=full_name,
+                email_verified=email_verified,
+                verified_email=verified_email,
             )
 
         # Attempt 4: Online validation fallback against Supabase Auth API
         user_data = _verify_supabase_token_online(token)
         if user_data and user_data.get("id"):
             user_id = user_data["id"]
-            email = user_data.get("email", f"{user_id}@smbflow.com")
+            email, email_verified, verified_email = _extract_email_claims(user_data, str(user_id), online_user=True)
             user_meta = user_data.get("user_metadata") or {}
             role = user_data.get("role") or user_meta.get("role", "org_user")
             if role == "super_admin":
@@ -474,6 +612,8 @@ def decode_token(token: str) -> TokenData:
                 organization_id=str(org_id) if org_id else None,
                 tenant_id=str(org_id) if org_id else None,
                 full_name=full_name,
+                email_verified=email_verified,
+                verified_email=verified_email,
             )
 
         # All symmetric checks failed

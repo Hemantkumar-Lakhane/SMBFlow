@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Meeting Intelligence &amp; Follow-up — Execution Report</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .container { max-width: 960px; margin: 0 auto; }
+  .header-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+  }
+  .header-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  h1 { margin: 0; font-size: 20px; color: var(--text); }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .meta-label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .meta-value { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 16px;
+  }
+  h2 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+  }
+  p { margin: 0 0 10px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px 16px;
+  }
+  .kv-item { background: #f8fafc; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); }
+  .kv-key { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .kv-val { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; margin-top: 2px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 7px 9px;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  th { background: #f1f5f9; font-weight: 600; }
+  ul.report-list { margin: 8px 0 0; padding-left: 18px; }
+  ul.report-list li { margin-bottom: 6px; overflow-wrap: anywhere; }
+  .footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 11.5px;
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header class="header-card">
+      <div class="header-top">
+        <div>
+          <h1>Meeting Intelligence &amp; Follow-up — Execution Report</h1>
+          <p class="subtitle">Status: COMPLETED | Template: meeting_intelligence | Cycle #1</p>
+        </div>
+        <span class="badge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;">completed</span>
+      </div>
+      <div class="meta-grid">
+        <div><span class="meta-label">Workflow</span><span class="meta-value">Meeting Intelligence &amp; Follow-up (meeting_intelligence_followup)</span></div>
+        <div><span class="meta-label">Template</span><span class="meta-value">meeting_intelligence</span></div>
+        <div><span class="meta-label">Instance ID</span><span class="meta-value">36188605-4145-4ae0-b651-510607e312bd</span></div>
+        <div><span class="meta-label">Report Cycle</span><span class="meta-value">1</span></div>
+        <div><span class="meta-label">Initiator</span><span class="meta-value">khushighumre@gmail.com</span></div>
+        <div><span class="meta-label">Duration</span><span class="meta-value">30.56s</span></div>
+        
+      </div>
+    </header>
+    <section class="card"><h2>Workflow Identification</h2><div class="kv-grid"><div class="kv-item"><div class="kv-key">Report id</div><div class="kv-val">ca958e7e-841d-40d6-9510-51b704c46ff5</div></div><div class="kv-item"><div class="kv-key">Instance id</div><div class="kv-val">36188605-4145-4ae0-b651-510607e312bd</div></div><div class="kv-item"><div class="kv-key">Organization id</div><div class="kv-val">ff57d905-d0bd-47cd-8290-2bee5641c698</div></div><div class="kv-item"><div class="kv-key">Workflow name</div><div class="kv-val">Meeting Intelligence &amp; Follow-up</div></div><div class="kv-item"><div class="kv-key">Workflow key</div><div class="kv-val">meeting_intelligence_followup</div></div><div class="kv-item"><div class="kv-key">Report cycle</div><div class="kv-val">1</div></div><div class="kv-item"><div class="kv-key">Report kind</div><div class="kv-val">final</div></div><div class="kv-item"><div class="kv-key">Execution status</div><div class="kv-val">completed</div></div><div class="kv-item"><div class="kv-key">Started at</div><div class="kv-val">2026-12-18T15:09:56.958272</div></div><div class="kv-item"><div class="kv-key">Completed at</div><div class="kv-val">2026-12-18T15:10:27.518962</div></div><div class="kv-item"><div class="kv-key">Duration</div><div class="kv-val">30.56s</div></div><div class="kv-item"><div class="kv-key">Total duration ms</div><div class="kv-val">30561</div></div></div></section>
+<section class="card"><h2>Execution Summary</h2><p class="muted">Meeting Intelligence &amp; Follow-up completed (5/5 executed node(s) succeeded).</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Overall result</div><div class="kv-val">succeeded</div></div><div class="kv-item"><div class="kv-key">Nodes executed</div><div class="kv-val">5</div></div><div class="kv-item"><div class="kv-key">Nodes succeeded</div><div class="kv-val">5</div></div><div class="kv-item"><div class="kv-key">Nodes failed</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Nodes skipped</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Total tokens in</div><div class="kv-val">1502</div></div><div class="kv-item"><div class="kv-key">Total tokens out</div><div class="kv-val">2180</div></div><div class="kv-item"><div class="kv-key">Total cost usd</div><div class="kv-val">0.00124</div></div><div class="kv-item"><div class="kv-key">Duration</div><div class="kv-val">30.56s</div></div></div></section>
+<section class="card"><h2>Meeting Summary &amp; Key Discussion Points</h2><p class="muted">Hemantkumar and Sarah Jenkins finalized the Q4 enterprise rollout plan, agreeing on a 15% volume discount, SOC2 compliance addendum, and data residency guarantees. Hemantkumar will send the revised SOW by Friday, Sarah will have legal review and sign off by next Tuesday, and both will schedule a 30‑minute kickoff sync next Thursday.</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Meeting title</div><div class="kv-val">Q4 Enterprise SOW &amp; Pricing Negotiation</div></div><div class="kv-item"><div class="kv-key">Meeting date</div><div class="kv-val">2026-12-18</div></div><div class="kv-item"><div class="kv-key">Participants</div><div class="kv-val">name: Sarah Jenkins; facts: _total_items: 3; needs: _total_items: 3; interests: _total_items: 3; opportunities: _total_items: 2, name: Hemantkumar; facts: _total_items: 3; needs: _total_items: 2; interests: _total_items: 3; opportunities: _total_items: 2</div></div><div class="kv-item"><div class="kv-key">Executive summary</div><div class="kv-val">Hemantkumar and Sarah Jenkins finalized the Q4 enterprise rollout plan, agreeing on a 15% volume discount, SOC2 compliance addendum, and data residency guarantees. Hemantkumar will send the revised SOW by Friday, Sarah will have legal review and sign off by next Tuesday, and both will schedule a 30‑minute kickoff sync next Thursday.</div></div></div></section>
+<section class="card"><h2>Commitments (Ours vs Contact)</h2><p class="muted">Ours: 0 | Contact: 4</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Our commitments count</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Contact commitments count</div><div class="kv-val">4</div></div><div class="kv-item"><div class="kv-key">Unattributed commitments count</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Our commitments</div><div class="kv-val">None</div></div><div class="kv-item"><div class="kv-key">Contact commitments</div><div class="kv-val">id: 6080cacd-2cb5-4924-928c-e1e7a3c26cf0; owner: Hemantkumar; action: Send revised SOW with 15% discount and SOC2 compliance addendum; reason: Unavailable; source: current_conversation; status: pending_review; due_date: 2026-12-18; owner_type: unknown; provenance: _omitted_keys: 3; action_type: unknown_commitment; approval_id: 6080cacd-2cb5-4924-928c-e1e7a3c26cf0; source_date: 2026-12-18; source_…, id: 71e20d09-15cf-42de-a3f1-c11676550fc4; owner: Sarah Jenkins; action: Have legal team review and sign off the SOW before next Tuesday; reason: Unavailable; source: current_conversation; status: waiting; due_date: 2026-12-20; owner_type: contact; provenance: _omitted_keys: 3; action_type: contact_commitment; approval_id: 71e20d09-15cf-42de-a3f1-c11676550fc4; source_date: 2026-12-18; source_title…, id: fba0b60e-c097-49b1-ad5d-9e486fa752ab; owner: Hemantkumar; action: Block next Thursday at 2:00 PM for kickoff sync; reason: Unavailable; source: current_conversation; status: pending_review; due_date: 2026-12-22; owner_type: unknown; provenance: _omitted_keys: 3; action_type: unknown_commitment; approval_id: fba0b60e-c097-49b1-ad5d-9e486fa752ab; source_date: 2026-12-18; source_title: Q4 Enterp…, id: 36686e76-f8dd-4d78-871a-1cb50aa1997f; owner: Sarah Jenkins; action: Schedule 30‑minute kickoff sync next Thursday; reason: Unavailable; source: current_conversation; status: waiting; due_date: 2026-12-22; owner_type: contact; provenance: _omitted_keys: 3; action_type: contact_commitment; approval_id: 36686e76-f8dd-4d78-871a-1cb50aa1997f; source_date: 2026-12-18; source_title: Q4 Enterprise SO…</div></div></div><div class="table-wrap"><table><thead><tr><th>Party</th><th>Id</th><th>Owner</th><th>Action</th><th>Reason</th><th>Source</th><th>Status</th><th>Due date</th></tr></thead><tbody><tr><td>Contact</td><td>6080cacd-2cb5-4924-928c-e1e7a3c26cf0</td><td>Hemantkumar</td><td>Send revised SOW with 15% discount and SOC2 compliance addendum</td><td>Unavailable</td><td>current_conversation</td><td>pending_review</td><td>2026-12-18</td></tr><tr><td>Contact</td><td>71e20d09-15cf-42de-a3f1-c11676550fc4</td><td>Sarah Jenkins</td><td>Have legal team review and sign off the SOW before next Tuesday</td><td>Unavailable</td><td>current_conversation</td><td>waiting</td><td>2026-12-20</td></tr><tr><td>Contact</td><td>fba0b60e-c097-49b1-ad5d-9e486fa752ab</td><td>Hemantkumar</td><td>Block next Thursday at 2:00 PM for kickoff sync</td><td>Unavailable</td><td>current_conversation</td><td>pending_review</td><td>2026-12-22</td></tr><tr><td>Contact</td><td>36686e76-f8dd-4d78-871a-1cb50aa1997f</td><td>Sarah Jenkins</td><td>Schedule 30‑minute kickoff sync next Thursday</td><td>Unavailable</td><td>current_conversation</td><td>waiting</td><td>2026-12-22</td></tr></tbody></table></div></section>
+<section class="card"><h2>Action Items, Owners &amp; Deadlines</h2><p class="muted">2 action item(s) recorded.</p><div class="table-wrap"><table><thead><tr><th>Id</th><th>Owner</th><th>Action</th><th>Reason</th><th>Source</th><th>Status</th><th>Due date</th><th>Owner type</th></tr></thead><tbody><tr><td>614524f3-5099-4170-be0f-637b2c9bcf4e</td><td>Unavailable</td><td>Send a calendar invite for the kickoff sync on 2026-12-22 at 2:00 PM</td><td>Ensures both parties have the meeting confirmed and reduces the risk of scheduling conflicts.</td><td>current_conversation</td><td>suggested</td><td>Unavailable</td><td>internal</td></tr><tr><td>f45684bb-17cd-4d08-a0b8-39f5d7e98269</td><td>Unavailable</td><td>Include detailed data residency guarantee clauses in the revised SOW</td><td>Provides clarity for the client and mitigates potential legal or compliance concerns.</td><td>current_conversation</td><td>suggested</td><td>Unavailable</td><td>internal</td></tr></tbody></table></div></section>
+<section class="card"><h2>Draft Follow-up Communication</h2><p class="muted">Follow-up draft staged (approval status: awaiting_review).</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Draft content</div><div class="kv-val">Subject: Follow‑up on Q4 Enterprise SOW &amp; Pricing Negotiation
+
+Hi Sarah,
+
+Thank you for meeting today to finalize the Q4 enterprise rollout plan. We appreciate your collaboration on the 15% volume discount, SOC2 compliance addendum, and data residency guarantees.
+
+**Next steps**
+- You will send the revised SOW with the 15% discount and SOC2 addend…</div></div><div class="kv-item"><div class="kv-key">Approval status</div><div class="kv-val">awaiting_review</div></div><div class="kv-item"><div class="kv-key">Approval id</div><div class="kv-val">c664324c-aba4-4a19-a976-324b4c38cc92</div></div><div class="kv-item"><div class="kv-key">Draft details</div><div class="kv-val">body: Hi Sarah,
+
+Thank you for meeting today to finalize the Q4 enterprise rollout plan. We appreciate your collaboration on the 15% volume discount, SOC2 compliance addendum, and data residency guarantees…; subject: Follow‑up on Q4 Enterprise SOW &amp; Pricing Negotiation; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; model_used: groq/openai/gpt-oss-20b; provenance: contact_name: Sarah Jenkins; ai_suggestions: _omitted_keys: 17, _omitted_keys: 17; our_commitments: None; contact_commitments: _omitted_keys: 17, _omitted_keys: 17, _omitted_keys: 17, _truncated_items: 1; _total_items: 4; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; workflow_key: meeting_intelligence_followup; _truncated_keys: 13</div></div></div></section>
+<section class="card"><h2>Node Execution Breakdown</h2><p class="muted">5 node(s) recorded.</p><div class="table-wrap"><table><thead><tr><th>Node id</th><th>Node name</th><th>Node type</th><th>Status</th><th>Attempt count</th><th>Duration ms</th><th>Started at</th><th>Completed at</th></tr></thead><tbody><tr><td>n1</td><td>N1</td><td>conversation_capture</td><td>success</td><td>1</td><td>45</td><td>Unavailable</td><td>2026-12-18T15:09:56.963217</td></tr><tr><td>n2</td><td>N2</td><td>conversation_processing</td><td>success</td><td>1</td><td>4209</td><td>Unavailable</td><td>2026-12-18T15:10:06.801753</td></tr><tr><td>n3</td><td>N3</td><td>central_memory</td><td>success</td><td>1</td><td>2917</td><td>Unavailable</td><td>2026-12-18T15:10:13.677712</td></tr><tr><td>n4</td><td>N4</td><td>action_generation</td><td>success</td><td>1</td><td>2111</td><td>Unavailable</td><td>2026-12-18T15:10:21.320452</td></tr><tr><td>n5</td><td>N5</td><td>followup_email_drafting</td><td>success</td><td>1</td><td>3472</td><td>Unavailable</td><td>2026-12-18T15:10:27.518962</td></tr></tbody></table></div></section>
+<section class="card"><h2>Errors &amp; Failure Explanations</h2><p class="muted">No errors or failures recorded.</p></section>
+<section class="card"><h2>Approvals, Evidence &amp; Audit References</h2><p class="muted">7 approval(s), 0 evidence record(s), 3 audit event(s).</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Epi artifact path</div><div class="kv-val">Unavailable</div></div><div class="kv-item"><div class="kv-key">Approvals count</div><div class="kv-val">7</div></div><div class="kv-item"><div class="kv-key">Evidence count</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Audit count</div><div class="kv-val">3</div></div></div><ul class="report-list"><li>Reference type: approval; Source: approval_item; Id: 6080cacd-2cb5-4924-928c-e1e7a3c26cf0; Node id: n4; Review type: meeting_action; Status: pending_review; Reason: Unassigned commitment: Send revised SOW with 15% discount and SOC2 compliance addendum; Decided by: Unavailable; Decided at: Unavailable; Decision summary: owner: Hemantkumar; action: Send revised SOW with 15% discount and SOC2 compliance addendum; due_date: 2026-12-18; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: unknown; provenance: source_index: 0; conversation_id: 7625cb1e-090e-455a-9d06-bf228f2a6eaa; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; _truncated_keys: 10</li><li>Reference type: approval; Source: approval_item; Id: 71e20d09-15cf-42de-a3f1-c11676550fc4; Node id: n4; Review type: meeting_action; Status: waiting; Reason: Waiting on Sarah Jenkins: Have legal team review and sign off the SOW before next Tuesday; Decided by: Unavailable; Decided at: Unavailable; Decision summary: owner: Sarah Jenkins; action: Have legal team review and sign off the SOW before next Tuesday; due_date: 2026-12-20; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: contact; provenance: source_index: 1; conversation_id: 7625cb1e-090e-455a-9d06-bf228f2a6eaa; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; _truncated_keys: 10</li><li>Reference type: approval; Source: approval_item; Id: fba0b60e-c097-49b1-ad5d-9e486fa752ab; Node id: n4; Review type: meeting_action; Status: pending_review; Reason: Unassigned commitment: Block next Thursday at 2:00 PM for kickoff sync; Decided by: Unavailable; Decided at: Unavailable; Decision summary: owner: Hemantkumar; action: Block next Thursday at 2:00 PM for kickoff sync; due_date: 2026-12-22; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: unknown; provenance: source_index: 2; conversation_id: 7625cb1e-090e-455a-9d06-bf228f2a6eaa; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; _truncated_keys: 10</li><li>Reference type: approval; Source: approval_item; Id: 36686e76-f8dd-4d78-871a-1cb50aa1997f; Node id: n4; Review type: meeting_action; Status: waiting; Reason: Waiting on Sarah Jenkins: Schedule 30‑minute kickoff sync next Thursday; Decided by: Unavailable; Decided at: Unavailable; Decision summary: owner: Sarah Jenkins; action: Schedule 30‑minute kickoff sync next Thursday; due_date: 2026-12-22; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: contact; provenance: source_index: 3; conversation_id: 7625cb1e-090e-455a-9d06-bf228f2a6eaa; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; _truncated_keys: 10</li><li>Reference type: approval; Source: approval_item; Id: 614524f3-5099-4170-be0f-637b2c9bcf4e; Node id: n4; Review type: meeting_action; Status: suggested; Reason: AI Suggested: Send a calendar invite for the kickoff sync on 2026-12-22 at 2:00 PM; Decided by: Unavailable; Decided at: Unavailable; Decision summary: action: Send a calendar invite for the kickoff sync on 2026-12-22 at 2:00 PM; reason: Ensures both parties have the meeting confirmed and reduces the risk of scheduling conflicts.; due_date: Unavailable; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: internal; provenance: source_index: 0; conversation_id: 7625cb1e-090e-455a-9d06-bf228f2a6eaa; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; _truncated_keys: 10</li><li>Reference type: approval; Source: approval_item; Id: f45684bb-17cd-4d08-a0b8-39f5d7e98269; Node id: n4; Review type: meeting_action; Status: suggested; Reason: AI Suggested: Include detailed data residency guarantee clauses in the revised SOW; Decided by: Unavailable; Decided at: Unavailable; Decision summary: action: Include detailed data residency guarantee clauses in the revised SOW; reason: Provides clarity for the client and mitigates potential legal or compliance concerns.; due_date: Unavailable; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: internal; provenance: source_index: 1; conversation_id: 7625cb1e-090e-455a-9d06-bf228f2a6eaa; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; _truncated_keys: 10</li><li>Reference type: approval; Source: approval_item; Id: c664324c-aba4-4a19-a976-324b4c38cc92; Node id: n5; Review type: followup_email_draft; Status: awaiting_review; Reason: Follow-up email draft for Sarah Jenkins regarding Q4 Enterprise SOW &amp; Pricing Negotiation; Decided by: Unavailable; Decided at: Unavailable; Decision summary: body: Hi Sarah,
+
+Thank you for meeting today to finalize the Q4 enterprise rollout plan. We appreciate your collaboration on the 15% volume discount, SOC2 compliance addendum, and data residency guarantees…; subject: Follow‑up on Q4 Enterprise SOW &amp; Pricing Negotiation; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; model_used: groq/openai/gpt-oss-20b; provenance: contact_name: Sarah Jenkins; ai_suggestions: _omitted_keys: 17, _omitted_keys: 17; our_commitments: None; contact_commitments: _omitted_keys: 17, _omitted_keys: 17, _omitted_keys: 17, _truncated_items: 1; _total_items: 4; workflow_instance_id: 36188605-4145-4ae0-b651-510607e312bd; workflow_key: meeting_intelligence_followup; _truncated_keys: 13</li><li>Reference type: audit; Id: 67ed1b24-327a-4d9e-b8a0-483d12781e6c; Action: conversation_captured; Actor id: khushighumre@gmail.com; Entity type: workflow_instance; Entity id: 36188605-4145-4ae0-b651-510607e312bd; Created at: 2026-12-18T15:09:58.755994+00:00; Metadata summary: workflow: meeting_intelligence_followup; contact_name: Sarah Jenkins; audio_filename: Pasted Meeting Transcript; conversation_title: Q4 Enterprise SOW &amp; Pricing Negotiation</li><li>Reference type: audit; Id: db20c80c-ad7a-489f-9849-800b9262ed59; Action: conversation_processed; Actor id: khushighumre@gmail.com; Entity type: workflow_instance; Entity id: 36188605-4145-4ae0-b651-510607e312bd; Created at: 2026-12-18T15:10:06.993842+00:00; Metadata summary: workflow: meeting_intelligence_followup; model_used: groq/openai/gpt-oss-20b; people_count: 2; commitments_count: 4; detected_language: en; transcript_length: 804; _truncated_keys: 1</li><li>Reference type: audit; Id: dbb35865-be15-4d55-9327-4fe6ae6bbc4c; Action: actions_generated; Actor id: khushighumre@gmail.com; Entity type: workflow_instance; Entity id: 36188605-4145-4ae0-b651-510607e312bd; Created at: 2026-12-18T15:10:21.320758+00:00; Metadata summary: contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; contact_name: Sarah Jenkins; ai_suggestions_count: 2; open_questions_count: 1; our_commitments_count: 0; approval_items_created: 6; _truncated_keys: 1</li></ul></section>
+<section class="card"><h2>Initiator &amp; Execution Metadata</h2><div class="kv-grid"><div class="kv-item"><div class="kv-key">Initiated by user id</div><div class="kv-val">989b65d6-e379-4319-8ab4-bd1f43f7acae</div></div><div class="kv-item"><div class="kv-key">Initiated by email</div><div class="kv-val">khushighumre@gmail.com</div></div><div class="kv-item"><div class="kv-key">Initiation source</div><div class="kv-val">user</div></div><div class="kv-item"><div class="kv-key">Parent instance id</div><div class="kv-val">Unavailable</div></div><div class="kv-item"><div class="kv-key">Execution metadata</div><div class="kv-val">current_node: n5; trigger_source: manual_conversation_capture; agent_run_record_count: 5; catalog: category: productivity; version: 1.0.0; scope: GLOBAL; industry: Unavailable; trigger_summary: language: Auto Detect; recording: file_id: tx_e91af920; filename: Pasted Meeting Transcript; size_bytes: 804; transcript: [00:00] Hemantkumar (SMBFlow): Welcome Sarah. Thanks for jumping on today to finalize our Q4 enterprise rollout plan and pricing terms.
+[00:15] Sarah (Client Lead): Absolutely Hemantkumar. We reviewed the tier-2 proposal internally. The features align well, but we need final s…; outcome_summary: status: completed; summary: Hemantkumar and Sarah Jenkins finalized the Q4 enterprise rollout plan, agreeing on a 15% volume discount, SOC2 compliance addendum, and data residency guarantees. Hemantkumar will send the revised SOW by Friday, Sarah will have legal review and sign off by next Tuesday, and both will schedule a 30‑minute kickoff sync next Thursday.; contact_name: Sarah Jenkins; meetin…</div></div></div></section>
+    <footer class="footer">
+      Generated by SMBFlow Automated Execution Reporting &middot; Report Kind: final &middot; Generated At: 2026-12-18T15:10:51.463603
+    </footer>
+  </div>
+</body>
+</html>

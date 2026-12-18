@@ -15,9 +15,11 @@ import json
 import logging
 import os
 import re
+import socket
+import time
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -88,8 +90,64 @@ logging.getLogger("uvicorn.access").addFilter(_RedactWebSocketTokenFilter())
 # ─────────────────────────────────────────────────────────────────────────────
 # In-memory (ONLY transient, process-local state)
 # ─────────────────────────────────────────────────────────────────────────────
+from db.models.core import utcnow
+
 _ws_connections: dict[str, tuple] = {}
 _active_orchestrators: dict[str, Any] = {}
+_active_runner_tasks: dict[str, asyncio.Task] = {}
+_lease_confirmed_until: dict[str, float] = {}
+_fenced_run_ids: dict[str, str] = {}
+_PROCESS_WORKER_ID: str = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+_app_startup_at: Optional[datetime] = None
+
+
+class RunnerLeaseFencedError(asyncio.CancelledError):
+    """Raised when an executing runner loses its durable lease and is fenced."""
+
+
+def _runner_lease_ttl_seconds() -> float:
+    return max(5.0, float(os.getenv("AER_RUNNER_LEASE_TTL_SECONDS", "60.0")))
+
+
+def _fence_runner(run_id: str, reason: str = "lease_lost") -> None:
+    """
+    Fence an executing in-process workflow runner when lease ownership is lost
+    or cannot be renewed before expiration:
+      - Marks `run_id` in `_fenced_run_ids` so callbacks and post-orchestrator
+        persistence checkpoints abort before mutating WorkflowInstance state.
+      - Removes from `_active_orchestrators` and cancels the active runner Task.
+    """
+    _fenced_run_ids[run_id] = reason
+    _active_orchestrators.pop(run_id, None)
+    _lease_confirmed_until.pop(run_id, None)
+    task = _active_runner_tasks.get(run_id)
+    if task is not None and not task.done():
+        task.cancel()
+    log.warning(
+        "Workflow runner fenced due to lost/unrenewable lease",
+        run_id=run_id,
+        reason=reason,
+        worker_id=_PROCESS_WORKER_ID,
+    )
+
+
+def _assert_runner_not_fenced(run_id: str) -> None:
+    reason = _fenced_run_ids.get(run_id)
+    if reason is not None:
+        raise RunnerLeaseFencedError(f"Runner for {run_id} fenced ({reason})")
+
+
+def _ensure_utc_datetime(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _cutoff_for_dialect(cutoff_utc: datetime, dialect_name: str) -> datetime:
+    """Normalize cutoff for WorkflowInstance.started_at (TIMESTAMP WITHOUT TIME ZONE)."""
+    _ = dialect_name
+    normalized = _ensure_utc_datetime(cutoff_utc)
+    return normalized.replace(tzinfo=None)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -98,6 +156,666 @@ _active_orchestrators: dict[str, Any] = {}
 
 # (No changes to lifespan section)
 
+AER_TABLE_NAMES = frozenset({"execution_reports", "report_jobs", "report_delivery_logs"})
+AER_LEASE_TABLE_NAME = "workflow_runner_leases"
+AER_WORKFLOW_INSTANCE_COLUMNS = frozenset({
+    "initiated_by_user_id",
+    "initiated_by_email",
+    "initiation_source",
+    "parent_instance_id",
+})
+AER_RENDERING_COLUMNS = frozenset({
+    "rendering_status",
+    "rendered_formats",
+    "rendering_error",
+    "rendered_at",
+    "rendering_owner_token",
+    "rendering_started_at",
+    "rendering_lease_expires_at",
+})
+AER_RENDERING_INDEXES = frozenset({
+    "idx_execution_reports_rendering_status",
+    "idx_execution_reports_rendering_lease",
+})
+AER_RENDERING_CONSTRAINTS = frozenset({
+    "chk_execution_reports_rendering_status",
+})
+AER_DELIVERY_JOB_COLUMNS = frozenset({
+    "owner_token",
+    "idempotency_key",
+    "message_id",
+    "started_at",
+    "completed_at",
+})
+AER_DELIVERY_LOG_COLUMNS = frozenset({
+    "attempt_number",
+    "worker_id",
+    "owner_token",
+    "error_category",
+    "smtp_response_code",
+    "completed_at",
+})
+AER_DELIVERY_JOB_INDEXES = frozenset({
+    "idx_report_jobs_owner_token",
+    "idx_report_jobs_idempotency_key",
+})
+AER_DELIVERY_LOG_INDEXES = frozenset({
+    "idx_report_delivery_logs_status",
+})
+AER_DELIVERY_JOB_CONSTRAINTS = frozenset({
+    "chk_report_jobs_status",
+})
+
+
+def _non_aer_tables(metadata) -> list:
+    """Return SQLAlchemy Table objects excluding AER/lease tables requiring formal migrations."""
+    excluded = AER_TABLE_NAMES | {AER_LEASE_TABLE_NAME}
+    return [tbl for name, tbl in metadata.tables.items() if name not in excluded]
+
+
+async def create_non_aer_tables(db_engine) -> None:
+    """Create legacy/core tables on startup while never auto-creating incomplete AER tables."""
+    from core.state_manager import Base
+    from db.models.core import Base as OrgBase
+
+    async with db_engine.begin() as conn:
+        await conn.run_sync(
+            lambda sync_conn: Base.metadata.create_all(sync_conn, tables=_non_aer_tables(Base.metadata))
+        )
+        await conn.run_sync(
+            lambda sync_conn: OrgBase.metadata.create_all(sync_conn, tables=_non_aer_tables(OrgBase.metadata))
+        )
+
+
+async def check_aer_schema_readiness(db_engine) -> dict[str, Any]:
+    """
+    Read-only startup check verifying whether Migration 009 (AER core schema & RLS),
+    Migration 012 (Phase 6 rendering columns, constraint & indexes), and Migration 013
+    (Phase 7 async email delivery columns, constraints & indexes) have been applied.
+    Never runs DDL or creates AER tables.
+    """
+    from sqlalchemy import inspect as _sa_inspect
+
+    def _inspect_schema(
+        sync_conn,
+    ) -> tuple[
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        set[str],
+        bool,
+    ]:
+        inspector = _sa_inspect(sync_conn)
+        tables = set(inspector.get_table_names())
+        wi_cols = (
+            {col["name"] for col in inspector.get_columns("workflow_instances")}
+            if "workflow_instances" in tables
+            else set()
+        )
+        if "execution_reports" in tables:
+            er_cols = {col["name"] for col in inspector.get_columns("execution_reports")}
+            er_indexes = {
+                idx.get("name")
+                for idx in inspector.get_indexes("execution_reports")
+                if idx.get("name")
+            }
+            try:
+                er_constraints = {
+                    c.get("name")
+                    for c in inspector.get_check_constraints("execution_reports")
+                    if c.get("name")
+                }
+            except Exception:
+                er_constraints = set()
+        else:
+            er_cols, er_indexes, er_constraints = set(), set(), set()
+
+        if "report_jobs" in tables:
+            rj_cols = {col["name"] for col in inspector.get_columns("report_jobs")}
+            rj_indexes = {
+                idx.get("name")
+                for idx in inspector.get_indexes("report_jobs")
+                if idx.get("name")
+            }
+            try:
+                rj_constraints = {
+                    c.get("name")
+                    for c in inspector.get_check_constraints("report_jobs")
+                    if c.get("name")
+                }
+            except Exception:
+                rj_constraints = set()
+            has_job_unique = any(
+                uc.get("name") == "uq_report_jobs_report_job_type"
+                or tuple(uc.get("column_names") or ()) == ("report_id", "job_type")
+                for uc in inspector.get_unique_constraints("report_jobs")
+            )
+        else:
+            rj_cols, rj_indexes, rj_constraints, has_job_unique = set(), set(), set(), False
+
+        if "report_delivery_logs" in tables:
+            rdl_cols = {col["name"] for col in inspector.get_columns("report_delivery_logs")}
+            rdl_indexes = {
+                idx.get("name")
+                for idx in inspector.get_indexes("report_delivery_logs")
+                if idx.get("name")
+            }
+        else:
+            rdl_cols, rdl_indexes = set(), set()
+
+        return (
+            tables,
+            wi_cols,
+            er_cols,
+            er_indexes,
+            er_constraints,
+            rj_cols,
+            rj_indexes,
+            rj_constraints,
+            rdl_cols,
+            rdl_indexes,
+            has_job_unique,
+        )
+
+    try:
+        async with db_engine.connect() as conn:
+            (
+                tables,
+                wi_cols,
+                er_cols,
+                er_indexes,
+                er_constraints,
+                rj_cols,
+                rj_indexes,
+                rj_constraints,
+                rdl_cols,
+                rdl_indexes,
+                has_job_unique,
+            ) = await conn.run_sync(_inspect_schema)
+        missing_tables = sorted(AER_TABLE_NAMES - tables)
+        missing_columns = sorted(AER_WORKFLOW_INSTANCE_COLUMNS - wi_cols)
+        migration_009_ready = not missing_tables and not missing_columns
+
+        if "execution_reports" in tables:
+            missing_rendering_columns = sorted(AER_RENDERING_COLUMNS - er_cols)
+            missing_rendering_indexes = sorted(AER_RENDERING_INDEXES - er_indexes)
+            missing_rendering_constraints = sorted(AER_RENDERING_CONSTRAINTS - er_constraints)
+        else:
+            missing_rendering_columns = sorted(AER_RENDERING_COLUMNS)
+            missing_rendering_indexes = sorted(AER_RENDERING_INDEXES)
+            missing_rendering_constraints = sorted(AER_RENDERING_CONSTRAINTS)
+
+        migration_012_ready = (
+            "execution_reports" in tables
+            and not missing_rendering_columns
+            and not missing_rendering_indexes
+            and not missing_rendering_constraints
+        )
+
+        missing_delivery_job_columns = sorted(AER_DELIVERY_JOB_COLUMNS - rj_cols)
+        missing_delivery_log_columns = sorted(AER_DELIVERY_LOG_COLUMNS - rdl_cols)
+        missing_delivery_indexes = sorted(
+            (AER_DELIVERY_JOB_INDEXES - rj_indexes) | (AER_DELIVERY_LOG_INDEXES - rdl_indexes)
+        )
+        missing_delivery_constraints = sorted(
+            (AER_DELIVERY_JOB_CONSTRAINTS - rj_constraints)
+            | (set() if has_job_unique else {"uq_report_jobs_report_job_type"})
+        )
+        migration_013_ready = (
+            "report_jobs" in tables
+            and "report_delivery_logs" in tables
+            and not missing_delivery_job_columns
+            and not missing_delivery_log_columns
+            and not missing_delivery_indexes
+            and not missing_delivery_constraints
+        )
+
+        ready = migration_009_ready and migration_012_ready and migration_013_ready
+        if not migration_009_ready:
+            log.warning(
+                "AER schema readiness check: Migration 009 (db/migrations/009_automated_execution_reporting.sql) is missing",
+                missing_aer_tables=missing_tables,
+                missing_workflow_instance_columns=missing_columns,
+            )
+        elif not migration_012_ready:
+            log.warning(
+                "AER schema readiness check: Migration 012 (db/migrations/012_aer_rendering_and_storage.sql) is missing; Phase 6 rendering is disabled until applied",
+                missing_rendering_columns=missing_rendering_columns,
+                missing_rendering_indexes=missing_rendering_indexes,
+                missing_rendering_constraints=missing_rendering_constraints,
+            )
+        elif not migration_013_ready:
+            log.warning(
+                "AER schema readiness check: Migration 013 (db/migrations/013_aer_email_delivery.sql) is missing; Phase 7 async delivery is disabled until applied",
+                missing_delivery_job_columns=missing_delivery_job_columns,
+                missing_delivery_log_columns=missing_delivery_log_columns,
+                missing_delivery_indexes=missing_delivery_indexes,
+                missing_delivery_constraints=missing_delivery_constraints,
+            )
+        return {
+            "ready": ready,
+            "migration_009_ready": migration_009_ready,
+            "migration_012_ready": migration_012_ready,
+            "migration_013_ready": migration_013_ready,
+            "phase6_ready": migration_012_ready,
+            "phase7_ready": migration_012_ready and migration_013_ready,
+            "missing_tables": missing_tables,
+            "missing_columns": missing_columns,
+            "missing_rendering_columns": missing_rendering_columns,
+            "missing_rendering_indexes": missing_rendering_indexes,
+            "missing_rendering_constraints": missing_rendering_constraints,
+            "missing_delivery_job_columns": missing_delivery_job_columns,
+            "missing_delivery_log_columns": missing_delivery_log_columns,
+            "missing_delivery_indexes": missing_delivery_indexes,
+            "missing_delivery_constraints": missing_delivery_constraints,
+            "error": None,
+        }
+    except Exception as exc:
+        log.warning("AER schema readiness check failed (read-only)", error=str(exc))
+        return {
+            "ready": False,
+            "migration_009_ready": False,
+            "migration_012_ready": False,
+            "migration_013_ready": False,
+            "phase6_ready": False,
+            "phase7_ready": False,
+            "missing_tables": sorted(AER_TABLE_NAMES),
+            "missing_columns": sorted(AER_WORKFLOW_INSTANCE_COLUMNS),
+            "missing_rendering_columns": sorted(AER_RENDERING_COLUMNS),
+            "missing_rendering_indexes": sorted(AER_RENDERING_INDEXES),
+            "missing_rendering_constraints": sorted(AER_RENDERING_CONSTRAINTS),
+            "missing_delivery_job_columns": sorted(AER_DELIVERY_JOB_COLUMNS),
+            "missing_delivery_log_columns": sorted(AER_DELIVERY_LOG_COLUMNS),
+            "missing_delivery_indexes": sorted(AER_DELIVERY_JOB_INDEXES | AER_DELIVERY_LOG_INDEXES),
+            "missing_delivery_constraints": sorted(AER_DELIVERY_JOB_CONSTRAINTS | {"uq_report_jobs_report_job_type"}),
+            "error": str(exc),
+        }
+
+
+async def run_startup_aer_recovery(
+    *,
+    session_factory=None,
+    active_run_ids: set[str] | frozenset[str] | None = None,
+    recovery_cutoff: Optional[datetime] = None,
+) -> dict[str, Any]:
+    """
+    Durable startup recovery for AER:
+      1. Marks abandoned `status='running'` WorkflowInstances as `'failed'` + `finalized_at=now()`,
+         strictly excluding:
+           - runs started at or after the startup `recovery_cutoff` boundary (so live runs
+             triggered while background startup runs are never killed),
+           - runs currently active in this process (`active_run_ids` / `_active_orchestrators`), and
+           - runs holding an unexpired durable lease (`workflow_runner_leases.lease_expires_at > now`)
+             owned by another live application worker.
+      2. Finalizes any crashed terminal instances (`completed`/`failed`/`stopped` with `finalized_at IS NULL`).
+      3. Enqueues missing `execution_reports` + `report_jobs` claims for all finalized terminal runs.
+    Safe when Migration 009/010/011 are absent; errors are logged and never block startup.
+    """
+    from sqlalchemy import delete as _sa_delete, exists as _sa_exists
+    from sqlalchemy.exc import OperationalError as _OpErr, ProgrammingError as _ProgErr
+    from core.database import get_raw_session
+    from core.reporting.report_service import safe_reconcile_missing_reports
+    from core.state_manager import WorkflowInstance as _WI
+    from db.models.core import WorkflowRunnerLease as _WRL
+
+    import inspect as _inspect
+
+    factory = session_factory or get_raw_session
+    active_ids = (
+        frozenset(active_run_ids)
+        if active_run_ids is not None
+        else frozenset(_active_orchestrators.keys())
+    )
+    boundary = recovery_cutoff if recovery_cutoff is not None else _app_startup_at
+    strict_lt = boundary is not None
+    effective_cutoff_utc = _ensure_utc_datetime(boundary) if boundary is not None else utcnow()
+
+    interrupted_count = 0
+    try:
+        raw_sess = factory()
+        recovery_db = await raw_sess if _inspect.isawaitable(raw_sess) else raw_sess
+        async with recovery_db:
+            dialect_name = crud._get_dialect_name(recovery_db)
+            now_utc = utcnow()
+            now_naive = now_utc.replace(tzinfo=None)
+            db_now = func.now() if dialect_name == "postgresql" else now_utc
+            fin_expr = func.now() if dialect_name == "postgresql" else now_utc
+            comp_fallback = func.now() if dialect_name == "postgresql" else now_naive
+            cutoff_param = _cutoff_for_dialect(effective_cutoff_utc, dialect_name)
+
+            # Ensure Migration 011 durable lease table exists before touching remote `running` rows.
+            # If absent, skip cross-worker interrupted-run marking so another live worker's active
+            # workflow is never falsely terminated.
+            lease_table_ready = True
+            try:
+                await recovery_db.execute(select(_WRL.instance_id).limit(1))
+            except (_OpErr, _ProgErr) as _lease_err:
+                lease_table_ready = False
+                await recovery_db.rollback()
+                log.warning(
+                    "Startup interrupted-run recovery skipped (Migration 011 workflow_runner_leases unavailable)",
+                    error=str(_lease_err),
+                )
+
+            if lease_table_ready:
+                active_lease_subq = _sa_exists(
+                    select(1).where(
+                        _WRL.instance_id == _WI.id,
+                        _WRL.lease_expires_at > db_now,
+                    )
+                )
+                time_cond = (
+                    (_WI.started_at < cutoff_param)
+                    if strict_lt
+                    else (_WI.started_at <= cutoff_param)
+                )
+                res = await recovery_db.execute(
+                    select(_WI.id, _WI.completed_at)
+                    .where(
+                        _WI.status == "running",
+                        time_cond,
+                        ~active_lease_subq,
+                    )
+                    .order_by(_WI.id.asc())
+                )
+                candidates = [(row[0], row[1]) for row in res.all() if str(row[0]) not in active_ids]
+                err_msg = (
+                    "Server restart detected: workflow interrupted mid-execution. "
+                    "Re-trigger from the dashboard if needed."
+                )
+                for cand_id, comp_at in candidates:
+                    # Atomic conditional transition: protects against concurrent startup workers,
+                    # a newly acquired worker lease, or a run completing/stopping concurrently.
+                    upd_res = await recovery_db.execute(
+                        update(_WI)
+                        .where(
+                            _WI.id == cand_id,
+                            _WI.status == "running",
+                            time_cond,
+                            ~_sa_exists(
+                                select(1).where(
+                                    _WRL.instance_id == _WI.id,
+                                    _WRL.lease_expires_at > db_now,
+                                )
+                            ),
+                        )
+                        .values(
+                            status="failed",
+                            error_log=err_msg,
+                            completed_at=func.coalesce(_WI.completed_at, comp_at or comp_fallback),
+                            finalized_at=func.coalesce(_WI.finalized_at, fin_expr),
+                        )
+                    )
+                    rc = getattr(upd_res, "rowcount", None)
+                    if isinstance(rc, int) and rc > 0:
+                        interrupted_count += rc
+                        await recovery_db.execute(
+                            _sa_delete(_WRL).where(
+                                _WRL.instance_id == cand_id,
+                                _WRL.lease_expires_at <= db_now,
+                            )
+                        )
+                if candidates:
+                    await recovery_db.commit()
+                if interrupted_count:
+                    log.warning(
+                        "Startup recovery: marked abandoned interrupted workflows as failed",
+                        count=interrupted_count,
+                    )
+    except Exception as _rec_err:
+        log.warning("Startup recovery failed (non-fatal)", error=str(_rec_err))
+
+    summary = await safe_reconcile_missing_reports(
+        include_startup_crash_finalization=True,
+        active_run_ids=active_ids,
+        session_factory=factory,
+    )
+    return {
+        "interrupted_failed": interrupted_count,
+        "finalized_crashed": summary.finalized_crashed,
+        "enqueued": summary.enqueued,
+        "errors": summary.errors,
+    }
+
+
+async def _aer_reconciliation_loop(
+    stop_event: asyncio.Event,
+    *,
+    interval_seconds: float = 30.0,
+    session_factory=None,
+) -> None:
+    """Periodic background loop recovering finalized workflows that missed AER enqueuing."""
+    from core.reporting.report_service import safe_reconcile_missing_reports
+
+    interval = max(0.05, float(interval_seconds))
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval)
+            break
+        except asyncio.TimeoutError:
+            pass
+        except asyncio.CancelledError:
+            break
+
+        try:
+            await safe_reconcile_missing_reports(
+                include_startup_crash_finalization=False,
+                session_factory=session_factory,
+            )
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            log.warning("Periodic AER reconciliation tick failed (non-fatal)", error=str(exc))
+
+
+_aer_reconciler_stop_event: Optional[asyncio.Event] = None
+_aer_reconciler_task: Optional[asyncio.Task] = None
+_runner_lease_stop_event: Optional[asyncio.Event] = None
+_runner_lease_task: Optional[asyncio.Task] = None
+
+
+async def _runner_lease_heartbeat_loop(
+    stop_event: asyncio.Event,
+    *,
+    ttl_seconds: float = 60.0,
+    interval_seconds: Optional[float] = None,
+    session_factory=None,
+) -> None:
+    """
+    Periodically renew execution leases for active in-process orchestrators and
+    fence any runner whose ownership is lost or whose lease cannot be renewed
+    before expiration.
+    """
+    import inspect as _inspect
+    from core.database import get_raw_session
+
+    factory = session_factory or get_raw_session
+    eff_ttl = max(5.0, float(ttl_seconds))
+    interval = (
+        max(0.05, float(interval_seconds))
+        if interval_seconds is not None
+        else max(1.0, eff_ttl / 3.0)
+    )
+    safety_margin = min(eff_ttl * 0.25, max(1.0, interval))
+    consecutive_db_failures = 0
+
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval)
+            break
+        except asyncio.TimeoutError:
+            pass
+        except asyncio.CancelledError:
+            break
+
+        active_ids = [rid for rid in _active_orchestrators.keys() if rid not in _fenced_run_ids]
+        if not active_ids:
+            consecutive_db_failures = 0
+            continue
+
+        # Snapshot confirmed runs present before DB roundtrip so a run added mid-await isn't misclassified
+        known_ids = [rid for rid in active_ids if rid in _lease_confirmed_until]
+        renewed_ids: Optional[set[str]] = None
+        try:
+            raw_sess = factory()
+            hb_db = await raw_sess if _inspect.isawaitable(raw_sess) else raw_sess
+            async with hb_db:
+                renewed_ids = await crud.renew_active_workflow_runner_leases(
+                    hb_db,
+                    active_ids,
+                    _PROCESS_WORKER_ID,
+                    ttl_seconds=eff_ttl,
+                )
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            log.warning("Runner lease heartbeat DB error", error=str(exc))
+            renewed_ids = None
+
+        mono_now = time.monotonic()
+        if renewed_ids is not None:
+            consecutive_db_failures = 0
+            for rid in renewed_ids:
+                _lease_confirmed_until[rid] = mono_now + eff_ttl
+            for rid in known_ids:
+                if rid not in renewed_ids and rid in _active_orchestrators:
+                    _fence_runner(rid, reason="lease_ownership_lost")
+        else:
+            consecutive_db_failures += 1
+            for rid in list(active_ids):
+                deadline = _lease_confirmed_until.get(rid)
+                if deadline is None or mono_now >= (deadline - safety_margin) or consecutive_db_failures >= 3:
+                    _fence_runner(rid, reason="heartbeat_renewal_failed")
+
+
+async def start_runner_lease_heartbeat(
+    *,
+    ttl_seconds: Optional[float] = None,
+    interval_seconds: Optional[float] = None,
+    session_factory=None,
+) -> tuple[asyncio.Event, Optional[asyncio.Task]]:
+    global _runner_lease_stop_event, _runner_lease_task
+    eff_ttl = _runner_lease_ttl_seconds() if ttl_seconds is None else max(5.0, float(ttl_seconds))
+    stop_event = asyncio.Event()
+    _runner_lease_stop_event = stop_event
+    task = asyncio.create_task(
+        _runner_lease_heartbeat_loop(
+            stop_event,
+            ttl_seconds=eff_ttl,
+            interval_seconds=interval_seconds,
+            session_factory=session_factory,
+        )
+    )
+    _runner_lease_task = task
+    return stop_event, task
+
+
+async def stop_runner_lease_heartbeat(timeout: float = 5.0, *, session_factory=None) -> None:
+    """
+    Gracefully stop the lease heartbeat loop ONLY after active runner tasks have exited
+    (cancelling stragglers after the grace timeout), so leases are never released while
+    associated runners are still executing.
+    """
+    global _runner_lease_stop_event, _runner_lease_task
+    import inspect as _inspect
+    from core.database import get_raw_session
+
+    # 1. Wait briefly for active in-process runners to exit cleanly while heartbeat keeps renewing;
+    # cancel and await any remaining runners before stopping heartbeat or releasing leases.
+    active_tasks = [t for t in _active_runner_tasks.values() if t is not None and not t.done()]
+    if active_tasks:
+        done, pending = await asyncio.wait(active_tasks, timeout=max(0.1, timeout))
+        if pending:
+            for rid, t in list(_active_runner_tasks.items()):
+                if t in pending:
+                    _fence_runner(rid, reason="graceful_shutdown")
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    if _runner_lease_stop_event is not None:
+        _runner_lease_stop_event.set()
+    task = _runner_lease_task
+    _runner_lease_task = None
+    if task is not None and not task.done():
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        except Exception:
+            pass
+    _runner_lease_stop_event = None
+
+    # Only sweep remaining process leases once no active runner tasks remain
+    if not any(t is not None and not t.done() for t in _active_runner_tasks.values()):
+        factory = session_factory or get_raw_session
+        try:
+            raw_sess = factory()
+            rel_db = await raw_sess if _inspect.isawaitable(raw_sess) else raw_sess
+            async with rel_db:
+                await crud.release_worker_runner_leases(rel_db, _PROCESS_WORKER_ID)
+        except Exception:
+            pass
+
+
+async def start_aer_reconciler(
+    *,
+    interval_seconds: Optional[float] = None,
+    session_factory=None,
+) -> tuple[asyncio.Event, Optional[asyncio.Task]]:
+    """Start the periodic AER missing-enqueue reconciliation background task."""
+    global _aer_reconciler_stop_event, _aer_reconciler_task
+    raw_interval = (
+        float(os.getenv("AER_RECONCILE_INTERVAL_SECONDS", "30.0"))
+        if interval_seconds is None
+        else float(interval_seconds)
+    )
+    stop_event = asyncio.Event()
+    _aer_reconciler_stop_event = stop_event
+    if raw_interval <= 0:
+        _aer_reconciler_task = None
+        return stop_event, None
+
+    task = asyncio.create_task(
+        _aer_reconciliation_loop(
+            stop_event,
+            interval_seconds=raw_interval,
+            session_factory=session_factory,
+        )
+    )
+    _aer_reconciler_task = task
+    return stop_event, task
+
+
+async def stop_aer_reconciler(timeout: float = 5.0) -> None:
+    """Cleanly stop and await the periodic AER reconciliation task on shutdown."""
+    global _aer_reconciler_stop_event, _aer_reconciler_task
+    if _aer_reconciler_stop_event is not None:
+        _aer_reconciler_stop_event.set()
+    task = _aer_reconciler_task
+    _aer_reconciler_task = None
+    if task is not None and not task.done():
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        except Exception:
+            pass
+    _aer_reconciler_stop_event = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup: ensure DB tables exist, seed super-admin, recover stuck workflows."""
@@ -105,11 +823,12 @@ async def lifespan(app: FastAPI):
     from core.database import engine
     from core.state_manager import Base
     # Also ensure the new billing/entitlement models are created
-    from db.models.core import Base as OrgBase  # noqa: F401 — triggers create_all for new tables
+    from db.models.core import Base as OrgBase  # noqa: F401 — triggers create_all for non-AER tables
 
     # Fast single-query schema & column check before running slow per-table metadata inspection
     # (saves ~30-35s on remote Postgres/Supabase when tables & columns already exist).
-    expected_tables = set(Base.metadata.tables.keys()) | set(OrgBase.metadata.tables.keys())
+    # AER tables require Migration 009 (RLS, constraints, partial indexes) and are excluded from create_all.
+    expected_tables = (set(Base.metadata.tables.keys()) | set(OrgBase.metadata.tables.keys())) - AER_TABLE_NAMES
     required_cols = {
         "agent_run_records.output_data",
         "users.avatar_url",
@@ -141,9 +860,7 @@ async def lifespan(app: FastAPI):
         log.warning("Fast schema probe failed; running full schema checks", error=str(_ProbeErr))
 
     if missing_tables:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-            await conn.run_sync(OrgBase.metadata.create_all)
+        await create_non_aer_tables(engine)
 
     # Additive, idempotent column migrations — only run if any required column is missing.
     if missing_tables or missing_cols & {"agent_run_records.output_data", "users.avatar_url"}:
@@ -212,6 +929,9 @@ async def lifespan(app: FastAPI):
         except Exception as _scope_mig_err:
             log.error("Workflow scope migration failed (non-fatal)", error=str(_scope_mig_err))
 
+    # Read-only AER schema readiness check (Migration 009 must be applied formally)
+    await check_aer_schema_readiness(engine)
+
     # Initialize Redis pub/sub & query cache layer
     await redis_pubsub.connect()
     await redis_pubsub.start_subscriber(_local_broadcast)
@@ -219,7 +939,19 @@ async def lifespan(app: FastAPI):
     await redis_cache.connect()
     log.info("Redis data cache initialized")
 
-    async def _run_catalog_seed_and_recovery():
+    global _app_startup_at
+    _boot_cutoff = utcnow()
+    try:
+        async with engine.connect() as _clk_conn:
+            if (engine.dialect.name or "").lower() == "postgresql":
+                _db_ts = (await _clk_conn.execute(_sql_text("SELECT NOW() AT TIME ZONE 'UTC'"))).scalar()
+                if isinstance(_db_ts, datetime):
+                    _boot_cutoff = _ensure_utc_datetime(_db_ts)
+    except Exception:
+        pass
+    _app_startup_at = _boot_cutoff
+
+    async def _run_catalog_seed_and_recovery(cutoff: datetime = _boot_cutoff):
         try:
             from core.workflow_catalog_sync import sync_workflow_catalog, sync_plan_entitlements_for_new_workflows
             from db.seed.plans_seed import seed_plans_and_catalog
@@ -252,29 +984,7 @@ async def lifespan(app: FastAPI):
         except Exception as _seed_err:
             log.error("Admin seed failed (non-fatal)", error=str(_seed_err))
 
-        try:
-            from core.state_manager import WorkflowInstance as _WI
-            recovery_db = await get_raw_session()
-            async with recovery_db:
-                res = await recovery_db.execute(
-                    select(_WI).where(_WI.status == "running")
-                )
-                stuck = res.scalars().all()
-                if stuck:
-                    for w in stuck:
-                        await crud.update_workflow_status(
-                            recovery_db, str(w.id), "failed",
-                            error=(
-                                "Server restart detected: workflow interrupted mid-execution. "
-                                "Re-trigger from the dashboard if needed."
-                            ),
-                        )
-                    log.warning(
-                        "Startup recovery: marked interrupted workflows as failed",
-                        count=len(stuck),
-                    )
-        except Exception as _rec_err:
-            log.warning("Startup recovery failed (non-fatal)", error=str(_rec_err))
+        await run_startup_aer_recovery(recovery_cutoff=cutoff)
 
     # Only block startup on catalog/plan seeding when the DB is brand-new/empty.
     # Otherwise run idempotent seed & recovery in the background so /api/v1/health responds in <5s.
@@ -291,9 +1001,9 @@ async def lifespan(app: FastAPI):
 
     _startup_sync_task = None
     if _needs_blocking_seed:
-        await _run_catalog_seed_and_recovery()
+        await _run_catalog_seed_and_recovery(_boot_cutoff)
     else:
-        _startup_sync_task = asyncio.create_task(_run_catalog_seed_and_recovery())
+        _startup_sync_task = asyncio.create_task(_run_catalog_seed_and_recovery(_boot_cutoff))
 
     # Start Email Event Detector
     global _email_detector
@@ -308,10 +1018,46 @@ async def lifespan(app: FastAPI):
     except Exception as _det_err:
         log.error("Failed to start EmailEventDetector", error=str(_det_err))
 
+    # Start periodic AER missing-enqueue reconciliation task & runner lease heartbeat
+    try:
+        await start_aer_reconciler()
+    except Exception as _aer_rec_start_err:
+        log.warning("Failed to start periodic AER reconciler (non-fatal)", error=str(_aer_rec_start_err))
+    try:
+        await start_runner_lease_heartbeat()
+    except Exception as _hb_start_err:
+        log.warning("Failed to start runner lease heartbeat (non-fatal)", error=str(_hb_start_err))
+
+    # Optional explicitly opted-in embedded AER delivery worker (default: false; prefer `python main.py worker`)
+    _embedded_aer_worker = None
+    _embedded_aer_worker_task = None
+    if os.getenv("AER_RUN_EMBEDDED_WORKER", "false").strip().lower() in {"1", "true", "yes"}:
+        try:
+            from core.reporting.delivery.worker import ReportDeliveryWorker
+
+            _embedded_aer_worker = ReportDeliveryWorker(session_factory=get_raw_session)
+            _embedded_aer_worker_task = asyncio.create_task(_embedded_aer_worker.run_forever())
+            log.info("Embedded AER delivery worker started (explicitly opted in)")
+        except Exception as _wkr_err:
+            log.warning("Failed to start optional embedded AER worker (non-fatal)", error=str(_wkr_err))
+
     log.info("SMBFlow API started")
     yield
 
     # Shutdown
+    if _embedded_aer_worker is not None and _embedded_aer_worker_task is not None:
+        _embedded_aer_worker.request_stop()
+        try:
+            await asyncio.wait_for(asyncio.shield(_embedded_aer_worker_task), timeout=10.0)
+        except Exception:
+            _embedded_aer_worker_task.cancel()
+            try:
+                await _embedded_aer_worker_task
+            except asyncio.CancelledError:
+                pass
+    await stop_runner_lease_heartbeat()
+    await stop_aer_reconciler()
+    _app_startup_at = None
     if _startup_sync_task and not _startup_sync_task.done():
         _startup_sync_task.cancel()
         try:
@@ -1248,6 +1994,9 @@ async def startup_demo(background_tasks: BackgroundTasks, db: AsyncSession = Dep
             trigger_signal={"source": "startup_demo"},
             triggered_by="startup_demo",
             tenant_config=tenant_config,
+            initiated_by_user_id=None,
+            initiated_by_email=None,
+            initiation_source="system",
         )
         budget = await crud.get_budget_settings(db, tenant_id) or {}
         background_tasks.add_task(
@@ -2035,6 +2784,10 @@ async def trigger_workflow(
 
     # Create workflow instance record
     run_id = str(uuid.uuid4())
+    init_uid, init_email, init_source = crud.resolve_initiator_identity(
+        current_user=current_user,
+        initiation_source="user",
+    )
     await crud.create_workflow_instance(
         db,
         run_id=run_id,
@@ -2043,6 +2796,10 @@ async def trigger_workflow(
         trigger_signal=sig,
         triggered_by=current_user.user_id,
         tenant_config=tenant_config,
+        initiated_by_user_id=init_uid,
+        initiated_by_email=init_email,
+        initiation_source=init_source,
+        current_user=current_user,
     )
     # Schedule background execution
     budget = await crud.get_budget_settings(db, effective_tenant_id) or {}
@@ -2682,12 +3439,28 @@ async def stop_workflow(
         raise HTTPException(status_code=404, detail="Run not found")
     assert_tenant_access(current_user, str(inst.tenant_id))
     orch = _active_orchestrators.get(run_id)
+    had_active_orchestrator = orch is not None
     if orch:
         orch.signal_stop(run_id)
-    await crud.update_workflow_status(db, run_id, "stopped")
+    await crud.update_workflow_status(
+        db,
+        run_id,
+        "stopped",
+        mark_finalized=(not had_active_orchestrator),
+    )
     await crud.log_event(db, "workflow_stopped", str(inst.tenant_id), run_id,
                          f"Stopped by {current_user.email}")
+    await db.commit()
     await broadcast_event("workflow_stopped", {"run_id": run_id})
+    # Stop-race mitigation: when an active orchestrator is still unwinding in this process,
+    # defer AER enqueue and finalized_at until the background runner persists final outcome
+    # & cost reconciliation. Otherwise (orphaned/paused/cross-worker), finalize & enqueue now.
+    if not had_active_orchestrator:
+        await _enqueue_aer_safely(
+            run_id=run_id,
+            terminal_status="stopped",
+            organization_id=str(inst.tenant_id),
+        )
     return {"message": "Stop signal sent", "run_id": run_id}
 
 
@@ -2838,7 +3611,11 @@ async def fork_workflow(
             )
 
     new_run_id = str(uuid.uuid4())
-    tenant_config = inst.tenant_config or {}
+    tenant_config = getattr(inst, "tenant_config", None) or (inst.context or {}).get("tenant_config") or {}
+    fork_uid, fork_email, fork_source = crud.resolve_initiator_identity(
+        current_user=current_user,
+        initiation_source="fork",
+    )
 
     await crud.create_workflow_instance(
         db,
@@ -2852,6 +3629,11 @@ async def fork_workflow(
         },
         triggered_by=current_user.user_id,
         tenant_config=tenant_config,
+        initiated_by_user_id=fork_uid,
+        initiated_by_email=fork_email,
+        initiation_source=fork_source,
+        parent_instance_id=run_id,
+        current_user=current_user,
     )
 
     budget = await crud.get_budget_settings(db, str(inst.tenant_id)) or {}
@@ -4656,7 +5438,17 @@ async def receive_webhook(
     
     if wf and wf in cfg.get("active_workflows", []):
         run_id = str(uuid.uuid4())
-        await crud.create_workflow_instance(db, run_id, tenant_id, wf, signal_data, tenant_config=cfg)
+        await crud.create_workflow_instance(
+            db,
+            run_id,
+            tenant_id,
+            wf,
+            signal_data,
+            tenant_config=cfg,
+            initiated_by_user_id=None,
+            initiated_by_email=None,
+            initiation_source="webhook",
+        )
         budget = await crud.get_budget_settings(db, tenant_id) or {}
         background_tasks.add_task(_execute_workflow_background, run_id, cfg, wf, signal_data, budget)
         return {"triggered": wf, "run_id": run_id, "routing": "dynamic" if webhook_configs else "legacy"}
@@ -4996,6 +5788,158 @@ async def _load_stored_credentials_for_workflow(db: AsyncSession, tenant_config:
     return stored_creds
 
 
+async def _enqueue_aer_safely(
+    run_id: str,
+    terminal_status: str,
+    organization_id: Optional[str] = None,
+    tenant_config: Optional[dict] = None,
+) -> None:
+    """
+    Post-persistence AER durable outbox enqueue helper for workflow runners.
+    Runs in an isolated session and never raises or alters workflow status.
+    """
+    try:
+        from core.database import get_raw_session
+        from core.reporting.report_service import REPORTABLE_TERMINAL_STATUSES, safe_enqueue_report_for_instance
+
+        norm_status = str(terminal_status or "").strip().lower()
+        if norm_status not in REPORTABLE_TERMINAL_STATUSES:
+            return
+
+        cfg = tenant_config if isinstance(tenant_config, dict) else {}
+        org_id = (
+            organization_id
+            or cfg.get("organization_id")
+            or cfg.get("client_id")
+            or cfg.get("tenant_id")
+        )
+        if not org_id:
+            lookup_db = await get_raw_session()
+            async with lookup_db:
+                inst = await crud.get_workflow_instance(lookup_db, run_id)
+                if inst is not None:
+                    raw_org = getattr(inst, "organization_id", None) or getattr(inst, "tenant_id", None)
+                    org_id = str(raw_org) if raw_org else None
+
+        if not org_id:
+            log.warning(
+                "Skipping AER enqueue: could not resolve organization_id",
+                run_id=run_id,
+                terminal_status=norm_status,
+            )
+            return
+
+        await safe_enqueue_report_for_instance(
+            instance_id=run_id,
+            organization_id=str(org_id),
+            terminal_status=norm_status,
+            report_cycle=1,
+        )
+    except Exception as exc:
+        log.error(
+            "AER enqueue isolation wrapper caught unexpected error",
+            run_id=run_id,
+            terminal_status=terminal_status,
+            error=str(exc),
+        )
+
+
+async def _acquire_and_register_runner(
+    db: AsyncSession,
+    run_id: str,
+    orchestrator: Any,
+) -> bool:
+    """
+    Atomically acquire the durable runner lease BEFORE registering the runner
+    in `_active_orchestrators` or setting `status='running'`.
+    """
+    ttl = _runner_lease_ttl_seconds()
+    acquired = await crud.acquire_workflow_runner_lease(
+        db, run_id, _PROCESS_WORKER_ID, ttl_seconds=ttl
+    )
+    if not acquired:
+        log.warning(
+            "Aborting workflow runner startup: failed to acquire durable execution lease",
+            run_id=run_id,
+            worker_id=_PROCESS_WORKER_ID,
+        )
+        return False
+
+    _fenced_run_ids.pop(run_id, None)
+    _lease_confirmed_until[run_id] = time.monotonic() + ttl
+    cur_task = asyncio.current_task()
+    if cur_task is not None:
+        _active_runner_tasks[run_id] = cur_task
+    _active_orchestrators[run_id] = orchestrator
+    return True
+
+
+async def _resolve_trusted_org_id(
+    db: AsyncSession,
+    run_id: str,
+    tenant_config: Optional[dict] = None,
+) -> Optional[str]:
+    inst = await crud.get_workflow_instance(db, run_id)
+    if inst is not None:
+        raw_org = getattr(inst, "organization_id", None) or getattr(inst, "tenant_id", None)
+        if raw_org is not None:
+            return str(raw_org)
+    cfg = tenant_config if isinstance(tenant_config, dict) else {}
+    for key in ("organization_id", "client_id", "tenant_id"):
+        candidate = cfg.get(key)
+        if candidate and crud._parse_uuid_or_none(candidate) is not None:
+            return str(candidate)
+    return None
+
+
+async def _finalize_and_enqueue_aer(
+    db: AsyncSession,
+    run_id: str,
+    terminal_status: str,
+    *,
+    organization_id: Optional[str] = None,
+    tenant_config: Optional[dict] = None,
+) -> bool:
+    """
+    Finalize a terminal WorkflowInstance and check `mark_workflow_finalized()`'s bool
+    result before enqueuing an AER outbox report. Never assumes finalization succeeded
+    if `mark_workflow_finalized()` returned False for a non-finalized/non-terminal row.
+    """
+    trusted_org_id = organization_id or await _resolve_trusted_org_id(db, run_id, tenant_config)
+    finalized = await crud.mark_workflow_finalized(
+        db, run_id, organization_id=trusted_org_id
+    )
+    if not finalized:
+        persisted = (
+            await crud.get_workflow_instance_for_org(db, run_id, trusted_org_id)
+            if trusted_org_id
+            else await crud.get_workflow_instance(db, run_id)
+        )
+        persisted_status = str(getattr(persisted, "status", "") or "").strip().lower()
+        already_finalized_terminal = (
+            persisted is not None
+            and persisted_status in ("completed", "failed", "stopped")
+            and getattr(persisted, "finalized_at", None) is not None
+        )
+        if not already_finalized_terminal:
+            log.warning(
+                "Skipping AER enqueue: mark_workflow_finalized returned False and instance is not finalized-terminal",
+                run_id=run_id,
+                terminal_status=terminal_status,
+                persisted_status=persisted_status or None,
+                organization_id=trusted_org_id,
+            )
+            return False
+
+    await _enqueue_aer_safely(
+        run_id=run_id,
+        terminal_status=terminal_status,
+        organization_id=trusted_org_id,
+        tenant_config=tenant_config,
+    )
+    return True
+
+
 async def _execute_workflow_background(
     run_id: str,
     tenant_config: dict,
@@ -5014,6 +5958,7 @@ async def _execute_workflow_background(
     from integrations.tool_registry_builder import build_registry, register_google_mcp_tools
 
     db = await get_raw_session()
+    lease_acquired = False
     async with db:
         try:
             llm_router = LLMRouter()
@@ -5027,6 +5972,7 @@ async def _execute_workflow_background(
             rag_engine = RAGEngine(db_session=db, llm_router=llm_router)
 
             async def _on_agent_run(rn_id: str, agent_run_data: dict) -> None:
+                _assert_runner_not_fenced(rn_id)
                 await crud.update_workflow_status(
                     db, rn_id,
                     status="running",
@@ -5038,6 +5984,7 @@ async def _execute_workflow_background(
                 )
 
             async def _on_escalation(esc_id: str, esc_data: dict) -> None:
+                _assert_runner_not_fenced(run_id)
                 await crud.log_event(db, "escalation_created",
                                      esc_data.get("tenant_id"), esc_data.get("instance_id"),
                                      esc_data.get("reason", "")[:200])
@@ -5048,7 +5995,9 @@ async def _execute_workflow_background(
                 rag_engine=rag_engine, ws_broadcast=broadcast_event,
                 escalation_callback=_on_escalation, agent_run_callback=_on_agent_run,
             )
-            _active_orchestrators[run_id] = orchestrator
+            lease_acquired = await _acquire_and_register_runner(db, run_id, orchestrator)
+            if not lease_acquired:
+                return
             await crud.update_workflow_status(db, run_id, "running")
 
             result = await orchestrator.run_workflow(
@@ -5056,10 +6005,12 @@ async def _execute_workflow_background(
                 trigger_signal=signal_data, instance_id=run_id,
                 budget_settings=budget_settings or {},
             )
+            _assert_runner_not_fenced(run_id)
             _raw_status = result.get("status", "completed")
             final_status = _raw_status.value if hasattr(_raw_status, "value") else str(_raw_status)
             # If suspended (escalated / pending_a2a), orchestrator already called suspend_workflow
             if final_status not in ("escalated", "pending_a2a"):
+                _assert_runner_not_fenced(run_id)
                 await crud.update_workflow_status(
                     db, run_id, final_status,
                     outcome=result.get("outcome"),
@@ -5073,6 +6024,7 @@ async def _execute_workflow_background(
                         tok_in_gap = full_stats.get("total_tokens_in", 0) - (inst_check.total_tokens_in or 0)
                         tok_out_gap = full_stats.get("total_tokens_out", 0) - (inst_check.total_tokens_out or 0)
                         if cost_gap > 0.000001:
+                            _assert_runner_not_fenced(run_id)
                             await crud.update_workflow_status(
                                 db, run_id, final_status,
                                 cost_delta=cost_gap,
@@ -5080,20 +6032,24 @@ async def _execute_workflow_background(
                                 tokens_out_delta=max(0, tok_out_gap),
                             )
                             log.debug("Cost reconciliation applied", gap=f"${cost_gap:.6f}", run=run_id[:8])
+                except (asyncio.CancelledError, RunnerLeaseFencedError):
+                    raise
                 except Exception as _cost_e:
                     log.debug("Cost reconciliation failed (non-fatal)", error=str(_cost_e))
                 await _write_evidence_summary(run_id, workflow_name, tenant_config, result)
 
             # ── Write usage record for billing/metering (Atomic & Consistent across all statuses) ──
+            org_id: Optional[str] = None
             try:
                 inst_final = await crud.get_workflow_instance(db, run_id)
                 org_id = (
-                    tenant_config.get("organization_id")
+                    (str(inst_final.tenant_id) if inst_final and inst_final.tenant_id else None)
+                    or tenant_config.get("organization_id")
                     or tenant_config.get("client_id")
                     or tenant_config.get("tenant_id")
-                    or (str(inst_final.tenant_id) if inst_final and inst_final.tenant_id else None)
                 )
                 if org_id and inst_final:
+                    _assert_runner_not_fenced(run_id)
                     await crud.record_usage(
                         db,
                         organization_id=org_id,
@@ -5106,8 +6062,20 @@ async def _execute_workflow_background(
                         cost_usd=float(inst_final.total_cost_usd) if inst_final.total_cost_usd else None,
                     )
                     log.debug("Usage record written", run_id=run_id[:8], workflow=workflow_name, org_id=org_id)
+            except (asyncio.CancelledError, RunnerLeaseFencedError):
+                raise
             except Exception as _usage_e:
                 log.warning("Usage record write failed (non-fatal)", error=str(_usage_e), run_id=run_id[:8])
+
+            if final_status in ("completed", "failed", "stopped"):
+                _assert_runner_not_fenced(run_id)
+                await _finalize_and_enqueue_aer(
+                    db,
+                    run_id,
+                    final_status,
+                    organization_id=org_id,
+                    tenant_config=tenant_config,
+                )
 
             await broadcast_event(
                 "workflow_completed" if final_status == "completed" else f"workflow_{final_status}",
@@ -5115,13 +6083,31 @@ async def _execute_workflow_background(
                  "tenant_id": tenant_config.get("client_id") or tenant_config.get("tenant_id"), "status": final_status},
             )
 
+        except (asyncio.CancelledError, RunnerLeaseFencedError):
+            fence_reason = _fenced_run_ids.get(run_id, "cancelled")
+            log.warning(
+                "Background workflow runner aborted/fenced before terminal mutation",
+                run_id=run_id,
+                reason=fence_reason,
+            )
+            return
         except Exception as e:
+            if run_id in _fenced_run_ids:
+                log.warning("Background workflow exception suppressed after lease fence", run_id=run_id, reason=_fenced_run_ids.get(run_id))
+                return
             log.error("Background workflow failed", run_id=run_id, error=str(e))
             from core.database import get_raw_session
             err_db = await get_raw_session()
             async with err_db:
-                await crud.update_workflow_status(err_db, run_id, "failed", error=str(e))
-                await err_db.commit()
+                await crud.update_workflow_status(
+                    err_db, run_id, "failed", error=str(e), mark_finalized=False
+                )
+                await _finalize_and_enqueue_aer(
+                    err_db,
+                    run_id,
+                    "failed",
+                    tenant_config=tenant_config,
+                )
                 
             await broadcast_event("workflow_failed", {
                 "run_id": run_id, "error": str(e),
@@ -5129,6 +6115,18 @@ async def _execute_workflow_background(
             })
         finally:
             _active_orchestrators.pop(run_id, None)
+            _active_runner_tasks.pop(run_id, None)
+            _lease_confirmed_until.pop(run_id, None)
+            _fenced_run_ids.pop(run_id, None)
+            if lease_acquired:
+                try:
+                    rel_db = await get_raw_session()
+                    async with rel_db:
+                        await crud.release_workflow_runner_lease(
+                            rel_db, run_id, worker_id=_PROCESS_WORKER_ID
+                        )
+                except Exception:
+                    pass
 
 
 async def _resume_workflow_background(
@@ -5147,6 +6145,7 @@ async def _resume_workflow_background(
     from integrations.tool_registry_builder import build_registry, register_google_mcp_tools
 
     db = await get_raw_session()
+    lease_acquired = False
     async with db:
         try:
             state_manager = StateManager(session=db)
@@ -5165,6 +6164,7 @@ async def _resume_workflow_background(
             rag_engine = RAGEngine(db_session=db, llm_router=llm_router)
 
             async def _on_agent_run(rn_id: str, agent_run_data: dict) -> None:
+                _assert_runner_not_fenced(rn_id)
                 await crud.update_workflow_status(
                     db, rn_id, "running",
                     current_node=agent_run_data.get("node_id"),
@@ -5180,17 +6180,21 @@ async def _resume_workflow_background(
                 rag_engine=rag_engine, ws_broadcast=broadcast_event,
                 agent_run_callback=_on_agent_run,
             )
-            _active_orchestrators[run_id] = orchestrator
+            lease_acquired = await _acquire_and_register_runner(db, run_id, orchestrator)
+            if not lease_acquired:
+                return
             await crud.update_workflow_status(db, run_id, "running")
 
             result = await orchestrator.resume_workflow(
                 instance_id=run_id,
                 additional_context=decision_context,
             )
+            _assert_runner_not_fenced(run_id)
 
             _raw_status = result.get("status", "completed")
             final_status = _raw_status.value if hasattr(_raw_status, "value") else str(_raw_status)
             if final_status not in ("escalated", "pending_a2a"):
+                _assert_runner_not_fenced(run_id)
                 await crud.update_workflow_status(
                     db, run_id, final_status,
                     outcome=result.get("outcome"),
@@ -5198,15 +6202,17 @@ async def _resume_workflow_background(
                 await _write_evidence_summary(run_id, inst.workflow_name, tenant_config, result)
 
             # Record resumed usage
+            res_org_id: Optional[str] = None
             try:
                 inst_resumed = await crud.get_workflow_instance(db, run_id)
                 res_org_id = (
-                    tenant_config.get("organization_id")
+                    (str(inst_resumed.tenant_id) if inst_resumed and inst_resumed.tenant_id else None)
+                    or tenant_config.get("organization_id")
                     or tenant_config.get("client_id")
                     or tenant_config.get("tenant_id")
-                    or (str(inst_resumed.tenant_id) if inst_resumed and inst_resumed.tenant_id else None)
                 )
                 if res_org_id and inst_resumed:
+                    _assert_runner_not_fenced(run_id)
                     await crud.record_usage(
                         db,
                         organization_id=res_org_id,
@@ -5218,19 +6224,63 @@ async def _resume_workflow_background(
                         tokens_out=inst_resumed.total_tokens_out or 0,
                         cost_usd=float(inst_resumed.total_cost_usd) if inst_resumed.total_cost_usd else None,
                     )
+            except (asyncio.CancelledError, RunnerLeaseFencedError):
+                raise
             except Exception as _res_usage_e:
                 log.warning("Resume usage record failed (non-fatal)", error=str(_res_usage_e))
+
+            if final_status in ("completed", "failed", "stopped"):
+                _assert_runner_not_fenced(run_id)
+                await _finalize_and_enqueue_aer(
+                    db,
+                    run_id,
+                    final_status,
+                    organization_id=res_org_id,
+                    tenant_config=tenant_config,
+                )
 
             await broadcast_event(
                 f"workflow_{final_status}",
                 {"run_id": run_id, "workflow": inst.workflow_name,
                  "tenant_id": tenant_config.get("client_id") or tenant_config.get("tenant_id"), "status": final_status},
             )
+        except (asyncio.CancelledError, RunnerLeaseFencedError):
+            log.warning(
+                "Resume workflow runner aborted/fenced before terminal mutation",
+                run_id=run_id,
+                reason=_fenced_run_ids.get(run_id, "cancelled"),
+            )
+            return
         except Exception as e:
+            if run_id in _fenced_run_ids:
+                return
             log.error("Resume workflow failed", run_id=run_id, error=str(e))
-            await crud.update_workflow_status(db, run_id, "failed", error=str(e))
+            from core.database import get_raw_session
+            err_db = await get_raw_session()
+            async with err_db:
+                await crud.update_workflow_status(
+                    err_db, run_id, "failed", error=str(e), mark_finalized=False
+                )
+                await _finalize_and_enqueue_aer(
+                    err_db,
+                    run_id,
+                    "failed",
+                    tenant_config=tenant_config,
+                )
         finally:
             _active_orchestrators.pop(run_id, None)
+            _active_runner_tasks.pop(run_id, None)
+            _lease_confirmed_until.pop(run_id, None)
+            _fenced_run_ids.pop(run_id, None)
+            if lease_acquired:
+                try:
+                    rel_db = await get_raw_session()
+                    async with rel_db:
+                        await crud.release_workflow_runner_lease(
+                            rel_db, run_id, worker_id=_PROCESS_WORKER_ID
+                        )
+                except Exception:
+                    pass
 
 async def _fork_workflow_background(
     new_run_id: str,
@@ -5255,6 +6305,7 @@ async def _fork_workflow_background(
     from integrations.tool_registry_builder import build_registry, register_google_mcp_tools
 
     db = await get_raw_session()
+    lease_acquired = False
     async with db:
         try:
             # Load accumulated context from original run (stored in context column)
@@ -5287,6 +6338,7 @@ async def _fork_workflow_background(
             rag_engine = RAGEngine(db_session=db, llm_router=llm_router)
 
             async def _on_agent_run(rn_id: str, agent_run_data: dict) -> None:
+                _assert_runner_not_fenced(rn_id)
                 await crud.update_workflow_status(
                     db, rn_id, "running",
                     current_node=agent_run_data.get("node_id"),
@@ -5302,7 +6354,9 @@ async def _fork_workflow_background(
                 rag_engine=rag_engine, ws_broadcast=broadcast_event,
                 agent_run_callback=_on_agent_run,
             )
-            _active_orchestrators[new_run_id] = orchestrator
+            lease_acquired = await _acquire_and_register_runner(db, new_run_id, orchestrator)
+            if not lease_acquired:
+                return
             await crud.update_workflow_status(db, new_run_id, "running")
 
             result = await orchestrator.fork_workflow(
@@ -5313,15 +6367,28 @@ async def _fork_workflow_background(
                 resume_from_node=from_node_id,
                 budget_settings=budget_settings or {},
             )
+            _assert_runner_not_fenced(new_run_id)
 
             _raw_status = result.get("status", "completed")
             final_status = _raw_status.value if hasattr(_raw_status, "value") else str(_raw_status)
             if final_status not in ("escalated", "pending_a2a"):
+                _assert_runner_not_fenced(new_run_id)
                 await crud.update_workflow_status(
                     db, new_run_id, final_status,
                     outcome=result.get("outcome"),
                 )
                 await _write_evidence_summary(new_run_id, workflow_name, tenant_config, result)
+
+            if final_status in ("completed", "failed", "stopped"):
+                _assert_runner_not_fenced(new_run_id)
+                fork_org_id = str(orig_inst.organization_id) if getattr(orig_inst, "organization_id", None) else None
+                await _finalize_and_enqueue_aer(
+                    db,
+                    new_run_id,
+                    final_status,
+                    organization_id=fork_org_id,
+                    tenant_config=tenant_config,
+                )
 
             await broadcast_event(
                 f"workflow_{final_status}",
@@ -5332,15 +6399,47 @@ async def _fork_workflow_background(
                 },
             )
 
+        except (asyncio.CancelledError, RunnerLeaseFencedError):
+            log.warning(
+                "Fork workflow runner aborted/fenced before terminal mutation",
+                run_id=new_run_id,
+                reason=_fenced_run_ids.get(new_run_id, "cancelled"),
+            )
+            return
         except Exception as e:
+            if new_run_id in _fenced_run_ids:
+                return
             log.error("Fork workflow failed", run_id=new_run_id, error=str(e))
-            await crud.update_workflow_status(db, new_run_id, "failed", error=str(e))
+            from core.database import get_raw_session
+            err_db = await get_raw_session()
+            async with err_db:
+                await crud.update_workflow_status(
+                    err_db, new_run_id, "failed", error=str(e), mark_finalized=False
+                )
+                await _finalize_and_enqueue_aer(
+                    err_db,
+                    new_run_id,
+                    "failed",
+                    tenant_config=tenant_config,
+                )
             await broadcast_event("workflow_failed", {
                 "run_id": new_run_id, "error": str(e),
                 "tenant_id": tenant_config.get("client_id"),
             })
         finally:
             _active_orchestrators.pop(new_run_id, None)
+            _active_runner_tasks.pop(new_run_id, None)
+            _lease_confirmed_until.pop(new_run_id, None)
+            _fenced_run_ids.pop(new_run_id, None)
+            if lease_acquired:
+                try:
+                    rel_db = await get_raw_session()
+                    async with rel_db:
+                        await crud.release_workflow_runner_lease(
+                            rel_db, new_run_id, worker_id=_PROCESS_WORKER_ID
+                        )
+                except Exception:
+                    pass
 
 
 async def _write_evidence_summary(

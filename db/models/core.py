@@ -7,12 +7,48 @@ Core Platform ORM Models: Organizations, Users, Tool Connections, Workflows, Age
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import DeclarativeBase, synonym
+from sqlalchemy.orm import DeclarativeBase, deferred, synonym
+from sqlalchemy.types import TypeDecorator
+
+
+def utcnow() -> datetime:
+    """Return a timezone-aware UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """
+    Timezone-aware UTC DateTime backed by TIMESTAMPTZ on PostgreSQL and DATETIME on SQLite.
+    Normalizes bound naive/aware datetimes to UTC and always returns aware UTC datetimes.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(DateTime(timezone=True))
+        return dialect.type_descriptor(DateTime(timezone=False))
+
+    def process_bind_param(self, value: Optional[datetime], dialect):
+        if value is None:
+            return None
+        dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        if dialect.name == "sqlite":
+            return dt.replace(tzinfo=None)
+        return dt
+
+    def process_result_value(self, value: Optional[datetime], dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
 class Base(DeclarativeBase):
     pass
@@ -83,12 +119,17 @@ class WorkflowInstance(Base):
     context          = Column(JSONB, default={})
     started_at       = Column(DateTime, default=datetime.utcnow)
     completed_at     = Column(DateTime)
+    finalized_at     = Column(UTCDateTime(), nullable=True, index=True)
     outcome          = Column(JSONB)
     error_log        = Column(Text)
-    total_tokens_in  = Column(Integer, default=0)
-    total_tokens_out = Column(Integer, default=0)
-    total_cost_usd   = Column(Float, default=0.0)
-    agent_runs       = Column(JSONB, default=list)
+    total_tokens_in      = Column(Integer, default=0)
+    total_tokens_out     = Column(Integer, default=0)
+    total_cost_usd       = Column(Float, default=0.0)
+    agent_runs           = Column(JSONB, default=list)
+    initiated_by_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    initiated_by_email   = Column(String(255), nullable=True)
+    initiation_source    = Column(String(50), nullable=False, default="system", index=True)
+    parent_instance_id   = Column(UUID(as_uuid=True), ForeignKey("workflow_instances.id", ondelete="SET NULL"), nullable=True, index=True)
 
 class AgentRunRecord(Base):
     __tablename__ = "agent_run_records"
@@ -558,3 +599,132 @@ class ConversationIngestionRecord(Base):
     completed_at       = Column(DateTime, nullable=True)
     last_attempt_at    = Column(DateTime, nullable=True)
     metadata_          = Column('metadata', JSONB, default=dict)
+
+
+# =============================================================================
+# Automated Execution Reporting (AER) Models (Migration 009)
+# =============================================================================
+
+class ExecutionReport(Base):
+    """Stores metadata, generation state, and delivery state for workflow execution reports."""
+    __tablename__ = "execution_reports"
+    __table_args__ = (
+        UniqueConstraint("instance_id", "report_cycle", name="uq_execution_reports_instance_cycle"),
+        CheckConstraint(
+            "rendering_status IN ('pending', 'rendering', 'completed', 'partial', 'failed')",
+            name="chk_execution_reports_rendering_status",
+        ),
+        Index("idx_execution_reports_org_created", "organization_id", "created_at"),
+        Index("idx_execution_reports_rendering_status", "rendering_status"),
+        Index("idx_execution_reports_rendering_lease", "rendering_status", "rendering_lease_expires_at"),
+    )
+
+    id                   = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    instance_id          = Column(UUID(as_uuid=True), ForeignKey("workflow_instances.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id      = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id            = synonym("organization_id")
+    workflow_key         = Column(String(255), nullable=False)
+    report_cycle         = Column(Integer, nullable=False, default=1)
+    terminal_status      = Column(String(50), nullable=False)
+    report_kind          = Column(String(50), nullable=False)
+    template_id          = Column(String(100), nullable=False, default="generic")
+    initiated_by_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    initiated_by_email   = Column(String(255), nullable=True)
+    recipient_email      = Column(String(255), nullable=True)
+    generation_status    = Column(String(50), nullable=False, default="pending", index=True)
+    # Phase 6 rendering columns are deferred so Phase 3-5 queries remain compatible if Migration 012 is pending.
+    rendering_status           = deferred(Column(String(50), nullable=False, server_default=text("'pending'")))
+    delivery_status            = Column(String(50), nullable=False, default="pending", index=True)
+    generation_attempts        = Column(Integer, nullable=False, default=0)
+    delivery_attempts          = Column(Integer, nullable=False, default=0)
+    last_error                 = Column(Text, nullable=True)
+    rendering_error            = deferred(Column(Text, nullable=True, server_default=text("NULL")))
+    rendered_formats           = deferred(Column(JSONB, nullable=False, server_default=text("'[]'")))
+    artifacts                  = Column(JSONB, nullable=False, default=dict)
+    summary_json               = Column(JSONB, nullable=False, default=dict)
+    epi_artifact_path          = Column(String(500), nullable=True)
+    generated_at               = Column(UTCDateTime(), nullable=True)
+    rendered_at                = deferred(Column(UTCDateTime(), nullable=True, server_default=text("NULL")))
+    rendering_owner_token      = deferred(Column(String(128), nullable=True, server_default=text("NULL")))
+    rendering_started_at       = deferred(Column(UTCDateTime(), nullable=True, server_default=text("NULL")))
+    rendering_lease_expires_at = deferred(Column(UTCDateTime(), nullable=True, server_default=text("NULL")))
+    delivered_at               = Column(UTCDateTime(), nullable=True)
+    created_at                 = Column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at                 = Column(UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class ReportJob(Base):
+    """Durable PostgreSQL-backed outbox job queue with lease renewal and ownership fencing for AER."""
+    __tablename__ = "report_jobs"
+    __table_args__ = (
+        UniqueConstraint("report_id", "job_type", name="uq_report_jobs_report_job_type"),
+        CheckConstraint(
+            "status IN ('queued', 'processing', 'retry_scheduled', 'completed', 'failed', 'suppressed', 'cancelled')",
+            name="chk_report_jobs_status",
+        ),
+        Index("idx_report_jobs_status_next_run", "status", "next_run_at"),
+        Index("idx_report_jobs_owner_token", "id", "owner_token"),
+        Index("idx_report_jobs_idempotency_key", "idempotency_key"),
+    )
+
+    id               = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id        = Column(UUID(as_uuid=True), ForeignKey("execution_reports.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id  = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id        = synonym("organization_id")
+    job_type         = Column(String(50), nullable=False, default="generate_and_deliver")
+    status           = Column(String(50), nullable=False, default="queued")
+    attempts         = Column(Integer, nullable=False, default=0)
+    max_attempts     = Column(Integer, nullable=False, default=5)
+    next_run_at      = Column(UTCDateTime(), nullable=False, default=utcnow)
+    locked_by        = Column(String(120), nullable=True)
+    # Phase 7 columns deferred with server_default so Phase 2-5 enqueue_report_job stays compatible if Migration 013 is pending.
+    owner_token      = deferred(Column(String(128), nullable=True, server_default=text("NULL")))
+    idempotency_key  = deferred(Column(String(255), nullable=True, server_default=text("NULL")))
+    message_id       = deferred(Column(String(255), nullable=True, server_default=text("NULL")))
+    locked_at        = Column(UTCDateTime(), nullable=True)
+    started_at       = deferred(Column(UTCDateTime(), nullable=True, server_default=text("NULL")))
+    heartbeat_at     = Column(UTCDateTime(), nullable=True)
+    lease_expires_at = Column(UTCDateTime(), nullable=True)
+    completed_at     = deferred(Column(UTCDateTime(), nullable=True, server_default=text("NULL")))
+    last_error       = Column(Text, nullable=True)
+    created_at       = Column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at       = Column(UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class ReportDeliveryLog(Base):
+    """Immutable audit log of every AER delivery attempt."""
+    __tablename__ = "report_delivery_logs"
+    __table_args__ = (
+        Index("idx_report_delivery_logs_status", "attempt_status", "attempted_at"),
+    )
+
+    id                  = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id           = Column(UUID(as_uuid=True), ForeignKey("execution_reports.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_id              = Column(UUID(as_uuid=True), ForeignKey("report_jobs.id", ondelete="SET NULL"), nullable=True, index=True)
+    organization_id     = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_id           = synonym("organization_id")
+    recipient           = Column(String(255), nullable=True)
+    delivery_channel    = Column(String(50), nullable=False, default="smtp")
+    attempt_status      = Column(String(50), nullable=False)
+    attempt_number      = deferred(Column(Integer, nullable=False, server_default=text("1")))
+    worker_id           = deferred(Column(String(120), nullable=True, server_default=text("NULL")))
+    owner_token         = deferred(Column(String(128), nullable=True, server_default=text("NULL")))
+    error_category      = deferred(Column(String(100), nullable=True, server_default=text("NULL")))
+    smtp_response_code  = deferred(Column(Integer, nullable=True, server_default=text("NULL")))
+    error_details       = Column(Text, nullable=True)
+    provider_message_id = Column(String(255), nullable=True)
+    attempted_at        = Column(UTCDateTime(), nullable=False, default=utcnow, index=True)
+    completed_at        = deferred(Column(UTCDateTime(), nullable=True, server_default=text("NULL")))
+    metadata_           = Column("metadata", JSONB, nullable=False, default=dict)
+
+
+class WorkflowRunnerLease(Base):
+    """Durable multi-worker execution lease preventing cross-worker recovery collisions."""
+    __tablename__ = "workflow_runner_leases"
+
+    instance_id      = Column(UUID(as_uuid=True), ForeignKey("workflow_instances.id", ondelete="CASCADE"), primary_key=True)
+    worker_id        = Column(String(120), nullable=False, index=True)
+    acquired_at      = Column(UTCDateTime(), nullable=False, default=utcnow)
+    heartbeat_at     = Column(UTCDateTime(), nullable=False, default=utcnow)
+    lease_expires_at = Column(UTCDateTime(), nullable=False, index=True)
+

@@ -1,0 +1,127 @@
+==============================================================================
+Meeting Intelligence & Follow-up — Execution Report
+Status: COMPLETED | Template: meeting_intelligence | Cycle #1
+==============================================================================
+Workflow          : Meeting Intelligence & Follow-up (meeting_intelligence_followup)
+Template          : meeting_intelligence
+Status            : COMPLETED (final)
+Instance ID       : a259189d-6ad4-4b94-b013-6bdd059f9322
+Report ID         : c70529e9-f615-410f-a084-3f377781174d
+Report Cycle      : 1
+Initiator         : khushighumre@gmail.com
+Duration          : 32.52s
+Generated At      : 2026-12-18T15:09:55.524723
+
+WORKFLOW IDENTIFICATION
+------------------------------------------------------------------------------
+  * Report id: c70529e9-f615-410f-a084-3f377781174d
+  * Instance id: a259189d-6ad4-4b94-b013-6bdd059f9322
+  * Organization id: ff57d905-d0bd-47cd-8290-2bee5641c698
+  * Workflow name: Meeting Intelligence & Follow-up
+  * Workflow key: meeting_intelligence_followup
+  * Report cycle: 1
+  * Report kind: final
+  * Execution status: completed
+  * Started at: 2026-12-18T15:05:25.419545
+  * Completed at: 2026-12-18T15:05:57.944362
+  * Duration: 32.52s
+  * Total duration ms: 32525
+
+EXECUTION SUMMARY
+------------------------------------------------------------------------------
+Meeting Intelligence & Follow-up completed (5/5 executed node(s) succeeded).
+  * Overall result: succeeded
+  * Nodes executed: 5
+  * Nodes succeeded: 5
+  * Nodes failed: 0
+  * Nodes skipped: 0
+  * Total tokens in: 1524
+  * Total tokens out: 3051
+  * Total cost usd: 0.001678
+  * Duration: 32.52s
+
+MEETING SUMMARY & KEY DISCUSSION POINTS
+------------------------------------------------------------------------------
+Hemantkumar from SMBFlow and Sarah Jenkins, the client lead, finalized the Q4 enterprise rollout plan. Hemantkumar will send a revised SOW with a 15% discount and SOC2 addendum by Friday, and will schedule a 30‑minute kickoff sync next Thursday. Sarah will have her legal team review and sign off the SOW before next Tuesday.
+  * Meeting title: Q4 Enterprise SOW & Pricing Negotiation
+  * Meeting date: 2026-12-18
+  * Participants: name: Sarah Jenkins; facts: _total_items: 4; needs: _total_items: 2; interests: _total_items: 2; opportunities: _total_items: 2, name: Hemantkumar; facts: _total_items: 3; needs: _total_items: 2; interests: _total_items: 2; opportunities: _total_items: 2
+  * Executive summary: Hemantkumar from SMBFlow and Sarah Jenkins, the client lead, finalized the Q4 enterprise rollout plan. Hemantkumar will send a revised SOW with a 15% discount and SOC2 addendum by Friday, and will schedule a 30‑minute kickoff sync next Thursday. Sarah will have her legal team review and sign off the SOW before next Tuesday.
+
+COMMITMENTS (OURS VS CONTACT)
+------------------------------------------------------------------------------
+Ours: 0 | Contact: 3
+  * Our commitments count: 0
+  * Contact commitments count: 3
+  * Unattributed commitments count: 0
+  * Our commitments: None
+  * Contact commitments: id: 4caa9828-d0f9-4b92-aa3f-a3df5c3e04d3; owner: Hemantkumar; action: Send revised SOW with 15% discount and SOC2 addendum; reason: Unavailable; source: current_conversation; status: pending_review; due_date: 2026-12-18; owner_type: unknown; provenance: _omitted_keys: 3; action_type: unknown_commitment; approval_id: 4caa9828-d0f9-4b92-aa3f-a3df5c3e04d3; source_date: 2026-12-18; source_title: Q4 E…, id: 53230ac9-b41c-4202-9945-1ff1bbca0441; owner: Sarah Jenkins; action: Have legal team review and sign off SOW before next Tuesday; reason: Unavailable; source: current_conversation; status: waiting; due_date: 2026-12-22; owner_type: contact; provenance: _omitted_keys: 3; action_type: contact_commitment; approval_id: 53230ac9-b41c-4202-9945-1ff1bbca0441; source_date: 2026-12-18; source_title: Q4…, id: a40bf0c3-8f7f-435f-ab00-40d4a93c518a; owner: Hemantkumar; action: Block next Thursday at 2:00 PM for kickoff sync; reason: Unavailable; source: current_conversation; status: pending_review; due_date: 2026-12-21; owner_type: unknown; provenance: _omitted_keys: 3; action_type: unknown_commitment; approval_id: a40bf0c3-8f7f-435f-ab00-40d4a93c518a; source_date: 2026-12-18; source_title: Q4 Enterp…
+  [1] Party=Contact | Id=4caa9828-d0f9-4b92-aa3f-a3df5c3e04d3 | Owner=Hemantkumar | Action=Send revised SOW with 15% discount and SOC2 addendum | Reason=Unavailable | Source=current_conversation | Status=pending_review | Due date=2026-12-18
+  [2] Party=Contact | Id=53230ac9-b41c-4202-9945-1ff1bbca0441 | Owner=Sarah Jenkins | Action=Have legal team review and sign off SOW before next Tuesday | Reason=Unavailable | Source=current_conversation | Status=waiting | Due date=2026-12-22
+  [3] Party=Contact | Id=a40bf0c3-8f7f-435f-ab00-40d4a93c518a | Owner=Hemantkumar | Action=Block next Thursday at 2:00 PM for kickoff sync | Reason=Unavailable | Source=current_conversation | Status=pending_review | Due date=2026-12-21
+
+ACTION ITEMS, OWNERS & DEADLINES
+------------------------------------------------------------------------------
+3 action item(s) recorded.
+  [1] Id=2737fb58-0ac2-48fb-b2e2-9000433bb1bc | Owner=Unavailable | Action=Confirm data residency guarantee details with the client | Reason=Ensures compliance requirements are fully understood and documented before the SOW is signed. | Source=current_conversation | Status=suggested | Due date=Unavailable | Owner type=internal
+  [2] Id=305ab2ac-23af-46e2-af7a-637902b83559 | Owner=Unavailable | Action=Prepare a kickoff agenda outlining rollout milestones and responsibilities | Reason=Facilitates a focused and productive kickoff meeting, setting clear expectations for both parties. | Source=current_conversation | Status=suggested | Due date=Unavailable | Owner type=internal
+  [3] Id=1785b443-70c4-42bb-9d63-3efdfcb4196b | Owner=Unavailable | Action=Send a follow‑up email to Sarah summarizing the commitments and next steps | Reason=Provides a written record that reduces the risk of miscommunication and keeps both parties aligned. | Source=current_conversation | Status=suggested | Due date=Unavailable | Owner type=internal
+
+DRAFT FOLLOW-UP COMMUNICATION
+------------------------------------------------------------------------------
+Follow-up draft staged (approval status: awaiting_review).
+  * Draft content: Subject: Follow-Up: Q4 Enterprise SOW & Pricing Negotiation
+
+Hi Sarah,
+
+Thank you for meeting today to finalize the Q4 enterprise rollout plan. As discussed, we will send the revised SOW with a 15% discount and SOC2 addendum by Friday. You will have your legal team review and sign off the SOW before next Tuesday, and you have blocked next Thursday…
+  * Approval status: awaiting_review
+  * Approval id: d46e1566-19ab-484e-9b87-898ef1300c59
+  * Draft details: body: Hi Sarah,
+
+Thank you for meeting today to finalize the Q4 enterprise rollout plan. As discussed, we will send the revised SOW with a 15% discount and SOC2 addendum by Friday. You will have your legal…; subject: Follow-Up: Q4 Enterprise SOW & Pricing Negotiation; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; model_used: groq/openai/gpt-oss-20b; provenance: contact_name: Sarah Jenkins; ai_suggestions: _omitted_keys: 17, _omitted_keys: 17, _omitted_keys: 17; our_commitments: None; contact_commitments: _omitted_keys: 17, _omitted_keys: 17, _omitted_keys: 17; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; workflow_key: meeting_intelligence_followup; _truncated_keys: 13
+
+NODE EXECUTION BREAKDOWN
+------------------------------------------------------------------------------
+5 node(s) recorded.
+  [1] Node id=n1 | Node name=N1 | Node type=conversation_capture | Status=success | Attempt count=1 | Duration ms=45 | Started at=Unavailable | Completed at=2026-12-18T15:05:25.425504
+  [2] Node id=n2 | Node name=N2 | Node type=conversation_processing | Status=success | Attempt count=1 | Duration ms=5148 | Started at=Unavailable | Completed at=2026-12-18T15:05:35.747775
+  [3] Node id=n3 | Node name=N3 | Node type=central_memory | Status=success | Attempt count=1 | Duration ms=2910 | Started at=Unavailable | Completed at=2026-12-18T15:05:42.560753
+  [4] Node id=n4 | Node name=N4 | Node type=action_generation | Status=success | Attempt count=1 | Duration ms=2924 | Started at=Unavailable | Completed at=2026-12-18T15:05:50.541439
+  [5] Node id=n5 | Node name=N5 | Node type=followup_email_drafting | Status=success | Attempt count=1 | Duration ms=4692 | Started at=Unavailable | Completed at=2026-12-18T15:05:57.944362
+
+ERRORS & FAILURE EXPLANATIONS
+------------------------------------------------------------------------------
+No errors or failures recorded.
+
+APPROVALS, EVIDENCE & AUDIT REFERENCES
+------------------------------------------------------------------------------
+7 approval(s), 0 evidence record(s), 3 audit event(s).
+  * Epi artifact path: Unavailable
+  * Approvals count: 7
+  * Evidence count: 0
+  * Audit count: 3
+  [1] Reference type=approval | Source=approval_item | Id=4caa9828-d0f9-4b92-aa3f-a3df5c3e04d3 | Node id=n4 | Review type=meeting_action | Status=pending_review | Reason=Unassigned commitment: Send revised SOW with 15% discount and SOC2 addendum | Decided by=Unavailable | Decided at=Unavailable | Decision summary=owner: Hemantkumar; action: Send revised SOW with 15% discount and SOC2 addendum; due_date: 2026-12-18; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: unknown; provenance: source_index: 0; conversation_id: f56c0d1e-dd8f-409a-b4af-75b850517ac6; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; _truncated_keys: 10
+  [2] Reference type=approval | Source=approval_item | Id=53230ac9-b41c-4202-9945-1ff1bbca0441 | Node id=n4 | Review type=meeting_action | Status=waiting | Reason=Waiting on Sarah Jenkins: Have legal team review and sign off SOW before next Tuesday | Decided by=Unavailable | Decided at=Unavailable | Decision summary=owner: Sarah Jenkins; action: Have legal team review and sign off SOW before next Tuesday; due_date: 2026-12-22; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: contact; provenance: source_index: 1; conversation_id: f56c0d1e-dd8f-409a-b4af-75b850517ac6; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; _truncated_keys: 10
+  [3] Reference type=approval | Source=approval_item | Id=a40bf0c3-8f7f-435f-ab00-40d4a93c518a | Node id=n4 | Review type=meeting_action | Status=pending_review | Reason=Unassigned commitment: Block next Thursday at 2:00 PM for kickoff sync | Decided by=Unavailable | Decided at=Unavailable | Decision summary=owner: Hemantkumar; action: Block next Thursday at 2:00 PM for kickoff sync; due_date: 2026-12-21; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: unknown; provenance: source_index: 2; conversation_id: f56c0d1e-dd8f-409a-b4af-75b850517ac6; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; _truncated_keys: 10
+  [4] Reference type=approval | Source=approval_item | Id=2737fb58-0ac2-48fb-b2e2-9000433bb1bc | Node id=n4 | Review type=meeting_action | Status=suggested | Reason=AI Suggested: Confirm data residency guarantee details with the client | Decided by=Unavailable | Decided at=Unavailable | Decision summary=action: Confirm data residency guarantee details with the client; reason: Ensures compliance requirements are fully understood and documented before the SOW is signed.; due_date: Unavailable; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: internal; provenance: source_index: 0; conversation_id: f56c0d1e-dd8f-409a-b4af-75b850517ac6; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; _truncated_keys: 10
+  [5] Reference type=approval | Source=approval_item | Id=305ab2ac-23af-46e2-af7a-637902b83559 | Node id=n4 | Review type=meeting_action | Status=suggested | Reason=AI Suggested: Prepare a kickoff agenda outlining rollout milestones and responsibilities | Decided by=Unavailable | Decided at=Unavailable | Decision summary=action: Prepare a kickoff agenda outlining rollout milestones and responsibilities; reason: Facilitates a focused and productive kickoff meeting, setting clear expectations for both parties.; due_date: Unavailable; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: internal; provenance: source_index: 1; conversation_id: f56c0d1e-dd8f-409a-b4af-75b850517ac6; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; _truncated_keys: 10
+  [6] Reference type=approval | Source=approval_item | Id=1785b443-70c4-42bb-9d63-3efdfcb4196b | Node id=n4 | Review type=meeting_action | Status=suggested | Reason=AI Suggested: Send a follow‑up email to Sarah summarizing the commitments and next steps | Decided by=Unavailable | Decided at=Unavailable | Decision summary=action: Send a follow‑up email to Sarah summarizing the commitments and next steps; reason: Provides a written record that reduces the risk of miscommunication and keeps both parties aligned.; due_date: Unavailable; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; owner_type: internal; provenance: source_index: 2; conversation_id: f56c0d1e-dd8f-409a-b4af-75b850517ac6; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; _truncated_keys: 10
+  [7] Reference type=approval | Source=approval_item | Id=d46e1566-19ab-484e-9b87-898ef1300c59 | Node id=n5 | Review type=followup_email_draft | Status=awaiting_review | Reason=Follow-up email draft for Sarah Jenkins regarding Q4 Enterprise SOW & Pricing Negotiation | Decided by=Unavailable | Decided at=Unavailable | Decision summary=body: Hi Sarah,
+
+Thank you for meeting today to finalize the Q4 enterprise rollout plan. As discussed, we will send the revised SOW with a 15% discount and SOC2 addendum by Friday. You will have your legal…; subject: Follow-Up: Q4 Enterprise SOW & Pricing Negotiation; contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; model_used: groq/openai/gpt-oss-20b; provenance: contact_name: Sarah Jenkins; ai_suggestions: _omitted_keys: 17, _omitted_keys: 17, _omitted_keys: 17; our_commitments: None; contact_commitments: _omitted_keys: 17, _omitted_keys: 17, _omitted_keys: 17; workflow_instance_id: a259189d-6ad4-4b94-b013-6bdd059f9322; workflow_key: meeting_intelligence_followup; _truncated_keys: 13
+  [8] Reference type=audit | Id=6c331708-2e00-4a9f-9bae-ff0969cbe3ac | Action=conversation_captured | Actor id=khushighumre@gmail.com | Entity type=workflow_instance | Entity id=a259189d-6ad4-4b94-b013-6bdd059f9322 | Created at=2026-12-18T15:05:26.779058+00:00 | Metadata summary=workflow: meeting_intelligence_followup; contact_name: Sarah Jenkins; audio_filename: Pasted Meeting Transcript; conversation_title: Q4 Enterprise SOW & Pricing Negotiation
+  [9] Reference type=audit | Id=a1d7d0aa-6f84-4e5a-a508-48c3f82b277e | Action=conversation_processed | Actor id=khushighumre@gmail.com | Entity type=workflow_instance | Entity id=a259189d-6ad4-4b94-b013-6bdd059f9322 | Created at=2026-12-18T15:05:36.090026+00:00 | Metadata summary=workflow: meeting_intelligence_followup; model_used: groq/openai/gpt-oss-20b; people_count: 2; commitments_count: 3; detected_language: en; transcript_length: 804; _truncated_keys: 1
+  [10] Reference type=audit | Id=4ece7685-3045-48ca-b83c-56e670a57222 | Action=actions_generated | Actor id=khushighumre@gmail.com | Entity type=workflow_instance | Entity id=a259189d-6ad4-4b94-b013-6bdd059f9322 | Created at=2026-12-18T15:05:50.542314+00:00 | Metadata summary=contact_id: 90ed805b-60d0-489e-a67e-60381e11c77c; contact_name: Sarah Jenkins; ai_suggestions_count: 3; open_questions_count: 2; our_commitments_count: 0; approval_items_created: 6; _truncated_keys: 1
+
+INITIATOR & EXECUTION METADATA
+------------------------------------------------------------------------------
+  * Initiated by user id: 989b65d6-e379-4319-8ab4-bd1f43f7acae
+  * Initiated by email: khushighumre@gmail.com
+  * Initiation source: user
+  * Parent instance id: Unavailable
+  * Execution metadata: current_node: n5; trigger_source: manual_conversation_capture; agent_run_record_count: 5; catalog: category: productivity; version: 1.0.0; scope: GLOBAL; industry: Unavailable; trigger_summary: language: Auto Detect; recording: file_id: tx_6a046b0d; filename: Pasted Meeting Transcript; size_bytes: 804; transcript: [00:00] Hemantkumar (SMBFlow): Welcome Sarah. Thanks for jumping on today to finalize our Q4 enterprise rollout plan and pricing terms.
+[00:15] Sarah (Client Lead): Absolutely Hemantkumar. We reviewed the tier-2 proposal internally. The features align well, but we need final s…; outcome_summary: status: completed; summary: Hemantkumar from SMBFlow and Sarah Jenkins, the client lead, finalized the Q4 enterprise rollout plan. Hemantkumar will send a revised SOW with a 15% discount and SOC2 addendum by Friday, and will schedule a 30‑minute kickoff sync next Thursday. Sarah will have her legal team review and sign off the SOW before next Tuesday.; contact_name: Sarah Jenkins; meeting_date: 2…
+
+------------------------------------------------------------------------------
+End of SMBFlow Execution Report
