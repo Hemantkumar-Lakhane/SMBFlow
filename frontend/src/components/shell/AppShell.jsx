@@ -84,7 +84,18 @@ export function AppShell({ children }) {
         tid ? api.get(`/tenants/${tid}/email-queue?status=pending`).catch(() => []) : [],
         tid ? api.get(`/tenants/${tid}/patterns?status=pending_review`).catch(() => []) : [],
       ])
-      setEscalations(Array.isArray(escs) ? escs.length : 0)
+      const uniqueEscalationKeys = new Set()
+      const escalationCount = Array.isArray(escs) ? escs.filter(item => {
+        const payload = item?.payload || {}
+        const isCampaign = item?.review_type === 'product_launch_post' ||
+          payload?.workflow_key === 'product_launch_sprint' || payload?.workflow_key === 'product_launch'
+        if (!isCampaign) return true
+        const key = item?.instance_id || payload?.instance_id || item?.id
+        if (uniqueEscalationKeys.has(`campaign:${key}`)) return false
+        uniqueEscalationKeys.add(`campaign:${key}`)
+        return true
+      }).length : 0
+      setEscalations(escalationCount)
       setA2A(Array.isArray(a2as) ? a2as.length : 0)
       setEmails(Array.isArray(emls) ? emls.length : 0)
       setPatterns(Array.isArray(pats) ? pats.length : 0)

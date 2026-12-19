@@ -10,7 +10,7 @@ import {
   Inbox, CheckCircle2, XCircle, AlertTriangle, ArrowRight,
   Activity, Mail, Rocket, RefreshCw, Layers, ShieldCheck,
   Calendar, ExternalLink, Sliders, Clock, Play, ShieldAlert,
-  Plus, Send, Check, X
+  Plus, Send, Check, X, Hash
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
@@ -50,6 +50,7 @@ export default function EscalationsPage() {
   const [snoozeUntilInput, setSnoozeUntilInput] = useState('Tomorrow 9:00 AM')
   const [snoozeReasonInput, setSnoozeReasonInput] = useState('')
   const [draftActionLoading, setDraftActionLoading] = useState(false)
+  const [campaignPreview, setCampaignPreview] = useState(null)
 
   function openDraftModal(item) {
     const payload = item.raw?.payload || {}
@@ -354,7 +355,39 @@ export default function EscalationsPage() {
       })
     } catch (_) { }
 
-    return list
+    // Keep one Action Center card per campaign. Individual channel approvals
+    // remain available inside the preview, but do not inflate badges or the
+    // main queue with one row per platform.
+    const compacted = []
+    const campaignGroups = new Map()
+    list.forEach(item => {
+      if (item.type !== 'product_launch') {
+        compacted.push(item)
+        return
+      }
+      const key = `campaign:${item.instance_id || item.run_id || item.id}`
+      let group = campaignGroups.get(key)
+      if (!group) {
+        group = { ...item, campaignPosts: [], _postKeys: new Set() }
+        campaignGroups.set(key, group)
+        compacted.push(group)
+      }
+      const payload = item.raw?.payload || {}
+      const sourcePosts = Array.isArray(item.rawRun?.posts)
+        ? item.rawRun.posts
+        : (item.raw?.payload ? [{ ...payload, approval_id: item.id }] : [])
+      sourcePosts.forEach(post => {
+        const postKey = post.approval_id || post.id || post.post_id || post.platform
+        if (!postKey || group._postKeys.has(postKey)) return
+        group._postKeys.add(postKey)
+        group.campaignPosts.push(post)
+      })
+      group.title = `Product Launch Campaign: ${payload.product_name || item.rawRun?.brief?.productName || 'Product'}`
+      group.subtitle = `${group.campaignPosts.length || 1} channel post${(group.campaignPosts.length || 1) === 1 ? '' : 's'} grouped for review`
+      group.reason = 'Review campaign copy, visuals, hashtags, and schedules in one place.'
+    })
+    compacted.forEach(item => { if (item._postKeys) delete item._postKeys })
+    return compacted
   }, [dbItems, a2aItems, user, gmailConnected])
 
   // Filter items
@@ -938,6 +971,15 @@ export default function EscalationsPage() {
                             </button>
                           )}
                         </div>
+                      ) : item.type === 'product_launch' ? (
+                        <button
+                          type="button"
+                          onClick={() => setCampaignPreview(item)}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>View Campaign Deliverables</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
                       ) : item.runnerUrl ? (
                         <button
                           type="button"
@@ -980,6 +1022,43 @@ export default function EscalationsPage() {
             )}
           </div>
         )}
+
+        {campaignPreview && (() => {
+          const previewPost = campaignPreview.campaignPosts?.[0] || campaignPreview.raw?.payload || {}
+          const approvalId = previewPost.approval_id || campaignPreview.id
+          const imageUrl = previewPost.generated_asset_url || previewPost.image_url || previewPost.visual_url
+          const hashtags = Array.isArray(previewPost.hashtags) ? previewPost.hashtags : []
+          return (
+            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl w-full max-w-2xl shadow-xl overflow-hidden">
+                <div className="p-5 border-b border-slate-200 dark:border-[#233048] flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">{campaignPreview.title}</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{campaignPreview.campaignPosts?.length || 1} channel post(s) grouped in this campaign</p>
+                  </div>
+                  <button type="button" onClick={() => setCampaignPreview(null)} className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
+                </div>
+                <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                    <ToolLogo name={previewPost.platform || 'rocket'} className="w-5 h-5" />
+                    <span>{previewPost.platform || 'Campaign post'}</span>
+                    {previewPost.scheduledTime && <span className="text-slate-400 font-normal">• {previewPost.scheduledTime}</span>}
+                  </div>
+                  {imageUrl && <img src={imageUrl} alt="Campaign visual" className="w-full max-h-64 object-cover rounded-xl border border-slate-200 dark:border-[#233048]" />}
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#182234] border border-slate-200 dark:border-[#233048] p-4">
+                    <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">{previewPost.caption || previewPost.content || 'No caption available.'}</p>
+                  </div>
+                  {hashtags.length > 0 && <div className="flex flex-wrap gap-2">{hashtags.map(tag => <span key={tag} className="px-2 py-1 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs"><Hash className="w-3 h-3 inline" />{String(tag).replace(/^#/, '')}</span>)}</div>}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button type="button" onClick={() => { setCampaignPreview(null); navigate(campaignPreview.runnerUrl || `/workflows/product_launch_sprint?run_id=${campaignPreview.instance_id}`) }} className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#334155] text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer">Open full campaign</button>
+                    <button type="button" onClick={async () => { await api.post(`/workflows/product-launch/posts/${approvalId}/approve`).catch(() => null); setCampaignPreview(null); loadActionItems() }} className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">Approve post</button>
+                    <button type="button" onClick={async () => { await api.post(`/workflows/product-launch/posts/${approvalId}/schedule`, { scheduled_date: previewPost.dateStr, scheduled_time: previewPost.timeStr, timezone: previewPost.timezone || 'Asia/Kolkata', platform: previewPost.platform }).catch(() => null); setCampaignPreview(null); loadActionItems() }} className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer">Schedule post</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
 
         {/* ── Node 5A: Follow-up Email Draft Human Review Modal ─────────── */}
         {reviewingDraft && (
