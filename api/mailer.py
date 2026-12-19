@@ -290,8 +290,14 @@ def send_enquiry_notification(
     return _send_smtp_message(msg, "enquiry_notification", domain)
 
 
-def send_campaign_ready_notification(to_email: str, product_name: str, posts: list[dict], campaign_url: str = "") -> bool:
-    """Notify the campaign owner that the generated package is ready to review."""
+def send_campaign_ready_notification(
+    to_email: str,
+    product_name: str,
+    posts: list[dict],
+    campaign_url: str = "",
+    attachments: list[dict] | None = None,
+) -> bool:
+    """Send the completed campaign package through SMTP with copy and media."""
     if not to_email or "@" not in to_email:
         return False
     safe_product = html.escape(product_name or "Product Launch")
@@ -300,11 +306,19 @@ def send_campaign_ready_notification(to_email: str, product_name: str, posts: li
     for post in posts or []:
         platform = str(post.get("platform") or "Post")
         caption = str(post.get("caption") or "").strip()
+        hashtags = post.get("hashtags") if isinstance(post.get("hashtags"), list) else []
+        schedule = post.get("scheduledTime") or post.get("scheduled_at") or "Launch day"
+        redirect = post.get("redirect_url") or post.get("redirectUrl") or post.get("website_url") or ""
+        details = "<br>".join(filter(None, [
+            html.escape(" ".join(str(tag) for tag in hashtags)),
+            html.escape(f"Scheduled: {schedule}"),
+            html.escape(f"Link: {redirect}") if redirect else "",
+        ]))
         rows.append(
             f"<tr><td style='padding:10px;border-bottom:1px solid #e2e8f0;font-weight:700'>{html.escape(platform)}</td>"
-            f"<td style='padding:10px;border-bottom:1px solid #e2e8f0'>{html.escape(caption[:420])}</td></tr>"
+            f"<td style='padding:10px;border-bottom:1px solid #e2e8f0'>{html.escape(caption[:420])}<br><small>{details}</small></td></tr>"
         )
-        plain_rows.append(f"{platform}: {caption[:420]}")
+        plain_rows.append(f"{platform}: {caption[:420]}\nHashtags: {' '.join(str(tag) for tag in hashtags)}\nScheduled: {schedule}\nLink: {redirect}")
     msg = EmailMessage()
     msg["Subject"] = f"[Isolate] {product_name or 'Campaign'} is ready"
     msg["From"] = _env("SMTP_FROM")
@@ -317,10 +331,21 @@ def send_campaign_ready_notification(to_email: str, product_name: str, posts: li
     msg.add_alternative(
         f"<div style='font-family:Arial,sans-serif;color:#172033;max-width:760px;margin:auto'>"
         f"<h1 style='color:#2459d6'>{safe_product} is ready</h1>"
-        "<p>Your generated campaign content is ready for review. Videos may continue rendering in the workspace while the package is finalized.</p>"
+        f"<p>Your completed campaign package is ready for review. {len(attachments or [])} generated asset(s) are attached.</p>"
         f"<table style='width:100%;border-collapse:collapse;border:1px solid #e2e8f0'><tr><th style='text-align:left;padding:10px'>Channel</th><th style='text-align:left;padding:10px'>Caption preview</th></tr>{''.join(rows)}</table>{link}</div>",
         subtype="html",
     )
+    for attachment in attachments or []:
+        content = attachment.get("content")
+        if content:
+            content_type = str(attachment.get("content_type") or "application/octet-stream")
+            maintype, subtype = (content_type.split("/", 1) + ["octet-stream"])[:2] if "/" in content_type else ("application", "octet-stream")
+            msg.add_attachment(
+                content,
+                maintype=maintype,
+                subtype=subtype,
+                filename=str(attachment.get("filename") or "campaign-asset"),
+            )
     return _send_smtp_message(msg, "campaign_ready_notification", to_email.split("@")[-1])
 
 

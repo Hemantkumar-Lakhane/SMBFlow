@@ -2388,27 +2388,94 @@ async def _notify_when_campaign_complete(db: AsyncSession, instance: WorkflowIns
     recipient = str((context.get("brief") or {}).get("notificationEmail") or instance.initiated_by_email or "").strip()
     if not recipient or "@" not in recipient:
         return
+    brief = context.get("brief") or {}
+    website_url = brief.get("websiteUrl") or brief.get("website_url") or ""
+    if website_url and not re.match(r"^https?://", website_url, re.I):
+        website_url = f"https://{website_url}"
+    email_posts = []
+    for post in posts:
+        email_post = dict(post)
+        platform_key = str(post.get("platform") or "").lower()
+        email_post["scheduledTime"] = post.get("scheduledTime") or post.get("scheduled_at") or brief.get("launchDate") or "Launch day"
+        email_post["redirect_url"] = (
+            post.get("redirect_url") or post.get("redirectUrl") or website_url or
+            ("https://www.linkedin.com/feed/" if "linkedin" in platform_key else
+             "https://x.com/compose/post" if platform_key in {"x", "twitter"} else
+             "https://www.instagram.com/" if "instagram" in platform_key else
+             "https://studio.youtube.com/" if "youtube" in platform_key else "")
+        )
+        email_posts.append(email_post)
     context["completion_notification_sent"] = True
     instance.context = context
     flag_modified(instance, "context")
     await db.commit()
     await cache.delete(_campaign_cache_key(instance.organization_id, instance.id))
+    attachments = _campaign_ready_attachments(
+        (context.get("brief") or {}).get("productName") or "Product Launch",
+        email_posts,
+        visuals,
+    )
     await asyncio.to_thread(
         _send_campaign_ready_email,
         recipient,
         (context.get("brief") or {}).get("productName") or "Product Launch",
-        posts,
+        email_posts,
         str(instance.id),
+        attachments,
     )
 
 
-def _send_campaign_ready_email(recipient: str, product_name: str, posts: list[dict], instance_id: str) -> None:
+def _campaign_ready_attachments(product_name: str, posts: list[dict], visuals: list[dict]) -> list[dict]:
+    """Build SMTP attachments from durable campaign media, capped below Gmail's limit."""
+    attachments: list[dict] = []
+    names: set[str] = set()
+    total_bytes = 0
+    max_bytes = 24 * 1024 * 1024
+
+    def add(filename: str, content: bytes, content_type: str) -> None:
+        nonlocal total_bytes
+        if not content or filename in names or total_bytes + len(content) > max_bytes:
+            return
+        names.add(filename)
+        total_bytes += len(content)
+        attachments.append({"filename": filename, "content": content, "content_type": content_type})
+
+    for index, visual in enumerate(visuals or [], 1):
+        image_bytes, image_type = _campaign_data_url_bytes(visual.get("generated_asset_url") or visual.get("url"))
+        if image_bytes:
+            extension = mimetypes.guess_extension(image_type) or ".png"
+            add(f"{product_name[:32]}_visual_{index}{extension}".replace(" ", "_"), image_bytes, image_type)
+
+    video_root = Path("evidence/generated_videos").resolve()
+    for post in posts or []:
+        for video_format, video in (post.get("generated_videos") or {}).items():
+            if not isinstance(video, dict) or video.get("status") != "ready":
+                continue
+            content = None
+            video_id = video.get("video_id")
+            if video_id:
+                video_path = (video_root / f"{video_id}.mp4").resolve()
+                if video_path.parent == video_root and video_path.is_file():
+                    content = video_path.read_bytes()
+            if content is None and video.get("storage_b64"):
+                try:
+                    content = base64.b64decode(video["storage_b64"])
+                except (ValueError, base64.binascii.Error):
+                    content = None
+            if content:
+                filename = f"{product_name[:24]}_{str(post.get('platform', 'post')).lower()}_{video_format}.mp4".replace(" ", "_")
+                add(filename, content, "video/mp4")
+    return attachments
+
+
+def _send_campaign_ready_email(recipient: str, product_name: str, posts: list[dict], instance_id: str, attachments: list[dict]) -> None:
     from api.mailer import _live_app_url, send_campaign_ready_notification
     send_campaign_ready_notification(
         recipient,
         product_name,
         posts,
         f"{_live_app_url()}/workflows/product_launch_sprint?run_id={instance_id}",
+        attachments=attachments,
     )
 
 
