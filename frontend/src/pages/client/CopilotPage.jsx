@@ -956,7 +956,7 @@ export default function CopilotPage() {
             desiredCta: 'Learn More',
             platforms: ['LinkedIn', 'X'],
           }
-        }).catch(() => null)
+        }, { timeout: 90000 }).catch(() => null)
       }
     } catch (_) { }
 

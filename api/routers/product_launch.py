@@ -609,10 +609,18 @@ Return ONLY JSON array format matching this schema:
     ]
 
     try:
-        raw_posts_resp, call_rec = await llm.call(
-            agent_name="drafting_agent",
-            messages=messages,
-            tier_override="balanced",
+        # Keep campaign creation inside the browser/API request budget. The
+        # provider router may try several models, each with its own timeout;
+        # without a hard outer deadline the frontend's 60s request aborts while
+        # the backend is still waiting on an LLM provider.
+        copy_timeout = max(15.0, float(os.getenv("CAMPAIGN_COPY_TIMEOUT_SECONDS", "42")))
+        raw_posts_resp, call_rec = await asyncio.wait_for(
+            llm.call(
+                agent_name="drafting_agent",
+                messages=messages,
+                tier_override="balanced",
+            ),
+            timeout=copy_timeout,
         )
         cleaned_posts = raw_posts_resp.strip()
         if cleaned_posts.startswith("```json"):

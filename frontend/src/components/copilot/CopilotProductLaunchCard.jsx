@@ -446,7 +446,7 @@ export default function CopilotProductLaunchCard({
           toneOfVoice: 'Professional',
           notificationEmail: emailRecipient.trim(),
         },
-      })
+      }, { timeout: 90000 })
       if (!res?.instance_id) {
         throw new Error(res?.detail || 'Failed to create launch campaign.')
       }

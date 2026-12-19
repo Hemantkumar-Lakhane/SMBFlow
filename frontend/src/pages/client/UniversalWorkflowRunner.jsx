@@ -4418,7 +4418,7 @@ export default function UniversalWorkflowRunner() {
       }
 
       try {
-        const res = await api.post('/workflows/product-launch/create-campaign', payload)
+        const res = await api.post('/workflows/product-launch/create-campaign', payload, { timeout: 90000 })
         if (!res || !res.instance_id) {
           throw new Error(res?.detail || 'Campaign creation failed: backend returned empty response.')
         }
@@ -5072,7 +5072,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           desiredCta: 'Explore Isolate Launch',
         }
       }
-      const res = await api.post('/workflows/product-launch/create-campaign', payload)
+      const res = await api.post('/workflows/product-launch/create-campaign', payload, { timeout: 90000 })
       if (res && res.instance_id) {
         instanceId = res.instance_id
         liveApiResponse = res
