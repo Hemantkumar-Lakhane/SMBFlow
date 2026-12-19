@@ -5,11 +5,13 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Camera, Check, AlertCircle, Loader2, User, Building2, Globe, Users,
-  Mail, ShieldCheck, Bell, Clock, Database, Save, Trash2, Edit3
+  Mail, ShieldCheck, Bell, Clock, Database, Save, Trash2, Edit3, Compass
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { useTour } from '../../contexts/TourContext'
 import { GlowExpandButton } from '../../components/ui'
 
 const INDUSTRIES = [
@@ -78,6 +80,8 @@ function SectionCard({ title, subtitle, icon: Icon, children }) {
 
 export default function GeneralSettings() {
   const { user, api, login, token } = useAuth()
+  const { replayTour } = useTour()
+  const navigate = useNavigate()
   const fileInputRef = useRef(null)
 
   const [form, setForm] = useState({
@@ -688,6 +692,33 @@ export default function GeneralSettings() {
             </div>
           </div>
         </SectionCard>}
+
+        {/* ══════════════════════════════════════════════════════════════════
+            CARD 5: INTERACTIVE PRODUCT TOUR
+            ══════════════════════════════════════════════════════════════════ */}
+        <SectionCard
+          title="Interactive Product Tour"
+          subtitle="Walk through Isolate's key workspace features with a guided spotlight tour"
+          icon={Compass}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-400">
+              Need a quick refresher on the AI Assistant, Action Center, Workflows, or Integrations? Replay the guided walkthrough anytime.
+            </p>
+            <button
+              type="button"
+              data-tour="replay-tour-btn"
+              onClick={() => {
+                replayTour()
+                navigate(isPlatformAdmin ? '/admin/copilot' : '/copilot')
+              }}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 dark:bg-amber-600 dark:hover:bg-amber-500 text-white shadow-xs transition-colors cursor-pointer"
+            >
+              <Compass className="w-4 h-4" />
+              <span>Replay Product Tour</span>
+            </button>
+          </div>
+        </SectionCard>
 
       </div>
     </div>

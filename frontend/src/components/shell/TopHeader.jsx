@@ -8,6 +8,7 @@ import { ChevronRight, Sun, Moon, Menu, HelpCircle } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
 import { useTheme } from '../../contexts/ThemeContext'
+import { useTour } from '../../contexts/TourContext'
 import { NotificationCenter } from './NotificationCenter'
 
 const routeLabels = {
@@ -47,6 +48,7 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollaps
   const location = useLocation()
   const { user, isAdmin } = useAuth()
   const { theme, toggle, isDark } = useTheme()
+  const { replayTour } = useTour()
 
   const parts = location.pathname.split('/').filter(Boolean)
   const crumbs = parts.map((part, i) => ({
@@ -105,11 +107,11 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollaps
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <div data-tour="header-controls" className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Guided Product Tour Trigger */}
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('isolate:start-tour'))}
+          onClick={replayTour}
           className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
           title="Guided Product Tour"
           aria-label="Guided Product Tour"

@@ -10,7 +10,9 @@ import { useWebSocket } from '../../contexts/WSContext'
 import { useBadgeStore } from '../../utils/appStore'
 import { Sidebar } from './Sidebar'
 import { TopHeader } from './TopHeader'
-import GuidedTour from '../GuidedTour'
+import { TourProvider } from '../../contexts/TourContext'
+import { TourWelcomeModal } from '../onboarding/TourWelcomeModal'
+import { ProductTourOverlay } from '../onboarding/ProductTourOverlay'
 
 export function AppShell({ children }) {
   const { user, isAdmin, api } = useAuth()
@@ -110,25 +112,36 @@ export function AppShell({ children }) {
   }, [loadCounts, subscribe, incEscalations, decEscalations, incA2A, decA2A])
 
   return (
-    <div className="flex h-screen bg-[#faf8f5] dark:bg-[#0b0f17] text-stone-900 dark:text-slate-100 overflow-hidden transition-colors">
-      <Sidebar
-        isAdmin={isAdmin}
-        getBadge={getBadge}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-        onNavClick={() => setMobileMenuOpen(false)}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={handleToggleSidebar}
-      />
-      <div className="flex flex-col flex-1 min-w-0">
-        <TopHeader
-          onMenuToggle={handleToggleSidebar}
-          mobileMenuOpen={mobileMenuOpen}
-          sidebarCollapsed={sidebarCollapsed}
+    <TourProvider
+      user={user}
+      api={api}
+      isAdmin={isAdmin}
+      sidebarCollapsed={sidebarCollapsed}
+      setSidebarCollapsed={setSidebarCollapsed}
+      mobileMenuOpen={mobileMenuOpen}
+      setMobileMenuOpen={setMobileMenuOpen}
+    >
+      <div className="flex h-screen bg-[#faf8f5] dark:bg-[#0b0f17] text-stone-900 dark:text-slate-100 overflow-hidden transition-colors">
+        <Sidebar
+          isAdmin={isAdmin}
+          getBadge={getBadge}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onNavClick={() => setMobileMenuOpen(false)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={handleToggleSidebar}
         />
-        <main className="flex-1 overflow-y-auto bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern transition-colors">{children}</main>
+        <div className="flex flex-col flex-1 min-w-0">
+          <TopHeader
+            onMenuToggle={handleToggleSidebar}
+            mobileMenuOpen={mobileMenuOpen}
+            sidebarCollapsed={sidebarCollapsed}
+          />
+          <main className="flex-1 overflow-y-auto bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern transition-colors">{children}</main>
+        </div>
       </div>
-      <GuidedTour />
-    </div>
+      <TourWelcomeModal />
+      <ProductTourOverlay />
+    </TourProvider>
   )
 }

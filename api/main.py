@@ -874,6 +874,10 @@ async def lifespan(app: FastAPI):
                     "ALTER TABLE users "
                     "ADD COLUMN IF NOT EXISTS avatar_url TEXT"
                 ))
+                await _mconn.execute(_sql_text(
+                    "ALTER TABLE organization_users "
+                    "ADD COLUMN IF NOT EXISTS onboarding_tour_status VARCHAR(32)"
+                ))
             log.info("Schema check: agent_run_records.output_data and users.avatar_url present")
         except Exception as _mig_err:
             log.error("Additive column migration failed (non-fatal)", error=str(_mig_err))
@@ -1575,6 +1579,51 @@ async def provision_user_workspace(
         "company_size": (org.profile_config or {}).get("company_size") if org else body.company_size,
         "requires_onboarding": False,
     }
+
+
+class TourStatusUpdateRequest(BaseModel):
+    status: str
+
+
+@app.get("/api/v1/auth/tour-status", tags=["Auth"])
+async def get_tour_status(
+    current_user: TokenData = Depends(require_any_auth),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch the authenticated user's persisted onboarding tour status from DB."""
+    org_user, _ = await crud.ensure_user_organization_provisioned(
+        db,
+        user_id=current_user.user_id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+    )
+    status = org_user.onboarding_tour_status if org_user else None
+    if status not in ("completed", "skipped"):
+        status = None
+    return {"status": status}
+
+
+@app.post("/api/v1/auth/tour-status", tags=["Auth"])
+async def update_tour_status(
+    body: TourStatusUpdateRequest,
+    current_user: TokenData = Depends(require_any_auth),
+    db: AsyncSession = Depends(get_db),
+):
+    """Persist onboarding tour completion/skip status for the current user in DB."""
+    status = (body.status or "").strip().lower()
+    if status not in ("completed", "skipped"):
+        raise HTTPException(status_code=400, detail="status must be 'completed' or 'skipped'")
+
+    org_user, _ = await crud.ensure_user_organization_provisioned(
+        db,
+        user_id=current_user.user_id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+    )
+    if org_user:
+        org_user.onboarding_tour_status = status
+        await db.commit()
+    return {"ok": True, "status": status}
 
 
 @app.get("/api/v1/auth/me", tags=["Auth"])

@@ -1680,7 +1680,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           </div>
 
           {/* Clean Prompt Card */}
-          <div className="w-full bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] focus-within:border-amber-500 dark:focus-within:border-amber-500 rounded-2xl p-3 sm:p-4 shadow-md dark:shadow-xl transition-all relative">
+          <div data-tour="copilot-input" className="w-full bg-white dark:bg-[#121826] border border-[#e6dfd5] dark:border-[#233048] focus-within:border-amber-500 dark:focus-within:border-amber-500 rounded-2xl p-3 sm:p-4 shadow-md dark:shadow-xl transition-all relative">
             {/* Hidden File Input for attachments */}
             <input
               type="file"

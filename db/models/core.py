@@ -75,6 +75,7 @@ class OrganizationUser(Base):
     email           = Column(String(255), nullable=False)
     full_name       = Column(String(255))
     role            = Column(String(50), nullable=False, default="org_user") # platform_admin, org_admin, org_user
+    onboarding_tour_status = Column(String(32), nullable=True) # 'completed' | 'skipped' | None
     created_at      = Column(DateTime, default=datetime.utcnow)
 
 class ToolConnection(Base):
