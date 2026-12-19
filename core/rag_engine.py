@@ -188,6 +188,43 @@ class RAGEngine:
     def set_workflow_logger(self, logger) -> None:
         """Attach WorkflowSystemLogger for HyDE cost tracking."""
         self._workflow_logger = logger
+
+    async def store_document(
+        self,
+        tenant_id: str,
+        content_text: str,
+        content_type: str = "document",
+        workflow_name: str = "document_indexing",
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> bool:
+        """Embed and persist one tenant-scoped document in PostgreSQL/pgvector."""
+        content = (content_text or "").strip()
+        if not content:
+            return False
+        embedding = await _get_embedding(content)
+        if not embedding:
+            log.warning("RAG document skipped because embedding generation returned no vector", content_type=content_type)
+            return False
+        if not self._use_db:
+            self._in_memory_store.append({
+                "tenant_id": tenant_id,
+                "content_type": content_type,
+                "content_text": content,
+                "embedding": embedding,
+                "metadata": metadata or {},
+                "workflow_name": workflow_name,
+            })
+            return True
+        await self._db_store(
+            tenant_id=tenant_id,
+            run_id=None,
+            workflow_name=workflow_name,
+            content_type=content_type,
+            content_text=content,
+            embedding=embedding,
+            metadata=metadata or {},
+        )
+        return True
     # ─────────────────────────────────────────────────────────────────────
     # Storage
     # ─────────────────────────────────────────────────────────────────────

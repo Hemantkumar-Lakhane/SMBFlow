@@ -10,8 +10,9 @@ import re
 import socket
 import ipaddress
 import urllib.parse
+from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 import httpx
 try:
@@ -19,6 +20,13 @@ try:
 except ImportError:
     BeautifulSoup = None
 import structlog
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth import TokenData, require_any_auth
+from core.database import get_raw_session
+from core.rag_engine import RAGEngine
+from db.models.core import Organization
 
 log = structlog.get_logger("enrichment")
 
@@ -385,6 +393,98 @@ async def extract_company_profile_from_url(raw_input_url: str) -> EnrichCompanyR
         confidence=0.92 if meta_desc else 0.75,
         source="live_web_metadata",
     )
+
+
+async def _fetch_visible_company_text(raw_input_url: str) -> tuple[str, str]:
+    """Fetch one safe public homepage and return title plus bounded visible text."""
+    is_safe, sanitized_url, _ = is_safe_public_url(raw_input_url)
+    if not is_safe or not sanitized_url:
+        return "", ""
+    try:
+        async with httpx.AsyncClient(
+            timeout=8.0,
+            follow_redirects=True,
+            headers={"User-Agent": "SMBFlow Company Profile Bot/1.0"},
+            limits=httpx.Limits(max_keepalive_connections=2, max_connections=4),
+        ) as client:
+            response = await client.get(sanitized_url)
+        if response.status_code >= 400 or not response.text:
+            return sanitized_url, ""
+        raw_html = response.text[:500_000]
+        if BeautifulSoup is None:
+            return sanitized_url, re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw_html)).strip()[:30_000]
+        soup = BeautifulSoup(raw_html, "html.parser")
+        for node in soup(["script", "style", "noscript", "svg", "template"]):
+            node.decompose()
+        title = soup.title.get_text(" ", strip=True) if soup.title else ""
+        text_content = re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+        return sanitized_url, text_content[:30_000]
+    except Exception as exc:
+        log.warning("Company website content fetch failed", error=str(exc))
+        return sanitized_url, ""
+
+
+async def index_company_website(org_id: str, website_url: str) -> dict[str, Any]:
+    """Persist company profile context and homepage chunks for future RAG retrieval."""
+    if not org_id or not website_url:
+        return {"indexed": False, "reason": "missing organization or website"}
+    db: AsyncSession = await get_raw_session()
+    try:
+        profile = await extract_company_profile_from_url(website_url)
+        source_url, visible_text = await _fetch_visible_company_text(website_url)
+        org = await db.get(Organization, org_id)
+        if not org:
+            return {"indexed": False, "reason": "organization not found"}
+        config = dict(org.profile_config or {})
+        description = profile.description or visible_text[:2000] or f"{profile.company_name} company profile."
+        config.update({
+            "website": profile.url or website_url,
+            "company_description": description[:2000],
+            "company_profile": {
+                "company_name": profile.company_name,
+                "tagline": profile.tagline,
+                "industry": profile.industry,
+                "industry_label": profile.industry_label,
+                "estimated_size": profile.estimated_size,
+                "logo_url": profile.logo_url,
+                "source_url": profile.url or website_url,
+                "source": profile.source,
+            },
+            "company_profile_indexed_at": datetime.utcnow().isoformat(),
+        })
+        org.profile_config = config
+        if org.name in {"New Organization", "Workspace", "My Workspace", "SMBFlow"} and profile.company_name:
+            org.name = profile.company_name[:255]
+
+        await db.execute(text("DELETE FROM rag_embeddings WHERE tenant_id = :tenant_id AND content_type = 'company_website'"), {"tenant_id": str(org.id)})
+        rag = RAGEngine(db_session=db)
+        chunks = []
+        combined = (
+            f"Company: {profile.company_name}\nTagline: {profile.tagline or ''}\n"
+            f"Industry: {profile.industry_label}\nDescription: {description}\n"
+            f"Website content: {visible_text}"
+        ).strip()
+        for start in range(0, len(combined), 3500):
+            chunk = combined[start:start + 3500].strip()
+            if chunk:
+                chunks.append(chunk)
+        for index, chunk in enumerate(chunks[:10]):
+            await rag.store_document(
+                tenant_id=str(org.id),
+                content_text=chunk,
+                content_type="company_website",
+                workflow_name="company_profile_enrichment",
+                metadata={"source_url": source_url or website_url, "chunk_index": index, "company_name": profile.company_name},
+            )
+        await db.commit()
+        log.info("Company website indexed", org_id=str(org.id), chunks=min(len(chunks), 10), source_url=source_url or website_url)
+        return {"indexed": True, "chunks": min(len(chunks), 10), "company_name": profile.company_name}
+    except Exception as exc:
+        await db.rollback()
+        log.warning("Company website indexing failed", org_id=org_id, error=str(exc))
+        return {"indexed": False, "reason": "indexing failed"}
+    finally:
+        await db.close()
 
 
 # ── ROUTE HANDLERS ────────────────────────────────────────────────────────────

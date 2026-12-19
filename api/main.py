@@ -1471,7 +1471,11 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
 
 
 @app.post("/api/v1/auth/signup", response_model=TokenResponse, tags=["Auth"])
-async def signup(body: SignupRequest, db: AsyncSession = Depends(get_db)):
+async def signup(
+    body: SignupRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
     if await crud.get_user_by_email(db, body.email):
         raise HTTPException(status_code=409, detail="Email already registered")
 
@@ -1498,6 +1502,9 @@ async def signup(body: SignupRequest, db: AsyncSession = Depends(get_db)):
         tenant_id=tenant_id,
     )
     token = build_token_for_user(crud.user_to_dict(user))
+    if tenant_id and body.website:
+        from api.routers.enrichment import index_company_website
+        background_tasks.add_task(index_company_website, tenant_id, body.website)
     await broadcast_event("user_created", {"user_id": str(user.id), "email": user.email})
     return TokenResponse(
         access_token=token,
@@ -1515,6 +1522,7 @@ async def signup(body: SignupRequest, db: AsyncSession = Depends(get_db)):
 @app.post("/api/v1/auth/provision", tags=["Auth"])
 async def provision_user_workspace(
     body: ProvisionRequest,
+    background_tasks: BackgroundTasks,
     current_user: TokenData = Depends(require_any_auth),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1539,6 +1547,9 @@ async def provision_user_workspace(
         org.profile_config = cfg
         await db.commit()
         await db.refresh(org)
+        if body.website:
+            from api.routers.enrichment import index_company_website
+            background_tasks.add_task(index_company_website, str(org.id), body.website)
 
     # Auto-assign industry workflows on first provision.
     # Check whether the org already has assignments — if not, this is a fresh
