@@ -405,6 +405,8 @@ def get_workflow_manifest(workflow_key: str) -> Optional[dict]:
                     base["edges"] = dag_data.get("edges", [])
             except Exception:
                 pass
+        base.setdefault("nodes", base.get("pipeline_steps", []))
+        base.setdefault("edges", [])
         return base
 
     # Discover from DAG file
