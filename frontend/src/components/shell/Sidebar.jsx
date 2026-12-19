@@ -372,6 +372,7 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
                 <NavLink
                   key={item.label}
                   to={item.to}
+                  data-tour-id={item.to}
                   onClick={handleItemClick}
                   className={({ isActive }) =>
                     `flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-all ${

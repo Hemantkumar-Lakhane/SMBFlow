@@ -5,41 +5,36 @@ import { Compass, ArrowRight, X } from 'lucide-react'
 
 const TOUR_STEPS = [
   {
-    route: '/connections',
-    target: '/connections',
-    title: 'Connect Your Apps',
+    route: '/integrations',
+    target: '/integrations',
+    title: 'Connect your apps',
     description:
-      'Link Gmail, Google Calendar, or Slack so Isolate can summarize emails, schedule posts, and save you hours.',
-    tag: 'Setup · Step 1 of 4',
+      'Link Gmail, Google Calendar, or Slack here so Isolate can work across your tools.',
     primaryLabel: 'Next',
-    actionLabel: 'Connect Now',
   },
   {
     route: '/copilot',
     target: '/copilot',
-    title: 'Ask Your AI Assistant',
+    title: 'Ask your AI Assistant',
     description:
-      'Type what you need in plain English—like summarizing today’s inbox or planning a product launch.',
-    tag: 'Step 2 of 4',
+      'Just type what you need—like summarizing today’s emails or planning a product launch.',
     primaryLabel: 'Next',
   },
   {
     route: '/workflows',
     target: '/workflows',
-    title: 'Run Ready-Made Workflows',
+    title: 'Run ready-made workflows',
     description:
-      'Pick a workflow like Gmail Summarizer, Product Launch Sprint, or Meeting Notes and launch in seconds.',
-    tag: 'Step 3 of 4',
+      'Pick a workflow like Gmail Summarizer or Product Launch Sprint and start in one click.',
     primaryLabel: 'Next',
   },
   {
     route: '/escalations',
     target: '/escalations',
-    title: 'Review & Approve',
+    title: 'Approve before anything goes out',
     description:
-      'Nothing is sent or posted without your okay. Edit or approve every action in one click.',
-    tag: 'Step 4 of 4',
-    primaryLabel: 'Finish',
+      'Every email and post waits here for your quick sign-off.',
+    primaryLabel: 'Done',
   },
 ]
 
@@ -59,6 +54,7 @@ export default function GuidedTour() {
 
   useEffect(() => {
     const onStartTour = () => {
+      sessionStorage.setItem(TOUR_SESSION_KEY, '-1')
       setStepIndex(-1)
       setOpen(true)
     }
@@ -110,6 +106,7 @@ export default function GuidedTour() {
     document.body.style.overflow = 'hidden'
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
+        sessionStorage.removeItem(TOUR_SESSION_KEY)
         localStorage.setItem(storageKey, 'true')
         setOpen(false)
       }
@@ -153,14 +150,14 @@ export default function GuidedTour() {
 
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/60 text-xs font-semibold text-blue-600 dark:text-blue-400 mb-4">
             <Compass className="w-3.5 h-3.5" />
-            Guided Product Tour
+            Quick Tour
           </span>
 
           <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
             Welcome to Isolate
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
-            Connect your apps, run your first workflow, and approve everything from one place.
+            Let&apos;s connect your apps and show you where everything lives in under a minute.
           </p>
 
           <div className="flex items-center justify-end gap-2.5">
@@ -169,7 +166,7 @@ export default function GuidedTour() {
               onClick={finishTour}
               className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
-              Skip Tour
+              Skip
             </button>
             <button
               type="button"
@@ -190,15 +187,14 @@ export default function GuidedTour() {
 
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
   const popoverTop = targetRect && !isMobile
-    ? Math.min(Math.max(targetRect.top - 12, 16), window.innerHeight - 260)
-    : Math.max(80, Math.floor((typeof window !== 'undefined' ? window.innerHeight : 700) / 2 - 120))
+    ? Math.min(Math.max(targetRect.top - 12, 16), window.innerHeight - 230)
+    : Math.max(80, Math.floor((typeof window !== 'undefined' ? window.innerHeight : 700) / 2 - 110))
   const popoverLeft = targetRect && !isMobile
-    ? Math.max(16, Math.min(targetRect.right + 16, window.innerWidth - 400))
+    ? Math.max(16, Math.min(targetRect.right + 16, window.innerWidth - 380))
     : Math.max(16, Math.floor(((typeof window !== 'undefined' ? window.innerWidth : 400) - 320) / 2))
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/35 backdrop-blur-[1px]">
-      {/* Spotlight highlight around the active sidebar item */}
       {targetRect && (
         <div
           className="fixed rounded-xl border-2 border-blue-500 bg-blue-500/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)] pointer-events-none transition-all duration-200"
@@ -211,7 +207,6 @@ export default function GuidedTour() {
         />
       )}
 
-      {/* Floating Step Card */}
       <div
         className="fixed w-80 sm:w-96 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] shadow-2xl p-5 transition-all duration-200"
         style={{ top: popoverTop, left: popoverLeft }}
@@ -230,37 +225,26 @@ export default function GuidedTour() {
           </button>
         </div>
 
-        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-5">
           {currentStep.description}
         </p>
 
-        <div className="text-right text-[11px] font-semibold text-blue-600 dark:text-blue-400 mb-3">
-          {currentStep.tag}
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={finishTour}
             className="text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
           >
-            Skip Tour
+            Skip
           </button>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => goToStep(stepIndex - 1)}
-              className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-            >
-              Back
-            </button>
-            {currentStep.actionLabel && (
+            {stepIndex > 0 && (
               <button
                 type="button"
-                onClick={finishTour}
-                className="px-3.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                onClick={() => goToStep(stepIndex - 1)}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
-                {currentStep.actionLabel}
+                Back
               </button>
             )}
             <button
