@@ -1287,7 +1287,7 @@ export default function LandingPage() {
                   <img
                     src="/images/landing/team-collaboration.jpg"
                     alt="Team reviewing a product launch together"
-                    className="w-full h-56 object-cover rounded-xl border border-stone-200 dark:border-slate-800"
+                    className="w-full h-56 object-cover object-top rounded-xl border border-stone-200 dark:border-slate-800"
                     loading="lazy"
                   />
                 </div>

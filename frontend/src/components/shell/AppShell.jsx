@@ -10,6 +10,7 @@ import { useWebSocket } from '../../contexts/WSContext'
 import { useBadgeStore } from '../../utils/appStore'
 import { Sidebar } from './Sidebar'
 import { TopHeader } from './TopHeader'
+import GuidedTour from '../GuidedTour'
 
 export function AppShell({ children }) {
   const { user, isAdmin, api } = useAuth()
@@ -127,6 +128,7 @@ export function AppShell({ children }) {
         />
         <main className="flex-1 overflow-y-auto bg-[#faf8f5] dark:bg-[#0b0f17] bg-dot-pattern transition-colors">{children}</main>
       </div>
+      <GuidedTour />
     </div>
   )
 }

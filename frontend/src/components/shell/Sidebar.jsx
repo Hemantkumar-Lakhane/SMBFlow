@@ -264,6 +264,7 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
                   <NavLink
                     key={item.label}
                     to={item.to}
+                    data-tour-id={item.to}
                     end={item.to === '/dashboard'}
                     onClick={handleItemClick}
                     className={({ isActive }) =>

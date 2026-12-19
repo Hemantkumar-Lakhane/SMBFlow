@@ -4,7 +4,7 @@
  * notification center drawer, and light/dark theme switcher.
  */
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, Sun, Moon, Menu } from 'lucide-react'
+import { ChevronRight, Sun, Moon, Menu, HelpCircle } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWebSocket } from '../../contexts/WSContext'
 import { useTheme } from '../../contexts/ThemeContext'
@@ -106,6 +106,17 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollaps
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Guided Product Tour Trigger */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('isolate:start-tour'))}
+          className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+          title="Guided Product Tour"
+          aria-label="Guided Product Tour"
+        >
+          <HelpCircle className="w-4 h-4" />
+        </button>
+
         {/* Global + Personal Notification Center */}
         <NotificationCenter />
 
