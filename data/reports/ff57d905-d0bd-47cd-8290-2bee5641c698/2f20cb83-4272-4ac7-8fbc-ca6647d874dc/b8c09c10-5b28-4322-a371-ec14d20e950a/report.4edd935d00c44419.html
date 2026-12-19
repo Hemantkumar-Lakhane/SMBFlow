@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Meeting Intelligence &amp; Follow-up — Execution Report</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .container { max-width: 960px; margin: 0 auto; }
+  .header-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+  }
+  .header-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  h1 { margin: 0; font-size: 20px; color: var(--text); }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .meta-label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .meta-value { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 16px;
+  }
+  h2 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+  }
+  p { margin: 0 0 10px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px 16px;
+  }
+  .kv-item { background: #f8fafc; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); }
+  .kv-key { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .kv-val { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; margin-top: 2px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 7px 9px;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  th { background: #f1f5f9; font-weight: 600; }
+  ul.report-list { margin: 8px 0 0; padding-left: 18px; }
+  ul.report-list li { margin-bottom: 6px; overflow-wrap: anywhere; }
+  .footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 11.5px;
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header class="header-card">
+      <div class="header-top">
+        <div>
+          <h1>Meeting Intelligence &amp; Follow-up — Execution Report</h1>
+          <p class="subtitle">Status: COMPLETED | Template: meeting_intelligence | Cycle #1</p>
+        </div>
+        <span class="badge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;">completed</span>
+      </div>
+      <div class="meta-grid">
+        <div><span class="meta-label">Workflow</span><span class="meta-value">Meeting Intelligence &amp; Follow-up (meeting_intelligence_followup)</span></div>
+        <div><span class="meta-label">Template</span><span class="meta-value">meeting_intelligence</span></div>
+        <div><span class="meta-label">Instance ID</span><span class="meta-value">2f20cb83-4272-4ac7-8fbc-ca6647d874dc</span></div>
+        <div><span class="meta-label">Report Cycle</span><span class="meta-value">1</span></div>
+        <div><span class="meta-label">Initiator</span><span class="meta-value">khushighumre@gmail.com</span></div>
+        <div><span class="meta-label">Duration</span><span class="meta-value">30.83s</span></div>
+        
+      </div>
+    </header>
+    <section class="card"><h2>Workflow Identification</h2><div class="kv-grid"><div class="kv-item"><div class="kv-key">Report id</div><div class="kv-val">b8c09c10-5b28-4322-a371-ec14d20e950a</div></div><div class="kv-item"><div class="kv-key">Instance id</div><div class="kv-val">2f20cb83-4272-4ac7-8fbc-ca6647d874dc</div></div><div class="kv-item"><div class="kv-key">Organization id</div><div class="kv-val">ff57d905-d0bd-47cd-8290-2bee5641c698</div></div><div class="kv-item"><div class="kv-key">Workflow name</div><div class="kv-val">Meeting Intelligence &amp; Follow-up</div></div><div class="kv-item"><div class="kv-key">Workflow key</div><div class="kv-val">meeting_intelligence_followup</div></div><div class="kv-item"><div class="kv-key">Report cycle</div><div class="kv-val">1</div></div><div class="kv-item"><div class="kv-key">Report kind</div><div class="kv-val">final</div></div><div class="kv-item"><div class="kv-key">Execution status</div><div class="kv-val">completed</div></div><div class="kv-item"><div class="kv-key">Started at</div><div class="kv-val">2026-12-19T06:58:55.355322</div></div><div class="kv-item"><div class="kv-key">Completed at</div><div class="kv-val">2026-12-19T06:59:26.186334</div></div><div class="kv-item"><div class="kv-key">Duration</div><div class="kv-val">30.83s</div></div><div class="kv-item"><div class="kv-key">Total duration ms</div><div class="kv-val">30831</div></div></div></section>
+<section class="card"><h2>Execution Summary</h2><p class="muted">Meeting Intelligence &amp; Follow-up completed (5/5 executed node(s) succeeded).</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Overall result</div><div class="kv-val">succeeded</div></div><div class="kv-item"><div class="kv-key">Nodes executed</div><div class="kv-val">5</div></div><div class="kv-item"><div class="kv-key">Nodes succeeded</div><div class="kv-val">5</div></div><div class="kv-item"><div class="kv-key">Nodes failed</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Nodes skipped</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Total tokens in</div><div class="kv-val">1364</div></div><div class="kv-item"><div class="kv-key">Total tokens out</div><div class="kv-val">2321</div></div><div class="kv-item"><div class="kv-key">Total cost usd</div><div class="kv-val">0.001297</div></div><div class="kv-item"><div class="kv-key">Duration</div><div class="kv-val">30.83s</div></div></div></section>
+<section class="card"><h2>Meeting Summary &amp; Key Discussion Points</h2><p class="muted">The team reviewed Q4 roadmap, API latency targets, and client deliverables. Redis cluster upgrade approval is pending, with budget approval confirmed. Action items include finalizing a security migration checklist and updating the billing escalation schedule.</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Meeting title</div><div class="kv-val">Sprint Architecture &amp; Redis Migration</div></div><div class="kv-item"><div class="kv-key">Meeting date</div><div class="kv-val">2026-12-19</div></div><div class="kv-item"><div class="kv-key">Participants</div><div class="kv-val">Elena Rostova, Marcus Chen, Sophia Williams</div></div><div class="kv-item"><div class="kv-key">Executive summary</div><div class="kv-val">The team reviewed Q4 roadmap, API latency targets, and client deliverables. Redis cluster upgrade approval is pending, with budget approval confirmed. Action items include finalizing a security migration checklist and updating the billing escalation schedule.</div></div></div></section>
+<section class="card"><h2>Commitments (Ours vs Contact)</h2><p class="muted">Ours: 0 | Contact: 1</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Our commitments count</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Contact commitments count</div><div class="kv-val">1</div></div><div class="kv-item"><div class="kv-key">Unattributed commitments count</div><div class="kv-val">0</div></div><div class="kv-item"><div class="kv-key">Our commitments</div><div class="kv-val">None</div></div><div class="kv-item"><div class="kv-key">Contact commitments</div><div class="kv-val">id: 81a048d6-a982-49e1-ae42-f9c69267d084; owner: Sophia Williams; action: Sign off on Redis budget approval in finance portal; reason: Unavailable; source: current_conversation; status: waiting; due_date: 2026-12-19; owner_type: contact; provenance: _omitted_keys: 3; action_type: contact_commitment; approval_id: 81a048d6-a982-49e1-ae42-f9c69267d084; source_date: 2026-12-19; source_title: Sprint A…</div></div></div><div class="table-wrap"><table><thead><tr><th>Party</th><th>Id</th><th>Owner</th><th>Action</th><th>Reason</th><th>Source</th><th>Status</th><th>Due date</th></tr></thead><tbody><tr><td>Contact</td><td>81a048d6-a982-49e1-ae42-f9c69267d084</td><td>Sophia Williams</td><td>Sign off on Redis budget approval in finance portal</td><td>Unavailable</td><td>current_conversation</td><td>waiting</td><td>2026-12-19</td></tr></tbody></table></div></section>
+<section class="card"><h2>Action Items, Owners &amp; Deadlines</h2><p class="muted">2 action item(s) recorded.</p><div class="table-wrap"><table><thead><tr><th>Id</th><th>Owner</th><th>Action</th><th>Reason</th><th>Source</th><th>Status</th><th>Due date</th><th>Owner type</th></tr></thead><tbody><tr><td>d5323813-cdc8-42e4-badb-a30bef987160</td><td>Unavailable</td><td>Obtain approval for the Redis cluster upgrade before Friday to avoid delays in meeting SLA targets.</td><td>Ensures the performance improvements from the caching layer can be fully realized without risking SLA breaches.</td><td>current_conversation</td><td>suggested</td><td>Unavailable</td><td>internal</td></tr><tr><td>fcc599af-fe93-4a51-a1f7-b3c41c5d3329</td><td>Unavailable</td><td>Confirm completion of the security migration checklist to maintain compliance and reduce security risks.</td><td>Completing the checklist mitigates potential security vulnerabilities that could impact client deliverables.</td><td>current_conversation</td><td>suggested</td><td>Unavailable</td><td>internal</td></tr></tbody></table></div></section>
+<section class="card"><h2>Draft Follow-up Communication</h2><p class="muted">Follow-up draft staged (approval status: awaiting_review).</p><div class="kv-grid"><div class="kv-item"><div class="kv-key">Draft content</div><div class="kv-val">Subject: Follow-up on Sprint Architecture &amp; Redis Migration Meeting
+
+Hi Elena, Marcus, and Sophia,
+
+Thank you for the productive discussion on the Sprint Architecture &amp; Redis Migration. We appreciate your confirmation that the Redis budget approval is now approved in the finance portal, and we acknowledge the due date of Dec 19, 2026 for your sign…</div></div><div class="kv-item"><div class="kv-key">Approval status</div><div class="kv-val">awaiting_review</div></div><div class="kv-item"><div class="kv-key">Approval id</div><div class="kv-val">b4a2e837-60e7-41c4-8444-ba02c206a5aa</div></div><div class="kv-item"><div class="kv-key">Draft details</div><div class="kv-val">body: Hi Elena, Marcus, and Sophia,
+
+Thank you for the productive discussion on the Sprint Architecture &amp; Redis Migration. We appreciate your confirmation that the Redis budget approval is now approved in…; subject: Follow-up on Sprint Architecture &amp; Redis Migration Meeting; contact_id: 6219511e-f8f4-4669-99a0-195edc1fe74d; model_used: groq/openai/gpt-oss-20b; provenance: contact_name: Elena Rostova, Marcus Chen, Sophia Williams; ai_suggestions: _omitted_keys: 17, _omitted_keys: 17; our_commitments: None; contact_commitments: _omitted_keys: 17; workflow_instance_id: 2f20cb83-4272-4ac7-8fbc-ca6647d874dc; workflow_key: meeting_intelligence_followup; _truncated_keys: 13</div></div></div></section>
+    <footer class="footer">
+      Generated by SMBFlow Automated Execution Reporting &middot; Report Kind: final &middot; Generated At: 2026-12-19T06:59:51.271231
+    </footer>
+  </div>
+</body>
+</html>
