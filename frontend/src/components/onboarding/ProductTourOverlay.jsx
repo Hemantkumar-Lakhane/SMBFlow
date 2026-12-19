@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { useLocation } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { useTour } from '../../contexts/TourContext'
@@ -17,6 +18,9 @@ function findVisibleElement(selector) {
     if (
       rect.width > 0 &&
       rect.height > 0 &&
+      rect.right > 4 &&
+      rect.bottom > 4 &&
+      rect.left < window.innerWidth &&
       style.display !== 'none' &&
       style.visibility !== 'hidden' &&
       style.opacity !== '0'
@@ -120,6 +124,7 @@ function computeTooltipLayout(targetRect, tooltipSize, preferredPlacement) {
 }
 
 export function ProductTourOverlay() {
+  const location = useLocation()
   const {
     status,
     currentStep,
@@ -174,9 +179,12 @@ export function ProductTourOverlay() {
 
     const resolve = () => {
       if (cancelled) return
-      const el =
-        findVisibleElement(currentStep.target) ||
-        (currentStep.fallbackTarget ? findVisibleElement(currentStep.fallbackTarget) : null)
+      const primaryEl = findVisibleElement(currentStep.target)
+      const fallbackEl =
+        !primaryEl && attempts >= 15 && currentStep.fallbackTarget
+          ? findVisibleElement(currentStep.fallbackTarget)
+          : null
+      const el = primaryEl || fallbackEl
 
       if (el) {
         setTargetEl(el)
@@ -198,7 +206,7 @@ export function ProductTourOverlay() {
       }
 
       attempts += 1
-      if (attempts < 25) {
+      if (attempts < 30) {
         rafId = requestAnimationFrame(resolve)
       } else {
         setTargetEl(null)
@@ -215,7 +223,7 @@ export function ProductTourOverlay() {
       clearTimeout(settleTimer)
       if (rafId) cancelAnimationFrame(rafId)
     }
-  }, [isActive, currentStep, shouldReduceMotion, measureTarget])
+  }, [isActive, currentStep, location.pathname, shouldReduceMotion, measureTarget])
 
   // Track resize, scroll, and target size changes
   useEffect(() => {
