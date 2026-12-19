@@ -912,7 +912,7 @@ class ReportDeliveryService:
                         message_id=job.message_id,
                     )
 
-                # Phase B: Ensure structured report and rendered PDF exist cleanly
+                # Phase B: Ensure structured report exists; render & verify PDF unless workflow uses text-only digest
                 gen_res = await self.report_service.generate_report(
                     db,
                     instance_id,
@@ -920,22 +920,42 @@ class ReportDeliveryService:
                     report_cycle=report_cycle,
                     persist=True,
                 )
-                bundle = await self.report_service.get_report_with_artifacts(
-                    db, instance_id, job.organization_id, report_cycle=report_cycle
+                is_text_only_email = (
+                    gen_res.report.metadata.workflow_key == "email_summarizer"
+                    or gen_res.rendered.template_id == "email_summarizer"
                 )
-                if "pdf" not in bundle.artifacts:
-                    try:
-                        bundle = await self.report_service.render_and_store_report(
-                            db,
-                            instance_id,
-                            job.organization_id,
-                            report_cycle=report_cycle,
-                            formats=["pdf", "html", "txt"],
-                            storage=self.storage,
-                            rendering_service=self.rendering_service,
-                            raise_on_failure=False,
-                        )
-                    except ReportRenderingOwnershipError as own_exc:
+
+                pdf_bytes: Optional[bytes] = None
+                if not is_text_only_email:
+                    bundle = await self.report_service.get_report_with_artifacts(
+                        db, instance_id, job.organization_id, report_cycle=report_cycle
+                    )
+                    if "pdf" not in bundle.artifacts:
+                        try:
+                            bundle = await self.report_service.render_and_store_report(
+                                db,
+                                instance_id,
+                                job.organization_id,
+                                report_cycle=report_cycle,
+                                formats=["pdf", "html", "txt"],
+                                storage=self.storage,
+                                rendering_service=self.rendering_service,
+                                raise_on_failure=False,
+                            )
+                        except ReportRenderingOwnershipError as own_exc:
+                            return await self._schedule_or_fail(
+                                db,
+                                job=job,
+                                report_id=report_row.id,
+                                worker_id=eff_worker_id,
+                                attempt_started_at=attempt_started_at,
+                                recipient=clean_recipient,
+                                retryable=True,
+                                error_category="rendering_ownership_conflict",
+                                error_message=sanitize_error_message(own_exc),
+                            )
+
+                    if "pdf" not in bundle.artifacts:
                         return await self._schedule_or_fail(
                             db,
                             job=job,
@@ -943,72 +963,59 @@ class ReportDeliveryService:
                             worker_id=eff_worker_id,
                             attempt_started_at=attempt_started_at,
                             recipient=clean_recipient,
-                            retryable=True,
-                            error_category="rendering_ownership_conflict",
-                            error_message=sanitize_error_message(own_exc),
+                            retryable=False,
+                            error_category="missing_pdf",
+                            error_message="Required PDF report artifact could not be rendered for email attachment.",
                         )
 
-                if "pdf" not in bundle.artifacts:
-                    return await self._schedule_or_fail(
+                    # Verify SHA-256 checksum & read PDF bytes before attaching
+                    integrity = await self.report_service.verify_report_artifact_integrity(
                         db,
-                        job=job,
-                        report_id=report_row.id,
-                        worker_id=eff_worker_id,
-                        attempt_started_at=attempt_started_at,
-                        recipient=clean_recipient,
-                        retryable=False,
-                        error_category="missing_pdf",
-                        error_message="Required PDF report artifact could not be rendered for email attachment.",
+                        instance_id,
+                        job.organization_id,
+                        "pdf",
+                        report_cycle=report_cycle,
+                        storage=self.storage,
+                    )
+                    if not integrity.verified:
+                        category = "checksum_mismatch" if integrity.status == "mismatch" else "missing_pdf"
+                        return await self._schedule_or_fail(
+                            db,
+                            job=job,
+                            report_id=report_row.id,
+                            worker_id=eff_worker_id,
+                            attempt_started_at=attempt_started_at,
+                            recipient=clean_recipient,
+                            retryable=False,
+                            error_category=category,
+                            error_message=sanitize_error_message(integrity.message),
+                        )
+
+                    pdf_bytes, _ = await self.report_service.get_report_artifact_bytes(
+                        db,
+                        instance_id,
+                        job.organization_id,
+                        "pdf",
+                        report_cycle=report_cycle,
+                        storage=self.storage,
+                        verify_integrity=True,
                     )
 
-                # Verify SHA-256 checksum & read PDF bytes before attaching
-                integrity = await self.report_service.verify_report_artifact_integrity(
-                    db,
-                    instance_id,
-                    job.organization_id,
-                    "pdf",
-                    report_cycle=report_cycle,
-                    storage=self.storage,
-                )
-                if not integrity.verified:
-                    category = "checksum_mismatch" if integrity.status == "mismatch" else "missing_pdf"
-                    return await self._schedule_or_fail(
-                        db,
-                        job=job,
-                        report_id=report_row.id,
-                        worker_id=eff_worker_id,
-                        attempt_started_at=attempt_started_at,
-                        recipient=clean_recipient,
-                        retryable=False,
-                        error_category=category,
-                        error_message=sanitize_error_message(integrity.message),
-                    )
-
-                pdf_bytes, _ = await self.report_service.get_report_artifact_bytes(
-                    db,
-                    instance_id,
-                    job.organization_id,
-                    "pdf",
-                    report_cycle=report_cycle,
-                    storage=self.storage,
-                    verify_integrity=True,
-                )
-
-                if len(pdf_bytes) > self.config.max_attachment_bytes:
-                    return await self._schedule_or_fail(
-                        db,
-                        job=job,
-                        report_id=report_row.id,
-                        worker_id=eff_worker_id,
-                        attempt_started_at=attempt_started_at,
-                        recipient=clean_recipient,
-                        retryable=False,
-                        error_category="attachment_too_large",
-                        error_message=(
-                            f"PDF attachment ({len(pdf_bytes)} bytes) exceeds AER_MAX_ATTACHMENT_BYTES "
-                            f"({self.config.max_attachment_bytes} bytes)."
-                        ),
-                    )
+                    if len(pdf_bytes) > self.config.max_attachment_bytes:
+                        return await self._schedule_or_fail(
+                            db,
+                            job=job,
+                            report_id=report_row.id,
+                            worker_id=eff_worker_id,
+                            attempt_started_at=attempt_started_at,
+                            recipient=clean_recipient,
+                            retryable=False,
+                            error_category="attachment_too_large",
+                            error_message=(
+                                f"PDF attachment ({len(pdf_bytes)} bytes) exceeds AER_MAX_ATTACHMENT_BYTES "
+                                f"({self.config.max_attachment_bytes} bytes)."
+                            ),
+                        )
 
                 msg = build_report_email_message(
                     sender_email=self.config.smtp_from,
@@ -1017,6 +1024,7 @@ class ReportDeliveryService:
                     report=gen_res.report,
                     structured=gen_res.rendered,
                     pdf_bytes=pdf_bytes,
+                    text_only=is_text_only_email,
                 )
 
                 # Re-verify ownership right before exiting transaction to touch SMTP

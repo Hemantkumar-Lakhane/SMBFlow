@@ -328,11 +328,20 @@ async def test_interactive_mi_finalizes_and_enqueues_aer_without_approval(mi_sql
         assert reports[0].recipient_email == "initiator@acme-ops.com"
         assert jobs[0].status == "queued"
 
-        # Verify normalized report + MeetingIntelligenceReportTemplate includes the draft & awaiting_review
+        # Verify normalized report + MeetingIntelligenceReportTemplate includes only structured
+        # summary + commitments/actions/draft (omitting node_breakdown, errors, approvals/audit, metadata)
         normalized = await ReportBuilder().build(verify_db, inst.id, org.id, report_id=reports[0].id)
         rendered = MeetingIntelligenceReportTemplate().render(normalized)
+        section_ids = [s.id for s in rendered.sections]
+        assert section_ids == [
+            "workflow_identification",
+            "execution_summary",
+            "meeting_summary_and_points",
+            "commitments_ours_vs_contact",
+            "action_items",
+            "followup_draft",
+        ]
         sections = {s.id: s for s in rendered.sections}
-        assert "followup_draft" in sections
         assert sections["followup_draft"].fields.get("approval_status") == "awaiting_review"
         assert "Enterprise Pilot Alignment" in str(sections["followup_draft"].fields.get("draft_content", ""))
 

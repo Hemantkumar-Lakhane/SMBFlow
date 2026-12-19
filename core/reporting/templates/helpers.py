@@ -109,11 +109,12 @@ def build_specialized_report(
     report_label: str | None = None,
     extra_metadata: dict[str, Any] | None = None,
     extra_snapshot: dict[str, Any] | None = None,
+    include_trailing_sections: bool = True,
 ) -> RenderedReportContent:
     """
     Assemble a complete structured report by combining baseline generic sections
-    (workflow identification + execution summary + domain sections + node breakdown
-    + errors + approvals/evidence + initiator metadata).
+    (workflow identification + execution summary + domain sections + optional trailing
+    node breakdown / errors / approvals & evidence / initiator metadata).
     """
     generic_rendered = GenericReportTemplate().render(report)
     base_by_id = {sec.id: sec for sec in generic_rendered.sections}
@@ -125,9 +126,10 @@ def build_specialized_report(
 
     ordered_sections.extend(sec for sec in specific_sections if sec is not None)
 
-    for sec_id in ("node_breakdown", "errors_and_failures", "approvals_and_evidence", "initiator_and_metadata"):
-        if sec_id in base_by_id:
-            ordered_sections.append(base_by_id[sec_id])
+    if include_trailing_sections:
+        for sec_id in ("node_breakdown", "errors_and_failures", "approvals_and_evidence", "initiator_and_metadata"):
+            if sec_id in base_by_id:
+                ordered_sections.append(base_by_id[sec_id])
 
     snapshot = template.build_summary_snapshot(report)
     if report.metadata.report_id:

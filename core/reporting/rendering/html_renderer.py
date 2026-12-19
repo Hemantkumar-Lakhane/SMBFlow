@@ -17,6 +17,7 @@ from core.reporting.rendering.base import (
     format_duration_display,
     format_label,
     format_scalar,
+    safe_http_url,
 )
 from core.reporting.sanitizer import redact_string
 from core.reporting.schemas import (
@@ -227,12 +228,25 @@ class HTMLReportRenderer(BaseDocumentRenderer):
 
         fields_html = ""
         if section.fields:
-            kv_items = "".join(
-                f'<div class="kv-item"><div class="kv-key">{_esc_raw(format_label(k))}</div>'
-                f'<div class="kv-val">{_esc(v)}</div></div>'
-                for k, v in section.fields.items()
-            )
-            fields_html = f'<div class="kv-grid">{kv_items}</div>'
+            kv_parts: list[str] = []
+            for k, v in section.fields.items():
+                if k in ("view_all_url", "view_more_url"):
+                    safe_link = safe_http_url(v)
+                    if safe_link:
+                        val_html = (
+                            f'<a href="{html.escape(safe_link, quote=True)}" '
+                            f'style="color:#1d4ed8;font-weight:600;text-decoration:none;">'
+                            f'More &rarr; View All Categorized Mails</a>'
+                        )
+                    else:
+                        val_html = _esc(v)
+                else:
+                    val_html = _esc(v)
+                kv_parts.append(
+                    f'<div class="kv-item"><div class="kv-key">{_esc_raw(format_label(k))}</div>'
+                    f'<div class="kv-val">{val_html}</div></div>'
+                )
+            fields_html = f'<div class="kv-grid">{"".join(kv_parts)}</div>'
 
         items_html = ""
         if section.items:

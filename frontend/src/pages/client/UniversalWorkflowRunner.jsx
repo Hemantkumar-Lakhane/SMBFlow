@@ -2469,9 +2469,10 @@ export default function UniversalWorkflowRunner() {
     }
   }, [searchParams, api, loadConnections])
 
-  // Pre-load trigger emails on mount for email summarizer
+  // Pre-load trigger emails on mount for email summarizer (skip when loading a specific ?run_id)
   useEffect(() => {
-    if (isEmailSummarizer && !executionResult) {
+    const requestedRunId = searchParams.get('run_id') || searchParams.get('instance_id')
+    if (isEmailSummarizer && !executionResult && !requestedRunId) {
       api.get('/workflows/email_summarizer/trigger-info?scope=inbox&batch_size=20&date_range=all')
         .then(res => {
           const rawMessages = res?.preview_messages || []
@@ -2517,7 +2518,7 @@ export default function UniversalWorkflowRunner() {
         })
         .catch(() => {})
     }
-  }, [isEmailSummarizer, executionResult, api, user?.email, user?.full_name])
+  }, [isEmailSummarizer, executionResult, api, user?.email, user?.full_name, searchParams])
 
   const BUILTIN_SYSTEM_TOOLS = useMemo(() => new Set([
     'claude', 'openai', 'gemini', 'postgres', 'webhook', 'switch', 'spec', 'imagerouter', 'multichannel', 'lead_ingest'
@@ -3405,7 +3406,7 @@ export default function UniversalWorkflowRunner() {
 
   // ── Load specific execution run when run_id / instance_id is passed in URL ──
   const queryRunId = searchParams.get('run_id') || searchParams.get('instance_id')
-  const deepRunId = queryRunId || (runId && runId !== 'product_launch_sprint' && runId !== 'product_launch' && runId !== 'meeting_intelligence_followup' && runId !== 'meeting_intelligence' ? runId : null)
+  const deepRunId = queryRunId || (runId && runId !== 'product_launch_sprint' && runId !== 'product_launch' && runId !== 'meeting_intelligence_followup' && runId !== 'meeting_intelligence' && runId !== 'email_summarizer' ? runId : null)
 
   useEffect(() => {
     if (!deepRunId) return
@@ -3447,8 +3448,37 @@ export default function UniversalWorkflowRunner() {
         if (matched) handleSelectRun(matched, true)
         else setExecutionResult(null)
       })
+    } else if (isEmailSummarizer) {
+      api.get(`/workflows/email_summarizer/runs/${encodeURIComponent(deepRunId)}`).then(remoteRun => {
+        if (remoteRun && remoteRun.instance_id) {
+          const restoredEmails = Array.isArray(remoteRun.emails) ? remoteRun.emails : []
+          const fullRun = {
+            ...(matched || {}),
+            runId: remoteRun.instance_id,
+            instance_id: remoteRun.instance_id,
+            timestamp: remoteRun.completed_at || remoteRun.started_at || new Date().toISOString(),
+            isEmailSummarizer: true,
+            isLiveGmail: true,
+            connectedEmail: remoteRun.connected_email || user?.email || 'Gmail',
+            workflowTitle: 'Email Inbox Triage & Summary',
+            objective: `Inbox Triage (${remoteRun.connected_email || user?.email || 'Gmail'})`,
+            kpis: {
+              scannedCount: remoteRun.emails_processed ?? restoredEmails.length,
+              urgentCount: remoteRun.high_priority_count || 0,
+              draftsReadyCount: remoteRun.drafted_replies_count || 0,
+              timeSavedMinutes: Math.max(15, Math.round(restoredEmails.length * 8)),
+            },
+            executiveBriefing: remoteRun.executive_summary || '',
+            emails: restoredEmails,
+          }
+          handleSelectRun(fullRun, true)
+        }
+      }).catch(err => {
+        console.warn('Could not fetch email_summarizer run by deepRunId:', err)
+        if (matched) handleSelectRun(matched, true)
+      })
     }
-  }, [deepRunId, isProductLaunch, workflow.key])
+  }, [deepRunId, isProductLaunch, isEmailSummarizer, workflow.key])
 
   // Restore history & cache on mount or target workflow change
   useEffect(() => {
@@ -4517,6 +4547,8 @@ export default function UniversalWorkflowRunner() {
 
     // ── Dedicated Real-Time Execution for Email Inbox Triage ──────────────────
     if (workflow.key === 'email_summarizer' || isEmailSummarizer) {
+      const execStartMs = Date.now()
+      const execStartedAtIso = new Date(execStartMs).toISOString()
       let instanceId = `run_${Math.random().toString(36).substring(2, 10)}`
       try {
         // Step 1: Fetch Emails
@@ -4702,6 +4734,25 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         const urgentCount = realEmails.filter(e => e.priority === 'urgent' || e.priority === 'high').length
         const draftsCount = realEmails.filter(e => Boolean(e.draftReply)).length
         const connectedEmailAddr = triggerInfo?.connected_email || connections.find(c => c.tool_name === 'gmail' || c.tool_name === 'google_workspace')?.config?.connected_email || user?.email || 'Gmail'
+        const executiveBriefingText = `Inbox triage completed for ${connectedEmailAddr}. Scanned ${realEmails.length} thread(s); flagged ${urgentCount} urgent escalation(s) with ${draftsCount} AI draft response(s) staged for 1-click review.`
+
+        try {
+          const persistRes = await api.post('/workflows/email_summarizer/complete', {
+            emails: realEmails,
+            connected_email: connectedEmailAddr,
+            scope,
+            date_range: dateRange,
+            batch_size: batchSize,
+            started_at: execStartedAtIso,
+            duration_ms: Date.now() - execStartMs,
+            executive_summary: executiveBriefingText,
+          })
+          if (persistRes?.instance_id) {
+            instanceId = persistRes.instance_id
+          }
+        } catch (persistErr) {
+          console.warn('Email triage backend persistence notice:', persistErr)
+        }
 
         const liveDeliverable = {
           runId: instanceId,
@@ -4717,7 +4768,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             draftsReadyCount: draftsCount,
             timeSavedMinutes: Math.max(15, Math.round(realEmails.length * 8)),
           },
-          executiveBriefing: `Inbox triage completed for ${connectedEmailAddr}. Scanned ${realEmails.length} thread(s); flagged ${urgentCount} urgent escalation(s) with ${draftsCount} AI draft response(s) staged for 1-click review.`,
+          executiveBriefing: executiveBriefingText,
           emails: realEmails,
         }
 

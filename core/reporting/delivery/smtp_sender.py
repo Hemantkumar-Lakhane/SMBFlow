@@ -10,13 +10,14 @@ import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import parseaddr
-from typing import Optional
+from typing import Any, Optional
 
 from api.auth import is_synthetic_email
 from core.reporting.delivery.config import AERDeliveryConfig
 from core.reporting.rendering.base import (
     format_duration_display,
     format_scalar,
+    safe_http_url,
     sanitize_error_message,
     strip_xml_control_chars,
 )
@@ -127,7 +128,8 @@ def build_report_email_message(
     message_id: str,
     report: NormalizedExecutionReport,
     structured: RenderedReportContent,
-    pdf_bytes: bytes,
+    pdf_bytes: Optional[bytes] = None,
+    text_only: bool = False,
 ) -> EmailMessage:
     """
     Build a MIME-compliant multipart/alternative + PDF attachment message strictly from
@@ -137,6 +139,7 @@ def build_report_email_message(
     summary = report.summary
     status_label = str(meta.execution_status or "completed").strip().upper()
     duration_str = format_duration_display(meta.total_duration_ms, meta.total_duration_seconds)
+    started_str = format_scalar(meta.started_at)
     completed_str = format_scalar(meta.completed_at)
     short_ref = str(meta.instance_id)[:8]
 
@@ -148,23 +151,54 @@ def build_report_email_message(
     concise = redact_string(strip_xml_control_chars(str(summary.concise_summary or "Execution completed.")))
     attachment_name = safe_pdf_attachment_filename(meta.workflow_key, meta.instance_id)
 
+    raw_top_categories = structured.metadata.get("top_categories")
+    top_categories: list[dict[str, Any]] = []
+    if isinstance(raw_top_categories, list):
+        for entry in raw_top_categories[:3]:
+            if isinstance(entry, dict) and entry.get("category"):
+                top_categories.append(
+                    {
+                        "category": redact_string(strip_xml_control_chars(str(entry.get("category")))),
+                        "count": entry.get("count", 0),
+                        "samples": [
+                            redact_string(strip_xml_control_chars(str(s)))
+                            for s in (entry.get("samples") or [])[:2]
+                            if s
+                        ],
+                    }
+                )
+    total_categories = int(structured.metadata.get("total_categories") or len(top_categories) or 0)
+    view_more_url = safe_http_url(structured.metadata.get("view_more_url"))
+
+    is_no_attachment = bool(text_only or pdf_bytes is None or meta.workflow_key == "email_summarizer" or structured.template_id == "email_summarizer")
     text_lines = [
-        "SMBFlow Automated Execution Report",
+        "SMBFlow Email Categorization Summary" if is_no_attachment else "SMBFlow Automated Execution Report",
         "=" * 50,
-        f"Workflow         : {safe_wf_name} ({meta.workflow_key})",
-        f"Status           : {status_label} ({structured.report_kind})",
-        f"Execution Ref    : {short_ref} (Instance {meta.instance_id})",
-        f"Report Cycle     : {meta.report_cycle}",
-        f"Completed At     : {completed_str}",
-        f"Duration         : {duration_str}",
-        f"Nodes Executed   : {summary.nodes_executed} (Succeeded: {summary.nodes_succeeded}, Failed: {summary.nodes_failed}, Skipped: {summary.nodes_skipped})",
+        "Workflow Identification",
+        f"  Workflow         : {safe_wf_name} ({meta.workflow_key})",
+        f"  Status           : {status_label} ({structured.report_kind})",
+        f"  Instance ID      : {meta.instance_id}",
+        f"  Report Cycle     : {meta.report_cycle}",
+        f"  Created At       : {started_str}",
+        f"  Completed At     : {completed_str}",
+        f"  Duration         : {duration_str}",
+        f"  Nodes Executed   : {summary.nodes_executed} (Succeeded: {summary.nodes_succeeded}, Failed: {summary.nodes_failed}, Skipped: {summary.nodes_skipped})",
         "",
         "Executive Summary",
         "-" * 50,
         concise,
-        "",
-        f"Attachment: {attachment_name} (PDF report attached).",
     ]
+    if top_categories:
+        text_lines.extend(["", "Top Email Categories", "-" * 50])
+        for cat in top_categories:
+            sample_txt = f" | Samples: {'; '.join(cat['samples'])}" if cat["samples"] else ""
+            text_lines.append(f"- {cat['category']} ({cat['count']} mail(s)){sample_txt}")
+        if total_categories > len(top_categories):
+            text_lines.append(f"... +{total_categories - len(top_categories)} more category(ies) (showing top {len(top_categories)} of {total_categories})")
+    if view_more_url:
+        text_lines.extend(["", f"More (View all categorized mails): {view_more_url}"])
+    if pdf_bytes is not None and not is_no_attachment:
+        text_lines.extend(["", f"Attachment: {attachment_name} (PDF report attached)."])
     plain_body = "\n".join(text_lines)
 
     status_colors = {
@@ -175,6 +209,64 @@ def build_report_email_message(
     bg_col, fg_col = status_colors.get(status_label, ("#e2e8f0", "#1e293b"))
 
     esc = lambda v: html.escape(str(v or ""), quote=True)
+    categories_html = ""
+    if top_categories:
+        cat_rows = []
+        for cat in top_categories:
+            samples_html = (
+                '<div style="color:#475569;font-size:12px;margin-top:3px;">'
+                + esc(" • ".join(cat["samples"]))
+                + "</div>"
+                if cat["samples"]
+                else ""
+            )
+            cat_rows.append(
+                f'<tr>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">'
+                f'<strong style="color:#0f172a;">{esc(cat["category"])}</strong>{samples_html}'
+                f'</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;width:120px;white-space:nowrap;">'
+                f'<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;">{esc(cat["count"])} mail(s)</span>'
+                f'</td>'
+                f'</tr>'
+            )
+        extra_note = (
+            f'<p style="margin:8px 0 0;color:#475569;font-size:12px;">Showing top {len(top_categories)} of {total_categories} categories.</p>'
+            if total_categories > len(top_categories)
+            else ""
+        )
+        categories_html = f"""
+      <div style="margin-bottom:20px;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#475569;margin-bottom:8px;">Top Email Categories</div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #e2e8f0;border-radius:8px;background:#ffffff;">
+          {"".join(cat_rows)}
+        </table>
+        {extra_note}
+      </div>"""
+
+    more_cta_html = (
+        f"""
+      <div style="margin:20px 0 6px;">
+        <a href="{esc(view_more_url)}" style="display:inline-block;padding:11px 20px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:600;">
+          More &rarr; View All Categorized Mails
+        </a>
+      </div>"""
+        if view_more_url
+        else ""
+    )
+
+    subtitle_html = (
+        "Email Categorization Summary"
+        if is_no_attachment
+        else f"Automated Execution Report &middot; {esc(structured.report_kind.title())}"
+    )
+    footer_html = (
+        f'<p style="margin:18px 0 0;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;padding-top:12px;">'
+        f'The full PDF execution report is attached as <strong>{esc(attachment_name)}</strong>.</p>'
+        if (pdf_bytes is not None and not is_no_attachment)
+        else '<p style="margin:18px 0 0;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;padding-top:12px;">Sent automatically by SMBFlow Email Summarizer.</p>'
+    )
+
     html_body = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -182,58 +274,69 @@ def build_report_email_message(
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{esc(subject)}</title>
 </head>
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;font-size:14px;line-height:1.5;">
-  <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-top:4px solid #1d4ed8;border-radius:8px;padding:24px;">
-    <div style="margin-bottom:16px;">
+<body style="margin:0;padding:28px 16px;background-color:#eef2ff;background:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;font-size:14px;line-height:1.55;">
+  <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.06);">
+    <div style="background-color:#1e3a8a;background:linear-gradient(135deg,#1e3a8a 0%,#1d4ed8 100%);padding:22px 24px;color:#ffffff;">
       <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:{bg_col};color:{fg_col};letter-spacing:0.04em;">{esc(status_label)}</span>
-      <h1 style="margin:10px 0 4px;font-size:20px;color:#0f172a;">{esc(safe_wf_name)}</h1>
-      <p style="margin:0;color:#475569;font-size:13px;">Automated Execution Report &middot; {esc(structured.report_kind.title())}</p>
+      <h1 style="margin:10px 0 4px;font-size:20px;color:#ffffff;font-weight:700;">{esc(safe_wf_name)}</h1>
+      <p style="margin:0;color:#dbeafe;font-size:13px;">{subtitle_html}</p>
     </div>
 
-    <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:13px;">
-      <tr>
-        <td style="padding:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;width:160px;"><strong>Execution Reference</strong></td>
-        <td style="padding:8px;border:1px solid #e2e8f0;">{esc(short_ref)} ({esc(meta.instance_id)})</td>
-      </tr>
-      <tr>
-        <td style="padding:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Completed At</strong></td>
-        <td style="padding:8px;border:1px solid #e2e8f0;">{esc(completed_str)}</td>
-      </tr>
-      <tr>
-        <td style="padding:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Duration</strong></td>
-        <td style="padding:8px;border:1px solid #e2e8f0;">{esc(duration_str)}</td>
-      </tr>
-      <tr>
-        <td style="padding:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Nodes Summary</strong></td>
-        <td style="padding:8px;border:1px solid #e2e8f0;">Executed: {esc(summary.nodes_executed)} &middot; Succeeded: {esc(summary.nodes_succeeded)} &middot; Failed: {esc(summary.nodes_failed)} &middot; Skipped: {esc(summary.nodes_skipped)}</td>
-      </tr>
-    </table>
+    <div style="padding:22px 24px;">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#475569;margin:0 0 8px;">Workflow Identification</div>
+      <table style="width:100%;border-collapse:collapse;margin:0 0 18px;font-size:13px;border:1px solid #e2e8f0;">
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#475569;width:155px;"><strong>Workflow</strong></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{esc(safe_wf_name)} ({esc(meta.workflow_key)})</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Instance ID</strong></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;">{esc(meta.instance_id)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Created At</strong></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{esc(started_str)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Completed At</strong></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{esc(completed_str)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc;color:#475569;"><strong>Duration</strong></td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;">{esc(duration_str)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 12px;background:#f8fafc;color:#475569;"><strong>Nodes Summary</strong></td>
+          <td style="padding:8px 12px;">Executed: {esc(summary.nodes_executed)} &middot; Succeeded: {esc(summary.nodes_succeeded)} &middot; Failed: {esc(summary.nodes_failed)} &middot; Skipped: {esc(summary.nodes_skipped)}</td>
+        </tr>
+      </table>
 
-    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:14px 16px;margin-bottom:16px;">
-      <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#475569;margin-bottom:6px;">Summary</div>
-      <p style="margin:0;color:#0f172a;white-space:pre-wrap;">{esc(concise)}</p>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #1d4ed8;border-radius:6px;padding:14px 16px;margin-bottom:18px;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#475569;margin-bottom:6px;">Executive Summary</div>
+        <p style="margin:0;color:#0f172a;white-space:pre-wrap;">{esc(concise)}</p>
+      </div>
+      {categories_html}
+      {more_cta_html}
+      {footer_html}
     </div>
-
-    <p style="margin:0;color:#475569;font-size:12.5px;">
-      The full PDF execution report is attached as <strong>{esc(attachment_name)}</strong>.
-    </p>
   </div>
 </body>
 </html>"""
 
     msg = EmailMessage()
-    msg["Subject"] = subject
+    msg["Subject"] = f"[SMBFlow] {safe_wf_name} ({status_label})" if is_no_attachment else subject
     msg["From"] = sender_email
     msg["To"] = recipient_email
     msg["Message-ID"] = message_id
     msg.set_content(plain_body)
     msg.add_alternative(html_body, subtype="html")
-    msg.add_attachment(
-        pdf_bytes,
-        maintype="application",
-        subtype="pdf",
-        filename=attachment_name,
-    )
+    if pdf_bytes is not None and not is_no_attachment:
+        msg.add_attachment(
+            pdf_bytes,
+            maintype="application",
+            subtype="pdf",
+            filename=attachment_name,
+        )
     return msg
 
 

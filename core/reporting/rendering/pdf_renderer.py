@@ -38,6 +38,7 @@ from core.reporting.rendering.base import (
     format_duration_display,
     format_label,
     format_scalar,
+    safe_http_url,
     strip_xml_control_chars,
 )
 from core.reporting.sanitizer import redact_string
@@ -425,6 +426,23 @@ class PDFReportRenderer(BaseDocumentRenderer):
         if section.fields:
             kv_rows: list[list[Any]] = []
             for k, v in section.fields.items():
+                if k in ("view_all_url", "view_more_url"):
+                    safe_link = safe_http_url(v)
+                    if safe_link:
+                        escaped_href = xml_escape(safe_link, {'"': "&quot;"})
+                        kv_rows.append(
+                            [
+                                Paragraph(
+                                    _xml_safe_raw("More", supported_codepoints=supported_codepoints),
+                                    styles["cell_bold"],
+                                ),
+                                Paragraph(
+                                    f'<link href="{escaped_href}" color="#1D4ED8"><u>View All Categorized Mails in Workflow</u></link>',
+                                    styles["cell"],
+                                ),
+                            ]
+                        )
+                        continue
                 scalar_text = strip_xml_control_chars(format_scalar(v, max_len=6000))
                 chunks = _split_text_for_kv_rows(scalar_text, chunk_len=900)
                 for chunk_idx, chunk in enumerate(chunks):

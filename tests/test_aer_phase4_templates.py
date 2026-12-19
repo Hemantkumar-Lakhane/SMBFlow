@@ -176,6 +176,17 @@ def test_meeting_intelligence_template_separates_commitments_without_fabrication
 
     rendered = MeetingIntelligenceReportTemplate().render(report)
     assert rendered.template_id == "meeting_intelligence"
+    section_ids = [s.id for s in rendered.sections]
+    assert section_ids == [
+        "workflow_identification",
+        "execution_summary",
+        "meeting_summary_and_points",
+        "commitments_ours_vs_contact",
+        "action_items",
+        "followup_draft",
+    ]
+    for omitted_id in ("node_breakdown", "errors_and_failures", "approvals_and_evidence", "initiator_and_metadata"):
+        assert omitted_id not in section_ids
     sections = {s.id: s for s in rendered.sections}
 
     assert sections["meeting_summary_and_points"].fields["meeting_title"] == "Q4 Launch Sync"
@@ -465,3 +476,22 @@ async def test_report_service_persists_specialized_template_end_to_end(db_sessio
     section_ids = [s["id"] for s in res.execution_report.summary_json["sections"]]
     assert "case_overview" in section_ids
     assert "itemized_damages_ledger" in section_ids
+    assert "node_breakdown" in section_ids
+
+
+def test_meeting_intelligence_normalizes_participant_dicts_without_total_items():
+    report = _make_report(
+        "meeting_intelligence_followup",
+        "Meeting Intelligence & Follow-up",
+        outcome_summary={
+            "meeting_title": "SOW Negotiation",
+            "participants": [
+                {"name": "Sarah Jenkins", "facts": {"_total_items": 4}},
+                {"name": "Hemantkumar", "needs": {"_total_items": 2}},
+            ],
+            "summary": "Finalized rollout scope.",
+        },
+    )
+    rendered = MeetingIntelligenceReportTemplate().render(report)
+    summary_sec = next(s for s in rendered.sections if s.id == "meeting_summary_and_points")
+    assert summary_sec.fields["participants"] == ["Sarah Jenkins", "Hemantkumar"]

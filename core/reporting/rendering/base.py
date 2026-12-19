@@ -12,6 +12,7 @@ import re
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any, Literal, Optional
+from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field
 
@@ -124,6 +125,20 @@ def format_duration_display(ms: Optional[int], seconds: Optional[float]) -> str:
         return f"{sec:.2f}s"
     mins, rem = divmod(sec, 60.0)
     return f"{int(mins)}m {rem:.1f}s"
+
+
+def safe_http_url(raw_url: Any) -> Optional[str]:
+    """Validate an http/https URL strictly before embedding in HTML/PDF/email links."""
+    candidate = strip_xml_control_chars(str(raw_url or "")).strip()
+    if not candidate:
+        return None
+    try:
+        parsed = urlparse(candidate)
+    except Exception:
+        return None
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return None
+    return candidate
 
 
 class FormatRenderOutput(BaseModel):

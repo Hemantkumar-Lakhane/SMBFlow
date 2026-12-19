@@ -19,7 +19,7 @@ import socket
 import time
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -3237,6 +3237,292 @@ async def perform_email_triage_action(
         raise HTTPException(status_code=500, detail=f"Failed to perform {req.action}: {str(ex)}")
 
     raise HTTPException(status_code=400, detail=f"Unknown or unsupported action '{req.action}'.")
+
+
+class EmailSummarizerCompleteRequest(BaseModel):
+    emails: list[dict[str, Any]] = Field(default_factory=list)
+    connected_email: Optional[str] = None
+    scope: Optional[str] = "inbox"
+    date_range: Optional[str] = "all"
+    batch_size: Optional[int] = 25
+    started_at: Optional[str] = None
+    duration_ms: Optional[int] = None
+    executive_summary: Optional[str] = None
+
+
+def _summarize_email_triage_categories(
+    emails: list[dict[str, Any]],
+) -> tuple[dict[str, int], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compute category counts, top 3 category samples, urgent threads, action items, and drafted replies."""
+    counts: dict[str, int] = {}
+    samples_by_cat: dict[str, list[str]] = {}
+    urgent_threads: list[dict[str, Any]] = []
+    action_items: list[dict[str, Any]] = []
+    drafted_replies: list[dict[str, Any]] = []
+
+    for item in emails:
+        if not isinstance(item, dict):
+            continue
+        cat_raw = str(item.get("category") or item.get("intent") or "General Inbound").strip() or "General Inbound"
+        counts[cat_raw] = counts.get(cat_raw, 0) + 1
+        subj = str(item.get("subject") or "(No Subject)").strip()
+        sender = str(item.get("senderName") or item.get("senderEmail") or item.get("sender") or "Unknown").strip()
+        prio = str(item.get("priority") or "normal").strip().lower()
+
+        if subj:
+            bucket = samples_by_cat.setdefault(cat_raw, [])
+            if subj not in bucket and len(bucket) < 3:
+                bucket.append(subj)
+
+        if prio in ("urgent", "high") and len(urgent_threads) < 10:
+            urgent_threads.append(
+                {
+                    "subject": subj[:140],
+                    "sender": sender[:100],
+                    "category": cat_raw,
+                    "priority": prio,
+                }
+            )
+
+        insight = str(item.get("keyInsight") or "").strip()
+        if insight and len(action_items) < 10:
+            action_items.append({"subject": subj[:120], "category": cat_raw, "summary": insight[:220]})
+
+        draft = str(item.get("draftReply") or "").strip()
+        if draft and len(drafted_replies) < 10:
+            drafted_replies.append({"to": sender[:100], "subject": f"Re: {subj}"[:140], "category": cat_raw})
+
+    ranked_categories = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    category_samples = [
+        {"category": cat, "count": cnt, "sample_subjects": samples_by_cat.get(cat, [])[:2]}
+        for cat, cnt in ranked_categories[:3]
+    ]
+    return counts, category_samples, urgent_threads, action_items, drafted_replies
+
+
+@app.post("/api/v1/workflows/email_summarizer/complete", tags=["Workflows"])
+@app.post("/api/v1/workflows/email-summarizer/complete", tags=["Workflows"])
+async def complete_email_summarizer_execution(
+    req: EmailSummarizerCompleteRequest,
+    current_user: TokenData = Depends(require_any_auth),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Persist a completed interactive Email Summarizer execution, finalize it,
+    and enqueue its AER execution report once for verified initiator delivery.
+    """
+    org_id_raw = current_user.organization_id or current_user.tenant_id
+    if not org_id_raw:
+        raise HTTPException(status_code=403, detail="Organization context is required to record workflow execution.")
+    try:
+        org_uuid = uuid.UUID(str(org_id_raw))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid organization ID.")
+
+    from db.models.core import AgentRunRecord, AuditEvent, WorkflowInstance, utcnow
+
+    init_uid, init_email, init_source = crud.resolve_initiator_identity(
+        current_user=current_user,
+        initiation_source="user",
+    )
+
+    now_dt = datetime.utcnow()
+    started_dt = now_dt
+    if req.started_at:
+        try:
+            parsed_start = datetime.fromisoformat(req.started_at.replace("Z", "+00:00"))
+            started_dt = parsed_start.replace(tzinfo=None)
+        except Exception:
+            started_dt = now_dt
+    elif req.duration_ms and req.duration_ms > 0:
+        started_dt = now_dt - timedelta(milliseconds=int(req.duration_ms))
+
+    # Strip oversized raw email bodies while preserving full categorized metadata for deep-link reload
+    stored_emails: list[dict[str, Any]] = []
+    for idx, raw_e in enumerate(req.emails[:100]):
+        if not isinstance(raw_e, dict):
+            continue
+        clean_e = {k: v for k, v in raw_e.items() if k != "body"}
+        body_val = raw_e.get("body") or raw_e.get("snippet") or ""
+        if body_val:
+            clean_e["snippet"] = str(body_val)[:500]
+        clean_e.setdefault("id", f"email-{idx}")
+        stored_emails.append(clean_e)
+
+    counts, category_samples, urgent_threads, action_items, drafted_replies = _summarize_email_triage_categories(
+        stored_emails
+    )
+    emails_processed = len(stored_emails)
+    high_priority_count = sum(
+        1 for e in stored_emails if str(e.get("priority") or "").lower() in ("urgent", "high")
+    )
+    summary_text = (req.executive_summary or "").strip() or (
+        f"Categorized {emails_processed} email(s) across {len(counts)} category(ies); "
+        f"{high_priority_count} urgent/high-priority item(s)."
+    )
+
+    inst_id = uuid.uuid4()
+    outcome_payload: dict[str, Any] = {
+        "status": "completed",
+        "emails_processed": emails_processed,
+        "high_priority_count": high_priority_count,
+        "drafted_replies_count": len(drafted_replies),
+        "category_counts": counts,
+        "category_samples": category_samples,
+        "summary": summary_text,
+        "urgent_threads": urgent_threads,
+        "action_items": action_items,
+        "drafted_replies": drafted_replies,
+    }
+    context_payload: dict[str, Any] = {
+        "connected_email": req.connected_email,
+        "scope": req.scope or "inbox",
+        "date_range": req.date_range or "all",
+        "batch_size": req.batch_size or 25,
+        "categorized_emails": stored_emails,
+        "category_counts": counts,
+    }
+
+    wf_inst = WorkflowInstance(
+        id=inst_id,
+        organization_id=org_uuid,
+        workflow_name="email_summarizer",
+        status="completed",
+        current_node="persist_results",
+        initiated_by_user_id=init_uid,
+        initiated_by_email=init_email,
+        initiation_source=init_source,
+        trigger_payload={
+            "source": "real_gmail",
+            "scope": req.scope or "inbox",
+            "date_range": req.date_range or "all",
+            "batch_size": req.batch_size or 25,
+            "email_count": emails_processed,
+        },
+        context=context_payload,
+        outcome=outcome_payload,
+        started_at=started_dt,
+        completed_at=now_dt,
+    )
+    db.add(wf_inst)
+
+    total_dur = int(req.duration_ms) if req.duration_ms and req.duration_ms > 0 else 1500
+    for n_id, cap, tools in (
+        ("fetch_emails", "email_fetch", ["gmail_read_messages"]),
+        ("summarize_emails", "email_categorization", ["llm_router"]),
+        ("persist_results", "summary_persistence", ["postgres"]),
+    ):
+        db.add(
+            AgentRunRecord(
+                id=uuid.uuid4(),
+                instance_id=inst_id,
+                node_id=n_id,
+                agent_capability=cap,
+                status="completed",
+                duration_ms=max(1, total_dur // 3),
+                tools_used=tools,
+                completed_at=now_dt,
+            )
+        )
+
+    db.add(
+        AuditEvent(
+            id=uuid.uuid4(),
+            organization_id=org_uuid,
+            actor_id=str(getattr(current_user, "email", None) or current_user.user_id),
+            action="email_summarizer_completed",
+            entity_type="workflow_instance",
+            entity_id=str(inst_id),
+            metadata_={
+                "workflow": "email_summarizer",
+                "emails_processed": emails_processed,
+                "categories_count": len(counts),
+            },
+            created_at=now_dt,
+        )
+    )
+    await db.commit()
+
+    has_real_bind = False
+    try:
+        has_real_bind = callable(getattr(db, "get_bind", None)) and db.get_bind() is not None
+    except Exception:
+        has_real_bind = False
+
+    finalized = await crud.mark_workflow_finalized(db, inst_id, organization_id=org_uuid)
+    if not finalized and not has_real_bind and wf_inst.finalized_at is None:
+        wf_inst.finalized_at = utcnow()
+        await db.commit()
+
+    enqueued = False
+    if has_real_bind:
+        try:
+            from core.reporting.report_service import safe_enqueue_report_for_instance
+
+            enq_res = await safe_enqueue_report_for_instance(
+                instance_id=inst_id,
+                organization_id=org_uuid,
+                terminal_status="completed",
+                report_cycle=1,
+            )
+            enqueued = bool(enq_res and enq_res.enqueued)
+        except Exception as aer_err:
+            log.warning("Email Summarizer AER enqueue failed (non-fatal)", error=str(aer_err))
+
+    return {
+        "status": "completed",
+        "instance_id": str(inst_id),
+        "emails_processed": emails_processed,
+        "category_counts": counts,
+        "top_categories": category_samples,
+        "aer_enqueued": enqueued,
+    }
+
+
+@app.get("/api/v1/workflows/email_summarizer/runs/{run_id}", tags=["Workflows"])
+@app.get("/api/v1/workflows/email-summarizer/runs/{run_id}", tags=["Workflows"])
+async def get_email_summarizer_run(
+    run_id: str,
+    current_user: TokenData = Depends(require_any_auth),
+    db: AsyncSession = Depends(get_db),
+):
+    """Retrieve a persisted Email Summarizer run and all categorized emails for deep-link viewing."""
+    org_id_raw = current_user.organization_id or current_user.tenant_id
+    if not org_id_raw:
+        raise HTTPException(status_code=403, detail="Organization context is required.")
+    try:
+        inst_uuid = uuid.UUID(run_id)
+        org_uuid = uuid.UUID(str(org_id_raw))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid workflow run or organization ID format.")
+
+    from sqlalchemy import select
+    from db.models.core import WorkflowInstance
+
+    res = await db.execute(select(WorkflowInstance).where(WorkflowInstance.id == inst_uuid))
+    wf_inst = res.scalars().first()
+    if not wf_inst:
+        raise HTTPException(status_code=404, detail="Email Summarizer run not found.")
+    if wf_inst.organization_id != org_uuid:
+        raise HTTPException(status_code=403, detail="Access denied: run belongs to another organization.")
+
+    ctx = wf_inst.context if isinstance(wf_inst.context, dict) else {}
+    outcome = wf_inst.outcome if isinstance(wf_inst.outcome, dict) else {}
+    emails = ctx.get("categorized_emails") or outcome.get("per_email_analysis") or outcome.get("emails") or []
+    return {
+        "instance_id": str(wf_inst.id),
+        "workflow_name": wf_inst.workflow_name,
+        "status": wf_inst.status,
+        "connected_email": ctx.get("connected_email") or "",
+        "executive_summary": outcome.get("summary") or "",
+        "emails_processed": outcome.get("emails_processed", len(emails)),
+        "high_priority_count": outcome.get("high_priority_count", 0),
+        "drafted_replies_count": outcome.get("drafted_replies_count", 0),
+        "category_counts": outcome.get("category_counts") or ctx.get("category_counts") or {},
+        "emails": emails,
+        "started_at": wf_inst.started_at.isoformat() if wf_inst.started_at else None,
+        "completed_at": wf_inst.completed_at.isoformat() if wf_inst.completed_at else None,
+    }
 
 
 @app.get("/api/v1/workflows/estimate-cost", tags=["Workflows"])

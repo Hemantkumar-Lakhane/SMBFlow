@@ -64,7 +64,13 @@ class MeetingIntelligenceReportTemplate(BaseReportTemplate):
 
         meeting_title = extract_first(sources, ("meeting_title", "conversation_title", "title"))
         meeting_date = extract_first(sources, ("meeting_date", "conversation_date", "source_date"))
-        participants = extract_list(sources, ("participants", "people", "attendees"))
+        raw_participants = extract_list(sources, ("participants", "people", "attendees"))
+        participants: list[Any] = []
+        for entry in raw_participants:
+            if isinstance(entry, dict) and entry.get("name"):
+                participants.append(str(entry["name"]).strip())
+            elif entry is not None:
+                participants.append(entry)
         exec_summary = extract_first(sources, ("summary", "executive_summary", "meeting_summary"))
         discussion_points = extract_list(sources, ("key_discussion_points", "discussion_points", "decisions", "highlights"))
 
@@ -172,4 +178,5 @@ class MeetingIntelligenceReportTemplate(BaseReportTemplate):
                 "contact_commitments_count": len(contact_cmts),
                 "action_items_count": len(action_items),
             },
+            include_trailing_sections=False,
         )
