@@ -23,19 +23,19 @@ function RobotNavIcon({ size = 16, className = "shrink-0" }) {
 
 // ── Primary Operations ────────────────────────────────────────────────────────
 const ownerPrimaryNav = [
-  { label: 'AI Assistant',  to: '/copilot',     icon: RobotNavIcon },
-  { label: 'Dashboard',     to: '/dashboard',   icon: LayoutDashboard },
-  { label: 'Action Center', to: '/escalations', icon: Inbox, badge: 'actions' },
-  { label: 'Workflows',     to: '/workflows',   icon: Workflow },
+  { label: 'AI Assistant',  to: '/copilot',     icon: RobotNavIcon,    tourId: 'nav-copilot' },
+  { label: 'Dashboard',     to: '/dashboard',   icon: LayoutDashboard, tourId: 'nav-dashboard' },
+  { label: 'Action Center', to: '/escalations', icon: Inbox, badge: 'actions', tourId: 'nav-action-center' },
+  { label: 'Workflows',     to: '/workflows',   icon: Workflow,        tourId: 'nav-workflows' },
 ]
 
 // ── Secondary / Bottom Nav ───────────────────────────────────────────────────
 const ownerSecondaryNav = [
-  { label: 'Workflow Library', to: '/workflow-library', icon: Box },
-  { label: 'Integrations',     to: '/integrations',     icon: Plug },
+  { label: 'Workflow Library', to: '/workflow-library', icon: Box,        tourId: 'nav-workflow-library' },
+  { label: 'Integrations',     to: '/integrations',     icon: Plug,       tourId: 'nav-integrations' },
   { label: 'Budget & Billing', to: '/budget',           icon: CreditCard },
   { label: 'Evidence',         to: '/evidence',         icon: FileSearch },
-  { label: 'Profile Settings', to: '/settings/general', icon: User, hasArrow: true },
+  { label: 'Profile Settings', to: '/settings/general', icon: User, hasArrow: true, tourId: 'nav-settings' },
 ]
 
 // ── Platform Admin navigation ─────────────────────────────────────────────────
@@ -43,15 +43,15 @@ const adminNav = [
   {
     title: 'Platform Hub',
     items: [
-      { label: 'Platform Overview',   to: '/admin',         icon: LayoutDashboard },
-      { label: 'Operations Copilot',  to: '/admin/copilot', icon: RobotNavIcon },
+      { label: 'Platform Overview',   to: '/admin',         icon: LayoutDashboard, tourId: 'nav-admin-overview' },
+      { label: 'Operations Copilot',  to: '/admin/copilot', icon: RobotNavIcon,    tourId: 'nav-admin-copilot' },
       { label: 'System Health & Ops', to: '/admin/health',  icon: Activity },
     ],
   },
   {
     title: 'Customers & Tenancy',
     items: [
-      { label: 'Organizations',     to: '/admin/organizations', icon: Building2 },
+      { label: 'Organizations',     to: '/admin/organizations', icon: Building2, tourId: 'nav-admin-orgs' },
       { label: 'User Directory',    to: '/admin/users',         icon: Users },
       { label: 'Security Audit Log',to: '/admin/audit',         icon: FileSearch },
       { label: 'Error Exceptions',  to: '/admin/exceptions',    icon: AlertTriangle },
@@ -60,7 +60,7 @@ const adminNav = [
   {
     title: 'Multi-Agent Workflows',
     items: [
-      { label: 'QA & Release Center',  to: '/admin/workflows/qa-center',     icon: ShieldCheck },
+      { label: 'QA & Release Center',  to: '/admin/workflows/qa-center',     icon: ShieldCheck, tourId: 'nav-admin-workflows' },
       { label: 'Workflow DAG Builder', to: '/workflows/builder',            icon: Workflow },
       { label: 'Workflow Catalog',     to: '/admin/workflows/catalog',     icon: Layers },
       { label: 'Workflow Assignments', to: '/admin/workflows/assignments', icon: GitBranch, badgeKey: 'workflow_assignments' },
@@ -79,7 +79,7 @@ const adminNav = [
   {
     title: 'AI Fleet & Infrastructure',
     items: [
-      { label: 'AI Providers',        to: '/admin/providers', icon: Plug },
+      { label: 'AI Providers',        to: '/admin/providers', icon: Plug, tourId: 'nav-admin-providers' },
       { label: 'Model Catalog',       to: '/admin/models',    icon: Cpu },
       { label: 'Dynamic LLM Routing', to: '/admin/routing',   icon: Compass },
       { label: 'Platform Settings',   to: '/admin/settings',  icon: Settings },
@@ -221,6 +221,7 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
                       <NavLink
                         to={item.to}
                         end={item.to === '/admin'}
+                        data-tour={item.tourId || undefined}
                         onClick={handleItemClick}
                         className={({ isActive }) =>
                           `flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-all ${
@@ -265,6 +266,7 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
                     key={item.label}
                     to={item.to}
                     end={item.to === '/dashboard'}
+                    data-tour={item.tourId || undefined}
                     onClick={handleItemClick}
                     className={({ isActive }) =>
                       `flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-all ${
@@ -371,6 +373,7 @@ function SidebarContent({ isAdmin = false, getBadge, onNavClick, onClose, isMobi
                 <NavLink
                   key={item.label}
                   to={item.to}
+                  data-tour={item.tourId || undefined}
                   onClick={handleItemClick}
                   className={({ isActive }) =>
                     `flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-all ${

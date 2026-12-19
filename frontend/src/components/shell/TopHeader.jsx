@@ -105,7 +105,7 @@ export function TopHeader({ onMenuToggle, mobileMenuOpen = false, sidebarCollaps
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <div data-tour="header-controls" className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Global + Personal Notification Center */}
         <NotificationCenter />
 
