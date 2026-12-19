@@ -2764,6 +2764,76 @@ export default function UniversalWorkflowRunner() {
     })
   }
 
+  async function handleScheduleYouTubePost({ post, date, time, onProgress = () => {} }) {
+    const instanceId = executionResult?.runId || executionResult?.instance_id
+    if (!instanceId || !post?.id) throw new Error('Campaign post is missing its saved ID. Reopen the campaign and try again.')
+    const base = `/workflows/product-launch/campaign/${instanceId}/posts/${encodeURIComponent(post.id)}`
+    let video = post.generated_videos?.long
+    let renderedVideoId = null
+    if (!video?.video_id && post.generated_video_format === 'long') {
+      video = { video_id: post.generated_video_id, status: post.video_status }
+    }
+
+    if (video?.status !== 'ready' || !video?.video_id) {
+      onProgress({ status: 'rendering', progress_percent: 0, message: 'Rendering the YouTube video…' })
+      let rendered = null
+      let renderError = null
+      let renderFinished = false
+      const renderRequest = api.post(`${base}/generate-video`, { video_format: 'long' }, { timeout: 600000 })
+        .then(value => { rendered = value })
+        .catch(error => { renderError = error })
+        .finally(() => { renderFinished = true })
+      while (!renderFinished) {
+        await new Promise(resolve => setTimeout(resolve, 700))
+        try {
+          const progress = await api.get(`${base}/video-status?video_format=long`)
+          onProgress({ ...progress, message: `Rendering YouTube video · ${progress.progress_percent || 0}%` })
+        } catch { /* The render request still returns its final result or error. */ }
+      }
+      await renderRequest
+      if (renderError) throw renderError
+      renderedVideoId = rendered?.video_id
+      if (!renderedVideoId) throw new Error('Video rendering finished without a downloadable MP4.')
+      video = { video_id: renderedVideoId, status: 'ready', format: 'long' }
+    }
+
+    const body = {
+      scheduled_date: date,
+      scheduled_time: time,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      video_format: 'long',
+    }
+    let scheduled = null
+    let scheduleError = null
+    let finished = false
+    const request = api.post(`${base}/schedule-youtube`, body, { timeout: 600000 })
+      .then(value => { scheduled = value })
+      .catch(error => { scheduleError = error })
+      .finally(() => { finished = true })
+    while (!finished) {
+      await new Promise(resolve => setTimeout(resolve, 700))
+      try {
+        onProgress(await api.get(`${base}/youtube-schedule-status`))
+      } catch { /* The upload request still returns its final result or error. */ }
+    }
+    await request
+    if (scheduleError) throw scheduleError
+
+    setExecutionResult(previous => previous ? {
+      ...previous,
+      posts: (previous.posts || []).map(item => item.id === post.id ? {
+        ...item,
+        status: 'Scheduled on YouTube',
+        external_schedule_status: 'scheduled',
+        external_platform: 'YouTube',
+        youtube_video_id: scheduled?.youtube_video_id,
+        youtube_url: scheduled?.youtube_url,
+        scheduledTime: `${date} ${time}`,
+      } : item),
+    } : previous)
+    return { ...scheduled, generated_video_id: renderedVideoId || video?.video_id, generated_video_format: 'long' }
+  }
+
   async function handleGeneratePromoVideo(visual, videoFormat = 'short', onProgress = () => {}) {
     const visualId = visual?.visual_id || visual?.id
     const matchingPosts = (executionResult?.posts || []).filter(post => post.visual_id === visualId)
@@ -8163,6 +8233,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 calendarSyncResult={calendarSyncResult}
                 schedulingCalendar={schedulingCalendar}
                 onSchedulePostInIsolate={handleSchedulePostInIsolate}
+                onScheduleYouTubePost={handleScheduleYouTubePost}
                 onGeneratePromoVideo={handleGeneratePromoVideo}
                 onLoadPromoVideo={handleLoadPromoVideo}
                 onRetryCampaignVisual={handleRetryCampaignVisual}

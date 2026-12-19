@@ -689,10 +689,17 @@ class GoogleWorkspaceConnector(BaseConnector):
     async def read(self, resource: str, filters: dict = None) -> list[dict]:
         """Read Calendar events or Drive files. resource: 'events' | 'files'"""
         filters = filters or {}
-        limit = filters.get("limit", 20)
-        await self._ensure_valid_token()
+        try:
+            limit = max(1, int(filters.get("limit", 20)))
+        except (TypeError, ValueError):
+            limit = 20
+        token_ready = await self._ensure_valid_token()
         if not self._access_token:
+            if filters.get("raise_on_error"):
+                raise RuntimeError("Google Workspace OAuth could not provide an access token.")
             return []
+        if not token_ready and filters.get("raise_on_error"):
+            raise RuntimeError("Google Workspace OAuth token refresh failed.")
 
         try:
             if not self._client:
@@ -700,14 +707,53 @@ class GoogleWorkspaceConnector(BaseConnector):
                     headers={"Authorization": f"Bearer {self._access_token}"}, timeout=30
                 )
 
-            if resource == "events":
-                calendar_id = filters.get("calendar_id", "primary")
-                resp = await self._client.get(
-                    f"{self.CALENDAR_BASE_URL}/calendars/{calendar_id}/events",
-                    params={"maxResults": limit, "orderBy": "startTime", "singleEvents": "true"}
-                )
-                if resp.status_code == 200:
-                    return resp.json().get("items", [])
+            if resource == "calendars":
+                items = []
+                page_token = None
+                while len(items) < limit:
+                    params = {"maxResults": min(limit - len(items), 250), "showHidden": "false"}
+                    if page_token:
+                        params["pageToken"] = page_token
+                    resp = await self._client.get(f"{self.CALENDAR_BASE_URL}/users/me/calendarList", params=params)
+                    if resp.status_code != 200:
+                        if filters.get("raise_on_error"):
+                            resp.raise_for_status()
+                        break
+                    payload = resp.json()
+                    items.extend(payload.get("items", []))
+                    page_token = payload.get("nextPageToken")
+                    if not page_token:
+                        break
+                return items
+            elif resource == "events":
+                from urllib.parse import quote
+                calendar_id = quote(str(filters.get("calendar_id", "primary")), safe="")
+                params = {
+                    "maxResults": min(limit, 2500),
+                    "orderBy": "startTime",
+                    "singleEvents": "true",
+                }
+                if filters.get("time_min"):
+                    params["timeMin"] = filters["time_min"]
+                if filters.get("time_max"):
+                    params["timeMax"] = filters["time_max"]
+                items = []
+                while len(items) < limit:
+                    page_params = {**params, "maxResults": min(limit - len(items), 2500)}
+                    if page_token := filters.get("page_token"):
+                        page_params["pageToken"] = page_token
+                    resp = await self._client.get(f"{self.CALENDAR_BASE_URL}/calendars/{calendar_id}/events", params=page_params)
+                    if resp.status_code != 200:
+                        if filters.get("raise_on_error"):
+                            resp.raise_for_status()
+                        break
+                    payload = resp.json()
+                    items.extend(payload.get("items", []))
+                    next_page_token = payload.get("nextPageToken")
+                    if not next_page_token:
+                        break
+                    filters = {**filters, "page_token": next_page_token}
+                return items
             elif resource == "files":
                 q = filters.get("q", "trashed = false")
                 resp = await self._client.get(
@@ -719,6 +765,8 @@ class GoogleWorkspaceConnector(BaseConnector):
             return []
         except Exception as e:
             self._log.error("Google Workspace read failed", resource=resource, error=str(e))
+            if filters.get("raise_on_error"):
+                raise
             return []
 
     async def write(self, resource: str, data: dict) -> dict:

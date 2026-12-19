@@ -1272,14 +1272,22 @@ export default function CopilotPage() {
     return (
       t.includes('product launch') ||
       t.includes('launch sprint') ||
-      t.includes('launch a multi-channel') ||
-      (t.includes('launch') && (t.includes('campaign') || t.includes('product') || t.includes('social posts')))
+      t.includes('launch a multi-channel product') ||
+      (t.includes('launch') && t.includes('product') && (t.includes('campaign') || t.includes('social posts')))
     )
+  }
+
+  function isEventSocialCampaignIntent(text = '') {
+    const t = text.toLowerCase()
+    const eventContext = ['event', 'events', 'holiday', 'festival', 'observance', 'occasion', 'special day'].some(term => t.includes(term))
+    const socialAction = ['post', 'social', 'campaign', 'wish', 'greeting', 'launch'].some(term => t.includes(term))
+    return eventContext && socialAction && !t.includes('product launch')
   }
 
   function isEmailSummarizerIntent(text = '') {
     const t = text.toLowerCase()
     if (t.includes('how do i connect') || t.includes('how to connect')) return false
+    if (/(^|\s)(open|show|go to|navigate to|take me to)(\s|$)/.test(t) && (t.includes('email summariz') || t.includes('gmail summariz'))) return false
     return (
       (t.includes('gmail') && (t.includes('scan') || t.includes('inbox') || t.includes('summar') || t.includes('triage') || t.includes('draft') || t.includes('categor') || t.includes('check') || t.includes('fetch') || t.includes('read'))) ||
       t.includes('email summariz') ||
@@ -1517,6 +1525,19 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
     setLoadingStatus('Preparing workflow and running steps...')
 
     try {
+      if (isEventSocialCampaignIntent(rawQuery)) {
+        const assistantMsg = {
+          id: String(Date.now() + 1),
+          role: 'assistant',
+          content: 'Open **Event-to-Social Campaign** to fetch upcoming calendar occasions, select the events you want, and create one event-focused greeting with a branded image and video for each. You can review the caption and choose a posting platform there.',
+          action_cta: { label: 'Open Event-to-Social Campaign', to: '/workflows/event_social_campaign' },
+          workflow_key: 'event_social_campaign',
+          timestamp: formatISTTime(new Date()),
+        }
+        setMessages(prev => [...prev, assistantMsg])
+        return
+      }
+
       if (isEmailSummarizerIntent(rawQuery)) {
         const assistantMsg = await runEmailSummarizerInChat(rawQuery)
         setMessages(prev => [...prev, assistantMsg])

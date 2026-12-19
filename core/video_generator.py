@@ -115,6 +115,10 @@ def generate_campaign_promo_video(
     call_to_action: str | None = None,
     variation_seed: int = 0,
     progress_callback: Callable[[int], None] | None = None,
+    headline_override: str | None = None,
+    brand_label: str | None = None,
+    closing_text: str | None = None,
+    repeat_single_image_shots: bool = False,
 ) -> Path:
     """Render a short vertical social cut or a 60-second landscape brand film."""
     if video_format not in FORMATS:
@@ -133,7 +137,8 @@ def generate_campaign_promo_video(
             image_urls.append(candidate)
     # A finished cut can start as soon as its own still exists. Use other ready
     # campaign images when available, without waiting for every image job to finish.
-    shot_count = min(shot_count, len(image_urls))
+    if not repeat_single_image_shots:
+        shot_count = min(shot_count, len(image_urls))
     images: list[tuple[bytes, str]] = [_decode_image_data_url(url) for url in image_urls]
     while len(images) < shot_count:
         images.append(images[len(images) % len(image_urls)])
@@ -147,14 +152,14 @@ def generate_campaign_promo_video(
             image_path.write_bytes(image_bytes)
             image_paths.append(image_path)
 
-        headline = re.sub(r"\s+", " ", html.unescape(product_name or "Introducing our product")).strip()[:72]
+        headline = re.sub(r"\s+", " ", html.unescape(headline_override or product_name or "Introducing our product")).strip()[:72]
         brand_path = temp_dir / "brand.txt"
-        brand_path.write_text(headline.upper()[:32], encoding="utf-8")
+        brand_path.write_text(re.sub(r"\s+", " ", html.unescape(brand_label or product_name or headline)).strip().upper()[:32], encoding="utf-8")
         title_path = temp_dir / "title.txt"
         compact_layout = video_format != "long"
         title_path.write_text(textwrap.fill(headline, width=18 if video_format == "short" else 24 if video_format == "square" else 34, break_long_words=False), encoding="utf-8")
         cta_path = temp_dir / "cta.txt"
-        cta_text = re.sub(r"\s+", " ", html.unescape(call_to_action or f"Explore {headline}")).strip()[:48]
+        cta_text = re.sub(r"\s+", " ", html.unescape(closing_text or call_to_action or f"Explore {headline}")).strip()[:48]
         cta_path.write_text(cta_text.upper(), encoding="utf-8")
 
         beat_count = 4 if video_format != "long" else 7

@@ -11,6 +11,7 @@ import { createAIEngineService } from './aiEngine.service'
 import { createIntegrationsService } from './integrations.service'
 import { createEvidenceService } from './evidence.service'
 import { createAdminService } from './admin.service'
+import { createEventCampaignService } from './eventCampaign.service'
 
 /**
  * Build the full service layer from a bound API client.
@@ -27,5 +28,6 @@ export function createServices(api) {
     integrations: createIntegrationsService(api),
     evidence: createEvidenceService(api),
     admin: createAdminService(api),
+    eventCampaign: createEventCampaignService(api),
   }
 }

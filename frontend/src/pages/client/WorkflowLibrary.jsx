@@ -26,6 +26,7 @@ const TECH_STACK_APPS = [
   { id: 'hubspot', name: 'HubSpot' },
   { id: 'sheet', name: 'Google Sheets' },
   { id: 'calendar', name: 'Google Calendar' },
+  { id: 'ffmpeg', name: 'FFmpeg' },
   { id: 'telegram', name: 'Telegram' },
   { id: 'postgres', name: 'PostgreSQL' },
 ]
@@ -69,6 +70,28 @@ const CURATED_TEMPLATES = [
       { name: 'Multi-Channel Copy Agent', type: 'ai_llm', tool: 'claude' },
       { name: 'ImageRouter Generator', type: 'ai_llm', tool: 'openai' },
       { name: 'Social Queue Dispatch', type: 'output', tool: 'sheet' },
+    ],
+  },
+  {
+    id: 'event_social_campaign',
+    name: 'event_social_campaign',
+    display_name: 'Event-to-Social Campaign',
+    title: 'Find relevant upcoming events and create tailored social drafts for your company',
+    category: 'Marketing',
+    category_group: 'featured',
+    scope: 'GLOBAL',
+    description: 'Fetches subscribed Google Calendar events, adds regional public dates and company milestones, then generates platform-specific copy, images, and promo videos for review.',
+    apps: ['calendar', 'claude', 'openai', 'ffmpeg'],
+    creator: { name: 'Growth Ops', initials: 'GO' },
+    runs: 'On demand',
+    is_assigned: true,
+    nodes: [
+      { name: 'Load Organization Brand Profile', type: 'trigger', tool: 'postgres' },
+      { name: 'Fetch Subscribed Google Calendars', type: 'action', tool: 'calendar' },
+      { name: 'Match Events & Write Platform Copy', type: 'ai_llm', tool: 'claude' },
+      { name: 'Generate Post-Specific Images', type: 'ai_llm', tool: 'openai' },
+      { name: 'Render Social Promo Videos', type: 'action', tool: 'ffmpeg' },
+      { name: 'Human Review & Export', type: 'output', tool: 'webhook' },
     ],
   },
   {
@@ -618,6 +641,10 @@ export default function WorkflowLibrary() {
   }, [allTemplates, selectedCategory, selectedApp, search])
 
   function handleRun(tpl) {
+    if (tpl.name === 'event_social_campaign') {
+      navigate('/workflows/event_social_campaign')
+      return
+    }
     if (tpl.name === 'email_summarizer') {
       navigate('/workflows/email_summarizer')
       return

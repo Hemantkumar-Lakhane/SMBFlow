@@ -91,6 +91,7 @@ export default function GeneralSettings() {
     industry: 'saas',
     customIndustry: '',
     website: '',
+    companyDescription: '',
     companySize: '11-50',
     timezone: 'Asia/Kolkata',
 
@@ -141,6 +142,7 @@ export default function GeneralSettings() {
             industry: isKnownIndustry ? org.industry : 'saas',
             customIndustry: isKnownIndustry ? '' : (org.industry || ''),
             website: org.website || f.website,
+            companyDescription: org.company_description || f.companyDescription,
             companySize: org.company_size || f.companySize,
             timezone: org.config?.timezone || f.timezone,
             emailNotif: org.config?.notifications?.email ?? f.emailNotif,
@@ -255,6 +257,7 @@ export default function GeneralSettings() {
         industry: resolvedInd,
         website: form.website.trim() || undefined,
         company_size: form.companySize || undefined,
+        company_description: form.companyDescription.trim(),
       })
 
       // 3. Update runtime config (Timezone, Notifications)
@@ -283,6 +286,7 @@ export default function GeneralSettings() {
           industry: resolvedInd,
           website: form.website.trim(),
           company_size: form.companySize,
+          company_description: form.companyDescription.trim(),
         }
         login(token, updatedUser)
       }
@@ -580,6 +584,18 @@ export default function GeneralSettings() {
                 <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-stone-500 dark:text-slate-400">▾</div>
               </div>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 dark:text-slate-300 mb-1.5">Company description</label>
+            <textarea
+              value={form.companyDescription}
+              onChange={e => set('companyDescription', e.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="Briefly describe what your organization does, its mission, and the community it serves. Workflows use this to create relevant, on-brand content."
+              className="w-full border border-[#e6dfd5] dark:border-[#233048] focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3.5 py-2.5 text-sm text-stone-900 dark:text-white bg-white dark:bg-[#0b0f17] font-medium outline-none resize-y"
+            />
           </div>
 
           <div>

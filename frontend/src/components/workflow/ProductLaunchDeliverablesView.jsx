@@ -78,6 +78,7 @@ export default function ProductLaunchDeliverablesView({
   calendarSyncResult = null,
   schedulingCalendar = false,
   onSchedulePostInIsolate,
+  onScheduleYouTubePost,
   onGeneratePromoVideo,
   onLoadPromoVideo,
   onRetryCampaignVisual,
@@ -229,6 +230,7 @@ export default function ProductLaunchDeliverablesView({
 
   // Schedule Modal Inputs (Swipe Right)
   const [selectedChannelsToPost, setSelectedChannelsToPost] = useState(['Google Calendar'])
+  const [youtubeScheduleMessage, setYoutubeScheduleMessage] = useState('')
   const [customScheduleDate, setCustomScheduleDate] = useState('')
   const [customScheduleTime, setCustomScheduleTime] = useState('09:00')
   const [directPosting, setDirectPosting] = useState(false)
@@ -461,10 +463,11 @@ export default function ProductLaunchDeliverablesView({
   const handleConfirmSchedule = async () => {
     if (!activePost) return
     setDirectPosting(true)
+    setYoutubeScheduleMessage('')
 
     const formattedDisplayTime = `${customScheduleDate || 'Launch Day'} • ${customScheduleTime || '09:00'}`
     const prevPost = { ...activePost }
-    const updatedPost = {
+    let updatedPost = {
       ...activePost,
       status: 'Scheduled in Isolate',
       scheduledDate: customScheduleDate || activePost.scheduledDate,
@@ -473,13 +476,47 @@ export default function ProductLaunchDeliverablesView({
     }
 
     try {
-      if (!onSchedulePostInIsolate) throw new Error('Scheduling is unavailable. Please refresh and try again.')
-      await onSchedulePostInIsolate({
-        approvalId: activePost.approval_id,
-        date: customScheduleDate,
-        time: customScheduleTime,
-        platform: activePost.platform,
-      })
+      if (selectedChannelsToPost.includes('YouTube')) {
+        if (!onScheduleYouTubePost) throw new Error('YouTube upload scheduling is unavailable. Please refresh and try again.')
+        const otherIsolateChannels = selectedChannelsToPost.filter(channel => !['YouTube', 'Google Calendar'].includes(channel))
+        if (otherIsolateChannels.length) {
+          if (!onSchedulePostInIsolate) throw new Error('Could not save the other selected channels to the Isolate schedule.')
+          await onSchedulePostInIsolate({
+            approvalId: activePost.approval_id,
+            date: customScheduleDate,
+            time: customScheduleTime,
+            platform: activePost.platform,
+          })
+        }
+        const result = await onScheduleYouTubePost({
+          post: activePost,
+          date: customScheduleDate,
+          time: customScheduleTime,
+          onProgress: progress => setYoutubeScheduleMessage(progress?.message || 'Uploading and scheduling on YouTube…'),
+        })
+        updatedPost = {
+          ...updatedPost,
+          status: 'Scheduled on YouTube',
+          external_schedule_status: 'scheduled',
+          external_platform: 'YouTube',
+          youtube_video_id: result?.youtube_video_id,
+          youtube_url: result?.youtube_url,
+          generated_video_id: result?.generated_video_id || activePost.generated_video_id,
+          generated_video_format: 'long',
+          generated_videos: {
+            ...(activePost.generated_videos || {}),
+            long: { ...(activePost.generated_videos?.long || {}), video_id: result?.generated_video_id || activePost.generated_videos?.long?.video_id, status: 'ready', format: 'long' },
+          },
+        }
+      } else {
+        if (!onSchedulePostInIsolate) throw new Error('Scheduling is unavailable. Please refresh and try again.')
+        await onSchedulePostInIsolate({
+          approvalId: activePost.approval_id,
+          date: customScheduleDate,
+          time: customScheduleTime,
+          platform: activePost.platform,
+        })
+      }
     } catch (err) {
       setDirectPosting(false)
       showToast(err?.response?.data?.detail || err?.message || 'Could not save this post to the Isolate schedule.')
@@ -502,8 +539,10 @@ export default function ProductLaunchDeliverablesView({
     setActivityLogs(prev => [
       {
         id: Date.now(),
-        action: 'Post Scheduled',
-        detail: `Saved ${activePost.platform} post to the Isolate schedule for ${formattedDisplayTime}`,
+        action: selectedChannelsToPost.includes('YouTube') ? 'Video Scheduled on YouTube' : 'Post Scheduled',
+        detail: selectedChannelsToPost.includes('YouTube')
+          ? `Uploaded and scheduled YouTube video for ${formattedDisplayTime}`
+          : `Saved ${activePost.platform} post to the Isolate schedule for ${formattedDisplayTime}`,
         timestamp: 'Just now',
         type: 'success',
         platform: activePost.platform,
@@ -524,8 +563,8 @@ export default function ProductLaunchDeliverablesView({
 
     setDirectPosting(false)
     setShowScheduleModal(false)
-    showToast(activePost.platform === 'YouTube'
-      ? `Saved to Isolate for ${formattedDisplayTime}. Upload and schedule the video in YouTube Studio.`
+    showToast(selectedChannelsToPost.includes('YouTube')
+      ? `Video uploaded and scheduled on YouTube for ${formattedDisplayTime}.`
       : `Saved ${activePost.platform} post to Isolate for ${formattedDisplayTime}.`)
 
     // Smoothly animate card and advance
@@ -1550,9 +1589,13 @@ export default function ProductLaunchDeliverablesView({
               )}
 
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Queues this post in your Schedule tab for the selected channels. Google Calendar creates 1 reminder event for this post; use Publish in Schedule to open each platform with your copy and visual ready.
+                {selectedChannelsToPost.includes('YouTube')
+      ? 'YouTube uploads the generated campaign video and schedules it on your channel. Other selected channels are saved to Isolate for manual publishing. Google Calendar adds a reminder when selected.'
+                  : 'Queues this post in your Isolate Schedule tab for manual publishing. Google Calendar adds a reminder event when selected.'}
               </p>
             </div>
+
+            {youtubeScheduleMessage && <div role="status" className="rounded-lg bg-blue-50 dark:bg-blue-950/30 px-3 py-2 text-xs text-blue-700 dark:text-blue-300">{youtubeScheduleMessage}</div>}
 
             {/* Scheduled Date & Time Inputs */}
             <div className="grid grid-cols-2 gap-3">

@@ -51,6 +51,7 @@ const CopilotPage         = React.lazy(() => import('./pages/client/CopilotPage'
 const EscalationsPage     = React.lazy(() => import('./pages/client/EscalationsPage'))
 const WorkflowsPage       = React.lazy(() => import('./pages/client/WorkflowsPage'))
 const WorkflowLibrary     = React.lazy(() => import('./pages/client/WorkflowLibrary'))
+const EventSocialCampaignPage = React.lazy(() => import('./pages/client/EventSocialCampaignPage'))
 const AIEngine            = React.lazy(() => import('./pages/client/AIEngine'))
 const AIEngineSettings    = React.lazy(() => import('./pages/client/AIEngineSettings'))
 const GeneralSettings     = React.lazy(() => import('./pages/client/GeneralSettings'))
@@ -188,6 +189,7 @@ function AppRoutes() {
       {/* Dynamic & Universal Workflow Active Canvas Runners */}
       <Route path="/workflows/product_launch"            element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/workflows/product_launch_sprint"     element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
+      <Route path="/workflows/event_social_campaign"    element={<Wrap><EventSocialCampaignPage /></Wrap>} />
       <Route path="/workflows/invoice_processing"        element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/workflows/invoice_extractor"         element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/workflows/lead_scoring"              element={<Wrap><UniversalWorkflowRunner /></Wrap>} />

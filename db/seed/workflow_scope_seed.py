@@ -93,6 +93,7 @@ WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "content_factory":                     {"scope": "GLOBAL",   "industry": None},
     "ops_playbook":                        {"scope": "GLOBAL",   "industry": None},
     "meeting_intelligence_followup":       {"scope": "GLOBAL",   "industry": None},
+    "event_social_campaign":                {"scope": "GLOBAL",   "industry": None},
 }
 
 

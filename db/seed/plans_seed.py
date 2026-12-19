@@ -49,6 +49,18 @@ DEFAULT_CATALOG_ITEMS = [
         "industry": None,
     },
     {
+        "name": "Event-to-Social Campaign",
+        "key": "event_social_campaign",
+        "description": "Creates relevant social drafts from upcoming observances, company milestones, and selected Google Calendar events.",
+        "category": "marketing",
+        "version": "1.0.0",
+        "pricing_model": "included",
+        "supported_modules": ["marketing", "social_campaigns"],
+        "required_integrations": [],
+        "scope": "GLOBAL",
+        "industry": None,
+    },
+    {
         "name": "Email Summarizer",
         "key": "email_summarizer",
         "description": "Automated email inbox digest, sentiment analysis, priority ranking, and draft response generation.",
@@ -119,7 +131,7 @@ DEFAULT_PLANS = [
         "status": "active",
         "is_public": True,
         "sort_order": 1,
-        "entitled_keys": ["email_summarizer", "product_launch_sprint", "meeting_intelligence_followup"],
+        "entitled_keys": ["email_summarizer", "product_launch_sprint", "event_social_campaign", "meeting_intelligence_followup"],
     },
     {
         "name": "Starter",
@@ -139,7 +151,7 @@ DEFAULT_PLANS = [
         "status": "active",
         "is_public": True,
         "sort_order": 2,
-        "entitled_keys": ["email_summarizer", "product_launch_sprint", "finance_operations", "meeting_intelligence_followup"],
+        "entitled_keys": ["email_summarizer", "product_launch_sprint", "event_social_campaign", "finance_operations", "meeting_intelligence_followup"],
     },
     {
         "name": "Growth",
@@ -159,7 +171,7 @@ DEFAULT_PLANS = [
         "status": "active",
         "is_public": True,
         "sort_order": 3,
-        "entitled_keys": ["email_summarizer", "product_launch_sprint", "medical_journey_operations", "finance_operations", "meeting_intelligence_followup"],
+        "entitled_keys": ["email_summarizer", "product_launch_sprint", "event_social_campaign", "medical_journey_operations", "finance_operations", "meeting_intelligence_followup"],
     },
     {
         "name": "Enterprise",
@@ -179,7 +191,7 @@ DEFAULT_PLANS = [
         "status": "active",
         "is_public": True,
         "sort_order": 4,
-        "entitled_keys": ["email_summarizer", "product_launch_sprint", "medical_journey_operations", "finance_operations", "meeting_intelligence_followup"],
+        "entitled_keys": ["email_summarizer", "product_launch_sprint", "event_social_campaign", "medical_journey_operations", "finance_operations", "meeting_intelligence_followup"],
     },
 ]
 

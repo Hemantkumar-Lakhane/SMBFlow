@@ -85,6 +85,7 @@ _WORKFLOW_APPLICABILITY: dict[str, dict] = {
     # ── Global ────────────────────────────────────────────────────────────────
     # Available to all industries subject to plan + assignment
     "product_launch_sprint":               {"scope": "GLOBAL",   "industry": None},
+    "event_social_campaign":                {"scope": "GLOBAL",   "industry": None},
     "email_summarizer":                    {"scope": "GLOBAL",   "industry": None},
     "compliance_monitor":                  {"scope": "GLOBAL",   "industry": None},
     "document_intake_extraction":          {"scope": "GLOBAL",   "industry": None},

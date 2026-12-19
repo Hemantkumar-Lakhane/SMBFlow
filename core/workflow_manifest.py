@@ -66,6 +66,35 @@ _DEPRECATED_OR_DUPLICATE_KEYS: dict[str, dict] = {
 
 # Rich workflow manifests for primary production workflows
 _PRIMARY_MANIFESTS: dict[str, dict] = {
+    "event_social_campaign": {
+        "name": "Event-to-Social Campaign",
+        "version": "1.1.0",
+        "category": "marketing",
+        "scope": "GLOBAL",
+        "industry": None,
+        "description": "Reads events from the organization's subscribed Google Calendars, combines them with regional public dates and company milestones, then generates platform-specific copy, images, and FFmpeg promo videos for review.",
+        "implementation_status": "implemented",
+        "execution_handler": "api.routers.event_social_campaign:run_campaign",
+        "pipeline_steps": [
+            {"id": "organization", "name": "Load organization profile", "type": "trigger"},
+            {"id": "calendar", "name": "Fetch subscribed calendar events", "type": "action", "tool": "calendar"},
+            {"id": "drafts", "name": "Match events and write platform copy", "type": "ai_llm", "tool": "claude"},
+            {"id": "images", "name": "Generate post-specific images", "type": "ai_llm", "tool": "image_router"},
+            {"id": "videos", "name": "Render platform promo videos", "type": "action", "tool": "ffmpeg"},
+            {"id": "review", "name": "Human review", "type": "output", "tool": "webhook"},
+        ],
+        "required_capabilities": ["llm_analysis", "drafting"],
+        "required_integrations": [],
+        "side_effects": ["draft_creation"],
+        "approval_requirements": ["human_review_before_publish"],
+        "supported_test_modes": ["unit", "integration", "real_provider"],
+        "input_schema": {"type": "object", "required": ["horizon_days", "platforms"], "properties": {
+            "horizon_days": {"type": "integer", "enum": [7, 15, 30], "default": 7},
+            "platforms": {"type": "array", "items": {"type": "string", "enum": ["LinkedIn", "Instagram", "X", "YouTube"]}},
+        }},
+        "sample_inputs": {"horizon_days": 7, "platforms": ["LinkedIn", "Instagram", "X"]},
+        "output_schema": {"type": "object", "properties": {"events": {"type": "array"}, "posts": {"type": "array"}, "status": {"type": "string"}}},
+    },
     "meeting_intelligence_followup": {
         "name": "Meeting Intelligence & Follow-up",
         "version": "1.0.0",

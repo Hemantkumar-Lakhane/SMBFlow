@@ -1071,7 +1071,7 @@ async def lifespan(app: FastAPI):
     log.info("SMBFlow API stopped")
 
 
-from api.routers import connections, reviews, medical_tourism, product_launch, copilot, meeting_intelligence, notifications, industry_workflows, admin_qa, enrichment
+from api.routers import connections, reviews, medical_tourism, product_launch, event_social_campaign, copilot, meeting_intelligence, notifications, industry_workflows, admin_qa, enrichment
 from api.routers import admin as admin_router
 
 app = FastAPI(
@@ -1088,6 +1088,7 @@ app.include_router(enrichment.router)
 app.include_router(reviews.router)
 app.include_router(medical_tourism.router)
 app.include_router(product_launch.router)
+app.include_router(event_social_campaign.router)
 app.include_router(meeting_intelligence.router)
 app.include_router(copilot.router)
 app.include_router(notifications.router)
@@ -1705,6 +1706,7 @@ class OrgProfileUpdate(BaseModel):
     industry: Optional[str] = None
     website: Optional[str] = None
     company_size: Optional[str] = None
+    company_description: Optional[str] = Field(default=None, max_length=2000)
     config: Optional[dict] = None
 
 
@@ -1740,6 +1742,7 @@ async def get_my_organization(
         "industry":         "saas" if is_admin else org.industry,
         "website":          "https://isolate.network" if is_admin else profile.get("website"),
         "company_size":     "Platform Infrastructure" if is_admin else profile.get("company_size"),
+        "company_description": "" if is_admin else profile.get("company_description", ""),
         "enabled_modules":  ["saas", "operations", "platform"] if is_admin else (org.enabled_modules or []),
         "active":           org.active,
         "created_at":       org.created_at.isoformat() if org.created_at else None,
@@ -1803,6 +1806,8 @@ async def update_my_organization_profile(
         merged_config["website"] = body.website
     if body.company_size is not None:
         merged_config["company_size"] = body.company_size
+    if body.company_description is not None:
+        merged_config["company_description"] = body.company_description.strip()
 
     updated = await crud.update_organization_profile(
         db,
