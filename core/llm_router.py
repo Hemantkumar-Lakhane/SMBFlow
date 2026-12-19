@@ -161,6 +161,13 @@ class LLMRouter:
         # Redis for semantic caching
         self._redis = redis_client
 
+        # Hugging Face Inference Providers use HF_TOKEN. Keep the existing
+        # project variable as the source of truth and expose the standard
+        # alias for LiteLLM without loading model weights into this process.
+        hf_token = os.getenv("HUGGINGFACE_API_KEY") or os.getenv("HUGGINGFACE_TOKEN")
+        if hf_token:
+            os.environ.setdefault("HF_TOKEN", hf_token)
+
         # Budget Governor — set per run by orchestrator
         self._optimization_level: int = 1
         self._budget_config: dict = {}
@@ -315,6 +322,10 @@ class LLMRouter:
                     "temperature": model_config.get("temperature", 0.2),
                     "timeout": model_config.get("timeout_seconds", 60),
                 }
+                # HF is an emergency remote fallback. Keep it bounded so a
+                # provider outage cannot consume the whole campaign deadline.
+                if attempt_model.startswith("huggingface/"):
+                    kwargs["timeout"] = min(kwargs["timeout"], 20)
                 if tools:
                     kwargs["tools"] = tools
                     kwargs["tool_choice"] = "auto"
@@ -1487,12 +1498,22 @@ class LLMRouter:
         structured outputs — much worse than the original model.
         """
         chain_models = self._fallback_chain.get(tier, [])
+        hf_model = os.getenv("HUGGINGFACE_LLM_MODEL", "Qwen/Qwen3-8B").strip()
+        if hf_model and not hf_model.startswith("huggingface/"):
+            hf_model = f"huggingface/{hf_model}"
+        if hf_model:
+            chain_models = [hf_model if m.startswith("huggingface/") else m for m in chain_models]
         # Primary model is first; then all fallbacks that aren't the primary
         full_chain = [primary_model] + [m for m in chain_models if m != primary_model]
         # Never include llama-3.1-8b-instant as fallback for logic-heavy agents
         # (it cannot reliably output complex JSON schemas)
         if tier in ("heavy", "budget_heavy", "balanced"):
             full_chain = [m for m in full_chain if "8b-instant" not in m.lower()]
+        # Do not attempt a provider that is not configured. This keeps local
+        # development and existing deployments unchanged until the user adds
+        # the Hugging Face token.
+        if not (os.getenv("HUGGINGFACE_API_KEY") or os.getenv("HUGGINGFACE_TOKEN")):
+            full_chain = [m for m in full_chain if not m.startswith("huggingface/")]
         return full_chain
 
     def _calculate_cost(

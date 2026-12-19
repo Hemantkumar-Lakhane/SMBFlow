@@ -79,13 +79,13 @@
   },
 
   "fallback_chain": {
-    "_comment": "Order: Groq (ultra-low latency verified active) -> Anthropic -> Google Gemini -> OpenRouter",
-    "heavy":        ["groq/openai/gpt-oss-120b", "anthropic/claude-sonnet-4-6", "gemini/gemini-2.5-pro", "openrouter/openai/gpt-4o"],
-    "budget_heavy": ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-2.5-flash", "openrouter/openai/gpt-4o-mini"],
-    "fast":         ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-2.5-flash", "openrouter/openai/gpt-4o-mini"],
-    "balanced":     ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-2.5-flash", "openrouter/openai/gpt-4o-mini"],
-    "mini":         ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-3.6-flash", "openrouter/mistralai/mistral-small"],
-    "reasoning":    ["groq/openai/gpt-oss-120b", "anthropic/claude-sonnet-4-6", "gemini/gemini-2.5-pro", "openrouter/openai/gpt-4o"]
+    "_comment": "Order: Groq -> Anthropic -> Google Gemini -> OpenRouter -> Hugging Face Qwen3-8B (when configured)",
+    "heavy":        ["groq/openai/gpt-oss-120b", "anthropic/claude-sonnet-4-6", "gemini/gemini-2.5-pro", "openrouter/openai/gpt-4o", "huggingface/Qwen/Qwen3-8B"],
+    "budget_heavy": ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-2.5-flash", "openrouter/openai/gpt-4o-mini", "huggingface/Qwen/Qwen3-8B"],
+    "fast":         ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-2.5-flash", "openrouter/openai/gpt-4o-mini", "huggingface/Qwen/Qwen3-8B"],
+    "balanced":     ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-2.5-flash", "openrouter/openai/gpt-4o-mini", "huggingface/Qwen/Qwen3-8B"],
+    "mini":         ["groq/openai/gpt-oss-20b", "anthropic/claude-haiku-4-5-20251001", "gemini/gemini-3.6-flash", "openrouter/mistralai/mistral-small", "huggingface/Qwen/Qwen3-8B"],
+    "reasoning":    ["groq/openai/gpt-oss-120b", "anthropic/claude-sonnet-4-6", "gemini/gemini-2.5-pro", "openrouter/openai/gpt-4o", "huggingface/Qwen/Qwen3-8B"]
   },
 
   "budget_tier_maps": {
