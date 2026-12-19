@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Rocket, ArrowUpRight, Loader2, Calendar,
   ArrowLeft, ArrowRight, Copy, Check, RotateCcw, Download,
-  Pencil, ExternalLink, X
+  Pencil, ExternalLink, X, Mail
 } from 'lucide-react'
 import ToolLogo from '../common/ToolLogo'
 
@@ -69,6 +69,14 @@ function findPostVisual(post, visuals = []) {
     || null
 }
 
+function loadSessionCampaign(initialResult) {
+  if (initialResult) return initialResult
+  try {
+    const id = sessionStorage.getItem('smbflow_active_campaign_id')
+    return id ? JSON.parse(sessionStorage.getItem(`smbflow_session_campaign_${id}`) || 'null') : null
+  } catch { return null }
+}
+
 function interleavePostsByPlatform(posts = []) {
   const groups = new Map()
   const family = platform => {
@@ -105,7 +113,7 @@ export default function CopilotProductLaunchCard({
   const [submitting, setSubmitting] = useState(false)
   const [statusLabel, setStatusLabel] = useState('')
   const [error, setError] = useState('')
-  const [result, setResult] = useState(initialResult)
+  const [result, setResult] = useState(() => loadSessionCampaign(initialResult))
 
   // Interactive card deck state
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -128,11 +136,15 @@ export default function CopilotProductLaunchCard({
   const [promoVideoFormat, setPromoVideoFormat] = useState('short')
   const [youtubeConnection, setYoutubeConnection] = useState(null)
   const [connectionsLoading, setConnectionsLoading] = useState(false)
-  const resultRef = React.useRef(initialResult)
+  const [emailPackageOpen, setEmailPackageOpen] = useState(false)
+  const [emailRecipient, setEmailRecipient] = useState('lakhanehemant@gmail.com')
+  const [emailSending, setEmailSending] = useState(false)
+  const resultRef = React.useRef(loadSessionCampaign(initialResult))
   const autoVideoCampaigns = React.useRef(new Set())
   const autoVideoQueues = React.useRef(new Map())
   const autoVideoWorkers = React.useRef(new Set())
   const autoImageCampaigns = React.useRef(new Set())
+  const autoEmailCampaigns = React.useRef(new Set())
 
   const toggleChannel = (ch) => {
     setChannels(prev => prev.includes(ch) ? (prev.length > 1 ? prev.filter(c => c !== ch) : prev) : [...prev, ch])
@@ -161,6 +173,8 @@ export default function CopilotProductLaunchCard({
     const id = next?.instance_id || next?.runId
     if (!id) return
     try {
+      sessionStorage.setItem('smbflow_active_campaign_id', id)
+      sessionStorage.setItem(`smbflow_session_campaign_${id}`, JSON.stringify(next))
       const compactRun = {
         ...next,
         visuals: (next.visuals || []).map(visual => ({ ...visual, generated_asset_url: null, url: null })),
@@ -203,6 +217,7 @@ export default function CopilotProductLaunchCard({
         }
       }
       startAutomaticPromoVideos(resultRef.current || campaign)
+      void maybeEmailCompletedCampaign(resultRef.current || campaign)
     })()
   }
 
@@ -234,7 +249,7 @@ export default function CopilotProductLaunchCard({
     autoVideoWorkers.current.add(id)
     const worker = async () => {
       while (queue.length) {
-        const { post, format } = queue.shift()
+        const { post, format, retryCount = 0 } = queue.shift()
         const update = changes => {
           const current = resultRef.current || campaign
           if ((current.instance_id || current.runId) !== id) return
@@ -260,9 +275,20 @@ export default function CopilotProductLaunchCard({
           if (renderError) throw renderError
           update(item => ({ generated_video_id: response.video_id, generated_video_format: format, video_status: 'ready', video_error: null, generated_videos: { ...(item.generated_videos || {}), [format]: { video_id: response.video_id, status: 'ready', format, duration_seconds: response.duration_seconds, width: response.width, height: response.height } } }))
         } catch (videoError) {
-          update(item => ({ video_error: videoError.message || 'Promo video could not be rendered.', generated_videos: { ...(item.generated_videos || {}), [format]: { status: 'failed', format, error: videoError.message } } }))
+          const message = videoError?.response?.data?.detail || videoError.message || 'Promo video could not be rendered.'
+          const networkFailure = !videoError?.response || /network|cannot reach api|timeout|failed to fetch/i.test(message)
+          if (networkFailure && retryCount < 3) {
+            const waitMs = 1500 * (retryCount + 1)
+            update(item => ({ generated_videos: { ...(item.generated_videos || {}), [format]: { status: 'queued', format, progress_percent: 0, error: `Backend reconnecting… retry ${retryCount + 1}/3` } } }))
+            await new Promise(resolve => setTimeout(resolve, waitMs))
+            queue.push({ post, format, retryCount: retryCount + 1 })
+          } else {
+            autoVideoCampaigns.current.delete(`${id}:${post.id}:${format}`)
+            update(item => ({ video_error: message, generated_videos: { ...(item.generated_videos || {}), [format]: { status: 'failed', format, error: message } } }))
+          }
         }
       }
+      await maybeEmailCompletedCampaign(resultRef.current || campaign)
     }
     // Serialize renders so commits to this campaign's shared JSON context cannot race.
     void worker().finally(() => {
@@ -271,7 +297,25 @@ export default function CopilotProductLaunchCard({
     })
   }
 
-  const campaignId = initialResult?.instance_id || initialResult?.runId
+  async function maybeEmailCompletedCampaign(campaign) {
+    const id = campaign?.instance_id || campaign?.runId
+    if (!id || autoEmailCampaigns.current.has(id)) return
+    const posts = campaign?.posts || []
+    const visuals = campaign?.visuals || []
+    if (!posts.length || visuals.some(visual => !(visual.generated_asset_url || visual.url))) return
+    const complete = posts.every(post => formatsForPlatform(post.platform).every(format => post.generated_videos?.[format]?.status === 'ready'))
+    if (!complete) return
+    autoEmailCampaigns.current.add(id)
+    try {
+      const response = await api.post(`/workflows/product-launch/campaign/${id}/email-package`, { recipient_email: emailRecipient.trim() }, { timeout: 120000 })
+      showToast(response?.message || `Completed campaign package sent to ${emailRecipient.trim()}.`)
+    } catch (emailError) {
+      autoEmailCampaigns.current.delete(id)
+      showToast(emailError?.response?.data?.detail || 'Campaign finished, but the automatic email could not be sent. Check Gmail connection.')
+    }
+  }
+
+  const campaignId = result?.instance_id || result?.runId
   React.useEffect(() => {
     if (!scheduleModalOpen) return undefined
     let active = true
@@ -283,8 +327,9 @@ export default function CopilotProductLaunchCard({
     return () => { active = false }
   }, [api, scheduleModalOpen])
   React.useEffect(() => {
-    setResult(initialResult || null)
-    resultRef.current = initialResult || null
+    const restoredSession = loadSessionCampaign(initialResult)
+    setResult(restoredSession || null)
+    resultRef.current = restoredSession || null
     if (!campaignId) return undefined
     let active = true
     setCampaignLoading(true)
@@ -399,6 +444,7 @@ export default function CopilotProductLaunchCard({
           has_images: 'ai_generate',
           desiredCta: `Explore ${productName.trim()}`,
           toneOfVoice: 'Professional',
+          notificationEmail: emailRecipient.trim(),
         },
       })
       if (!res?.instance_id) {
@@ -426,6 +472,7 @@ export default function CopilotProductLaunchCard({
       }
       publishCampaignResult(progressiveRun)
       setCurrentIndex(0)
+      showToast('Campaign generated. We’ll notify you by email while media finishes rendering.')
 
       startAutomaticCampaignImages(progressiveRun)
     } catch (err) {
@@ -621,6 +668,24 @@ export default function CopilotProductLaunchCard({
       setError(err?.response?.data?.detail || err?.message || 'Could not save this copy.')
     } finally {
       setSavingRevision(false)
+    }
+  }
+
+  async function emailCampaignPackage() {
+    const instanceId = result?.instance_id || result?.runId
+    if (!instanceId || !emailRecipient.trim()) return
+    setEmailSending(true)
+    setError('')
+    try {
+      const response = await api.post(`/workflows/product-launch/campaign/${instanceId}/email-package`, {
+        recipient_email: emailRecipient.trim(),
+      }, { timeout: 120000 })
+      setEmailPackageOpen(false)
+      showToast(response?.message || `Campaign package sent to ${emailRecipient.trim()}.`)
+    } catch (err) {
+      setError(err?.response?.data?.detail || err?.message || 'Could not email the campaign package.')
+    } finally {
+      setEmailSending(false)
     }
   }
 
@@ -910,15 +975,26 @@ export default function CopilotProductLaunchCard({
 
         {/* Footer Workspace Link */}
         <div className="px-4 py-2.5 bg-white dark:bg-[#121826] border-t border-slate-200 dark:border-[#233048] flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => navigate(`/workflows/product_launch_sprint?run_id=${result.instance_id || result.runId}`)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-100 dark:bg-[#182234] hover:bg-slate-200 dark:hover:bg-[#233048] text-slate-800 dark:text-slate-200 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#233048] transition-all cursor-pointer"
-          >
-            <span>Open Full Campaign Workspace</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setEmailPackageOpen(true)} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer">
+              <Mail className="w-3.5 h-3.5" />
+              <span>Email Campaign Package</span>
+            </button>
+            <button type="button" onClick={() => navigate(`/workflows/product_launch_sprint?run_id=${result.instance_id || result.runId}`)} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-100 dark:bg-[#182234] hover:bg-slate-200 dark:hover:bg-[#233048] text-slate-800 dark:text-slate-200 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#233048] transition-all cursor-pointer">
+              <span>Open Full Campaign Workspace</span><ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
+        {emailPackageOpen && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="Email campaign package">
+            <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] p-5 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between"><div><h3 className="font-bold text-slate-900 dark:text-white">Email campaign package</h3><p className="text-xs text-slate-500 mt-1">Posts, captions, links, images, and ready videos will be included.</p></div><button type="button" onClick={() => setEmailPackageOpen(false)} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-[#182234]" aria-label="Close"><X className="w-4 h-4" /></button></div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Recipient email<input type="email" value={emailRecipient} onChange={event => setEmailRecipient(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 dark:border-[#233048] bg-white dark:bg-[#0b0f17] p-2.5 text-sm" /></label>
+              <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 p-3 text-[11px] text-blue-900 dark:text-blue-200">The package uses your connected Gmail account and sends immediately after you confirm.</div>
+              <div className="flex justify-end gap-2"><button type="button" onClick={() => setEmailPackageOpen(false)} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#233048] text-xs font-semibold">Cancel</button><button type="button" disabled={emailSending || !emailRecipient.trim()} onClick={emailCampaignPackage} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"><Mail className="w-3.5 h-3.5" />{emailSending ? 'Sending…' : 'Send package'}</button></div>
+            </div>
+          </div>
+        )}
         {scheduleModalOpen && activePost && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="Choose publishing platform">
             <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] p-5 shadow-2xl space-y-4">

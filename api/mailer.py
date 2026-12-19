@@ -288,3 +288,112 @@ def send_enquiry_notification(
     )
     domain = team_email.split("@")[-1] if "@" in team_email else ""
     return _send_smtp_message(msg, "enquiry_notification", domain)
+
+
+def send_campaign_ready_notification(to_email: str, product_name: str, posts: list[dict], campaign_url: str = "") -> bool:
+    """Notify the campaign owner that the generated package is ready to review."""
+    if not to_email or "@" not in to_email:
+        return False
+    safe_product = html.escape(product_name or "Product Launch")
+    rows = []
+    plain_rows = []
+    for post in posts or []:
+        platform = str(post.get("platform") or "Post")
+        caption = str(post.get("caption") or "").strip()
+        rows.append(
+            f"<tr><td style='padding:10px;border-bottom:1px solid #e2e8f0;font-weight:700'>{html.escape(platform)}</td>"
+            f"<td style='padding:10px;border-bottom:1px solid #e2e8f0'>{html.escape(caption[:420])}</td></tr>"
+        )
+        plain_rows.append(f"{platform}: {caption[:420]}")
+    msg = EmailMessage()
+    msg["Subject"] = f"[Isolate] {product_name or 'Campaign'} is ready"
+    msg["From"] = _env("SMTP_FROM")
+    msg["To"] = to_email
+    plain = f"Your {product_name or 'product'} campaign is ready to review.\n\n" + "\n\n".join(plain_rows)
+    if campaign_url:
+        plain += f"\n\nOpen campaign: {campaign_url}"
+    msg.set_content(plain)
+    link = f"<p><a href='{html.escape(campaign_url)}' style='display:inline-block;padding:10px 16px;background:#2459d6;color:#fff;text-decoration:none;border-radius:6px'>Open campaign workspace</a></p>" if campaign_url else ""
+    msg.add_alternative(
+        f"<div style='font-family:Arial,sans-serif;color:#172033;max-width:760px;margin:auto'>"
+        f"<h1 style='color:#2459d6'>{safe_product} is ready</h1>"
+        "<p>Your generated campaign content is ready for review. Videos may continue rendering in the workspace while the package is finalized.</p>"
+        f"<table style='width:100%;border-collapse:collapse;border:1px solid #e2e8f0'><tr><th style='text-align:left;padding:10px'>Channel</th><th style='text-align:left;padding:10px'>Caption preview</th></tr>{''.join(rows)}</table>{link}</div>",
+        subtype="html",
+    )
+    return _send_smtp_message(msg, "campaign_ready_notification", to_email.split("@")[-1])
+
+
+def _admin_notification_recipient() -> str:
+    return _env("ADMIN_NOTIFICATION_EMAIL") or _env("SMTP_USER") or _env("SMTP_FROM")
+
+
+def send_workflow_access_request_notification(
+    requester_email: str,
+    requester_name: str,
+    organization_name: str,
+    workflow_name: str,
+    workflow_key: str,
+    reason: str,
+    request_id: str,
+) -> bool:
+    """Email platform admins when a user requests workflow access."""
+    recipient = _admin_notification_recipient()
+    if not recipient:
+        return False
+    base = _live_app_url()
+    review_url = f"{base}/admin/workflow-assignments?request_id={request_id}"
+    requester_url = f"{base}/workflows/{workflow_key}"
+    msg = EmailMessage()
+    msg["Subject"] = f"[Isolate] Workflow access request: {workflow_name}"
+    msg["From"] = _env("SMTP_FROM")
+    msg["To"] = recipient
+    msg.set_content(
+        f"Workflow access request\n\nRequester: {requester_name or requester_email} <{requester_email}>\n"
+        f"Organization: {organization_name}\nWorkflow: {workflow_name} ({workflow_key})\nReason: {reason}\n\n"
+        f"Review and approve/reject: {review_url}\nOpen workflow: {requester_url}"
+    )
+    msg.add_alternative(
+        f"<div style='font-family:Arial,sans-serif;color:#172033;max-width:680px;margin:auto'>"
+        f"<h2 style='color:#2459d6'>Workflow access request</h2>"
+        f"<table style='width:100%;border-collapse:collapse;border:1px solid #e2e8f0'>"
+        f"<tr><td style='padding:10px;background:#f8fafc'>Requester</td><td style='padding:10px'>{html.escape(requester_name or requester_email)} &lt;{html.escape(requester_email)}&gt;</td></tr>"
+        f"<tr><td style='padding:10px;background:#f8fafc'>Organization</td><td style='padding:10px'>{html.escape(organization_name)}</td></tr>"
+        f"<tr><td style='padding:10px;background:#f8fafc'>Workflow</td><td style='padding:10px'>{html.escape(workflow_name)} ({html.escape(workflow_key)})</td></tr>"
+        f"<tr><td style='padding:10px;background:#f8fafc'>Reason</td><td style='padding:10px'>{html.escape(reason)}</td></tr></table>"
+        f"<p><a href='{html.escape(review_url)}' style='display:inline-block;padding:11px 18px;background:#2459d6;color:#fff;text-decoration:none;border-radius:6px'>Review request</a></p>"
+        f"<p><a href='{html.escape(requester_url)}'>Open requested workflow</a></p></div>",
+        subtype="html",
+    )
+    return _send_smtp_message(msg, "workflow_access_request", recipient.split("@")[-1])
+
+
+def send_workflow_access_decision_notification(
+    requester_email: str,
+    workflow_name: str,
+    workflow_key: str,
+    decision: str,
+    decided_by: str,
+) -> bool:
+    """Tell the requester when an admin approves or rejects access."""
+    if not requester_email or "@" not in requester_email:
+        return False
+    base = _live_app_url()
+    workflow_url = f"{base}/workflows/{workflow_key}"
+    approved = decision.lower() == "approved"
+    msg = EmailMessage()
+    msg["Subject"] = f"[Isolate] Workflow access {decision}: {workflow_name}"
+    msg["From"] = _env("SMTP_FROM")
+    msg["To"] = requester_email
+    msg.set_content(
+        f"Your request for {workflow_name} was {decision} by {decided_by}.\n\n"
+        + (f"Open workflow: {workflow_url}" if approved else "You can contact your administrator if you need access.")
+    )
+    action = f"<p><a href='{html.escape(workflow_url)}' style='display:inline-block;padding:11px 18px;background:#16a34a;color:#fff;text-decoration:none;border-radius:6px'>Open workflow</a></p>" if approved else ""
+    msg.add_alternative(
+        f"<div style='font-family:Arial,sans-serif;color:#172033;max-width:680px;margin:auto'>"
+        f"<h2 style='color:{'#16a34a' if approved else '#dc2626'}'>Workflow access {html.escape(decision)}</h2>"
+        f"<p>Your request for <strong>{html.escape(workflow_name)}</strong> was {html.escape(decision)} by {html.escape(decided_by)}.</p>{action}</div>",
+        subtype="html",
+    )
+    return _send_smtp_message(msg, "workflow_access_decision", requester_email.split("@")[-1])

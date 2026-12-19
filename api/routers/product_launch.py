@@ -17,13 +17,16 @@ import os
 import re
 import shutil
 import uuid
+import base64
+import html
+import mimetypes
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update, desc
 from sqlalchemy.orm.attributes import flag_modified
@@ -34,12 +37,21 @@ from api.dependencies import get_db
 from db.models.core import AgentRunRecord, ApprovalItem, AuditEvent, EvidenceRecord, ToolConnection, UsageRecord, WorkflowInstance
 from core.llm_router import LLMRouter, LLMMessage
 from core.state_manager import WorkflowStatus
+from core.redis_cache import cache
 from core.video_generator import FORMATS as CAMPAIGN_VIDEO_FORMATS, generate_campaign_promo_video
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/workflows/product-launch", tags=["Product Launch Sprint"])
 _PROMO_VIDEO_PROGRESS: dict[tuple[str, str, str], dict[str, Any]] = {}
 _YOUTUBE_SCHEDULE_PROGRESS: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def _campaign_cache_key(org_id: Any, instance_id: Any) -> str:
+    return f"campaign:session:v2:{org_id}:{instance_id}"
+
+
+async def _invalidate_campaign_cache(instance: WorkflowInstance) -> None:
+    await cache.delete(_campaign_cache_key(instance.organization_id, instance.id))
 
 
 # ── REQUEST / RESPONSE MODELS ──────────────────────────────────────────────────
@@ -378,6 +390,11 @@ class ScheduleYouTubePostRequest(BaseModel):
 
 class CampaignPromoVideoRequest(BaseModel):
     video_format: Literal["short", "square", "long"] = "short"
+
+
+class CampaignEmailPackageRequest(BaseModel):
+    recipient_email: str = Field(..., min_length=5)
+    subject: Optional[str] = None
 
 
 class EnhanceVisualPromptRequest(BaseModel):
@@ -966,6 +983,7 @@ async def enhance_campaign_visual_prompt(
         inst.context = context
         flag_modified(inst, "context")
         await db.commit()
+        await _invalidate_campaign_cache(inst)
 
     return {
         "visual_id": visual_id,
@@ -1081,7 +1099,7 @@ async def generate_campaign_visual(
         return {
             "visual_id": visual_id,
             "visual": target_vis,
-            "posts": posts,
+            "posts": [_public_post_media(post) for post in posts],
             "message": f"Visual generation failed: {target_vis['error']}",
         }
 
@@ -1193,6 +1211,7 @@ async def generate_campaign_visual(
     inst.context = context
     flag_modified(inst, "context")
     await db.commit()
+    await _invalidate_campaign_cache(inst)
 
     return {
         "visual_id": visual_id,
@@ -1560,6 +1579,7 @@ async def schedule_campaign_to_google_calendar(
     )
     db.add(audit)
     await db.commit()
+    await _invalidate_campaign_cache(inst)
 
     return {
         "success": True,
@@ -1570,6 +1590,155 @@ async def schedule_campaign_to_google_calendar(
         "events": scheduled_results,
         "primary_calendar_url": "https://calendar.google.com/calendar/u/0/r",
         "message": f"Successfully prepared {len(scheduled_results)} Google Calendar schedule items with reminders.",
+    }
+
+
+def _campaign_data_url_bytes(value: Any) -> tuple[Optional[bytes], str]:
+    """Decode a generated image data URL without ever treating it as a file path."""
+    if not isinstance(value, str) or not value.startswith("data:") or "," not in value:
+        return None, "application/octet-stream"
+    header, encoded = value.split(",", 1)
+    content_type = header[5:].split(";", 1)[0] or "application/octet-stream"
+    try:
+        return base64.b64decode(encoded), content_type
+    except (ValueError, base64.binascii.Error):
+        return None, content_type
+
+
+@router.post("/campaign/{instance_id}/email-package")
+async def email_campaign_package(
+    instance_id: str,
+    req: CampaignEmailPackageRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """Email a polished, self-contained campaign handoff with copy and media."""
+    from integrations.connectors import GmailConnector
+    from integrations.key_vault import decrypt_credentials
+
+    if not re.match(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]{2,}$", req.recipient_email.strip()):
+        raise HTTPException(status_code=400, detail="Enter a valid recipient email address.")
+    try:
+        instance_uuid = uuid.UUID(instance_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid campaign ID format.")
+
+    result = await db.execute(select(WorkflowInstance).where(WorkflowInstance.id == instance_uuid))
+    instance = result.scalar_one_or_none()
+    if not instance:
+        raise HTTPException(status_code=404, detail="Campaign workflow instance not found.")
+    assert_tenant_access(current_user, instance.organization_id)
+
+    connection_result = await db.execute(select(ToolConnection).where(
+        ToolConnection.organization_id == instance.organization_id,
+        ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
+        ToolConnection.status == "connected",
+    ))
+    gmail_connection = connection_result.scalars().first()
+    if not gmail_connection or not gmail_connection.encrypted_credentials:
+        raise HTTPException(status_code=409, detail="Connect Gmail in Integrations before emailing a campaign package.")
+
+    context = instance.context or {}
+    brief = context.get("brief") or {}
+    posts = context.get("posts") or []
+    visuals = context.get("visuals") or []
+    product_name = brief.get("productName") or "Product Launch"
+    website_url = brief.get("websiteUrl") or brief.get("website_url") or ""
+    if website_url and not re.match(r"^https?://", website_url, re.I):
+        website_url = f"https://{website_url}"
+    cta = brief.get("desiredCta") or "Learn more"
+    from api.mailer import _live_app_url
+    workspace_url = f"{_live_app_url()}/workflows/product_launch_sprint?run_id={instance_uuid}"
+    subject = req.subject or f"{product_name} campaign package — ready for review"
+    attachments: list[dict] = []
+    attachment_names: set[str] = set()
+
+    def add_attachment(filename: str, content: bytes, content_type: str) -> None:
+        if not content or filename in attachment_names:
+            return
+        # Gmail's practical attachment limit is 25 MB; preserve a readable email
+        # if an unusually large render is present.
+        if sum(len(item["content"]) for item in attachments) + len(content) > 24 * 1024 * 1024:
+            return
+        attachment_names.add(filename)
+        attachments.append({"filename": filename, "content": content, "content_type": content_type})
+
+    for index, visual in enumerate(visuals, 1):
+        image_bytes, image_type = _campaign_data_url_bytes(visual.get("generated_asset_url") or visual.get("url"))
+        if image_bytes:
+            ext = mimetypes.guess_extension(image_type) or ".png"
+            add_attachment(f"{product_name[:32]}_visual_{index}{ext}".replace(" ", "_"), image_bytes, image_type)
+
+    for post in posts:
+        for video_format, video in (post.get("generated_videos") or {}).items():
+            if not isinstance(video, dict) or video.get("status") != "ready" or not video.get("video_id"):
+                continue
+            video_path = (Path("evidence/generated_videos") / f"{video['video_id']}.mp4").resolve()
+            video_root = Path("evidence/generated_videos").resolve()
+            if video_path.parent == video_root and video_path.is_file():
+                add_attachment(f"{product_name[:24]}_{str(post.get('platform', 'post')).lower()}_{video_format}.mp4".replace(" ", "_"), video_path.read_bytes(), "video/mp4")
+            elif video.get("storage_b64"):
+                try:
+                    add_attachment(
+                        f"{product_name[:24]}_{str(post.get('platform', 'post')).lower()}_{video_format}.mp4".replace(" ", "_"),
+                        base64.b64decode(video["storage_b64"]),
+                        "video/mp4",
+                    )
+                except (ValueError, base64.binascii.Error):
+                    pass
+
+    def esc(value: Any) -> str:
+        return html.escape(str(value or ""))
+
+    html_parts = [
+        "<div style='font-family:Arial,sans-serif;color:#172033;max-width:760px;margin:auto'>",
+        f"<h1 style='color:#2459d6'>{esc(product_name)} campaign package</h1>",
+        "<p>Here is the complete, review-ready campaign handoff with channel copy, captions, hashtags, redirect links, and generated media attached.</p>",
+        f"<p><a href='{esc(workspace_url)}'>Open the campaign workspace</a></p>",
+    ]
+    if website_url:
+        html_parts.append(f"<p><a href='{esc(website_url)}' style='background:#2459d6;color:white;padding:10px 16px;border-radius:6px;text-decoration:none'>{esc(cta)}</a></p>")
+    html_parts.append("<hr>")
+    hosted_images = [visual.get("generated_asset_url") or visual.get("url") for visual in visuals]
+    hosted_images = [url for url in hosted_images if isinstance(url, str) and re.match(r"^https?://", url, re.I)]
+    if hosted_images:
+        html_parts.append("<h2>Campaign visuals</h2><div>")
+        for image_url in hosted_images:
+            html_parts.append(f"<img src='{esc(image_url)}' alt='Campaign visual' style='max-width:48%;margin:0 1% 12px 0;border-radius:8px'>")
+        html_parts.append("</div>")
+    for index, post in enumerate(posts, 1):
+        caption = post.get("caption") or post.get("copy") or ""
+        hashtags = post.get("hashtags") if isinstance(post.get("hashtags"), list) else []
+        platform = post.get("platform") or f"Post {index}"
+        platform_key = str(platform).lower()
+        redirect = ("https://www.linkedin.com/feed/" if "linkedin" in platform_key else
+                    "https://x.com/compose/post" if "twitter" in platform_key or platform_key == "x" else
+                    "https://www.instagram.com/" if "instagram" in platform_key else
+                    "https://studio.youtube.com/" if "youtube" in platform_key else website_url)
+        html_parts.append(f"<h2 style='margin-bottom:4px'>{esc(platform)}</h2><p style='color:#64748b'>Scheduled: {esc(post.get('scheduledTime') or brief.get('launchDate') or 'Launch day')}</p>")
+        html_parts.append(f"<div style='background:#f5f7fb;border:1px solid #e2e8f0;padding:14px;border-radius:8px;white-space:pre-wrap'>{esc(caption)}</div>")
+        if hashtags:
+            html_parts.append(f"<p style='color:#2459d6'>{esc(' '.join(str(tag) for tag in hashtags))}</p>")
+        if redirect:
+            html_parts.append(f"<p><a href='{esc(redirect)}'>Open {esc(platform)} publishing link</a></p>")
+    html_parts.append(f"<p style='color:#64748b'>Generated media included: {len(attachments)} attachment(s). Review all copy and links before publishing.</p></div>")
+    html_body = "".join(html_parts)
+    plain_body = re.sub(r"<[^>]+>", "", html_body).replace("&amp;", "&")
+
+    creds = decrypt_credentials(gmail_connection.encrypted_credentials)
+    connector = GmailConnector(creds, config={**(gmail_connection.config or {}), "queue_for_approval": False})
+    try:
+        send_result = await connector.send_email(req.recipient_email.strip(), subject, plain_body, attachments=attachments, html_body=html_body)
+    finally:
+        await connector.close()
+    return {
+        "success": True,
+        "recipient_email": req.recipient_email.strip(),
+        "subject": subject,
+        "posts_included": len(posts),
+        "attachments_included": len(attachments),
+        "message_id": send_result.get("id") if isinstance(send_result, dict) else None,
+        "message": f"Campaign package sent to {req.recipient_email.strip()}.",
     }
 
 
@@ -1683,6 +1852,13 @@ async def get_product_launch_campaign(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid organization ID format")
 
+    # Redis (or the built-in memory fallback) is the hot session layer. The
+    # database remains the source of truth and every mutation invalidates this
+    # entry, so reopening a campaign is effectively an in-memory read.
+    cached_campaign = await cache.get(_campaign_cache_key(org_uuid, inst_uuid))
+    if cached_campaign is not None:
+        return cached_campaign
+
     stmt = select(WorkflowInstance).where(
         WorkflowInstance.id == inst_uuid,
         WorkflowInstance.organization_id == org_uuid
@@ -1747,19 +1923,26 @@ async def get_product_launch_campaign(
             if payload.get("hashtags"): p_copy["hashtags"] = payload["hashtags"]
             if payload.get("visual_status"): p_copy["visual_status"] = payload["visual_status"]
             if payload.get("generated_asset_url"): p_copy["generated_asset_url"] = payload["generated_asset_url"]
-            for key in ("external_schedule_status", "external_platform", "youtube_video_id", "youtube_url", "scheduled_at", "scheduled_timezone", "generated_video_id", "video_status"):
+            for key in ("external_schedule_status", "external_platform", "youtube_video_id", "youtube_url", "scheduled_at", "scheduled_timezone", "generated_video_id", "generated_video_format", "generated_videos", "video_status", "video_error", "video_size_bytes"):
                 if key in payload:
-                    p_copy[key] = payload[key]
+                    if key == "generated_videos" and isinstance(payload[key], dict):
+                        saved_records = p_copy.get("generated_videos") if isinstance(p_copy.get("generated_videos"), dict) else {}
+                        p_copy[key] = {
+                            fmt: {**(saved_records.get(fmt) or {}), **(record or {})}
+                            for fmt, record in payload[key].items()
+                        }
+                    else:
+                        p_copy[key] = payload[key]
             if not p_copy.get("tool"):
                 plat = (p_copy.get("platform") or "").lower()
                 p_copy["tool"] = "twitter" if plat == "x" else (plat or "slack")
-            rehydrated_posts.append(p_copy)
+            rehydrated_posts.append(_public_post_media(p_copy))
         else:
             p_copy = dict(post)
             if not p_copy.get("tool"):
                 plat = (p_copy.get("platform") or "").lower()
                 p_copy["tool"] = "twitter" if plat == "x" else (plat or "slack")
-            rehydrated_posts.append(p_copy)
+            rehydrated_posts.append(_public_post_media(p_copy))
 
     stmt_runs = select(AgentRunRecord).where(AgentRunRecord.instance_id == inst_uuid)
     res_runs = await db.execute(stmt_runs)
@@ -1782,7 +1965,7 @@ async def get_product_launch_campaign(
 
     expires_at = context.get("expires_at") or ((inst.started_at + timedelta(days=7)).isoformat() if inst.started_at else (datetime.utcnow() + timedelta(days=7)).isoformat())
 
-    return {
+    campaign_response = {
         "instance_id": str(inst.id),
         "runId": str(inst.id),
         "status": inst.status,
@@ -1794,6 +1977,8 @@ async def get_product_launch_campaign(
         "timestamp": inst.started_at.isoformat() if inst.started_at else None,
         "expires_at": expires_at,
     }
+    await cache.set(_campaign_cache_key(org_uuid, inst_uuid), campaign_response, ttl=3600)
+    return campaign_response
 
 
 @router.get("/campaigns")
@@ -1841,7 +2026,7 @@ async def list_product_launch_campaigns(
             "product_name": product_name,
             "brief": brief,
             "visuals": visuals,
-            "posts": posts,
+            "posts": [_public_post_media(post) for post in posts],
             "outputs": {
                 "name": brief.get("productName"),
                 "desc": brief.get("shortDescription"),
@@ -2156,6 +2341,77 @@ async def _load_video_campaign_post(
     return instance, context, post
 
 
+def _required_video_formats(platform: str) -> list[str]:
+    value = str(platform or "").lower()
+    if "youtube" in value:
+        return ["long"]
+    if "instagram" in value:
+        return ["short", "square"]
+    if "linkedin" in value or "twitter" in value or value == "x":
+        return ["square"]
+    return []
+
+
+def _public_video_record(record: Any) -> dict:
+    """Keep DB-backed binary content private from campaign JSON responses."""
+    if not isinstance(record, dict):
+        return {}
+    return {key: value for key, value in record.items() if key != "storage_b64"}
+
+
+def _public_post_media(post: dict) -> dict:
+    copy = dict(post)
+    if isinstance(copy.get("generated_videos"), dict):
+        copy["generated_videos"] = {
+            fmt: _public_video_record(record)
+            for fmt, record in copy["generated_videos"].items()
+        }
+    return copy
+
+
+async def _notify_when_campaign_complete(db: AsyncSession, instance: WorkflowInstance) -> None:
+    """Send one useful SMTP alert only after every campaign asset is ready."""
+    context = instance.context or {}
+    if context.get("completion_notification_sent"):
+        return
+    visuals = context.get("visuals") or []
+    posts = context.get("posts") or []
+    if not visuals or not posts:
+        return
+    if any(not (visual.get("generated_asset_url") or visual.get("url")) for visual in visuals):
+        return
+    for post in posts:
+        records = post.get("generated_videos") or {}
+        if any((records.get(fmt) or {}).get("status") != "ready" for fmt in _required_video_formats(post.get("platform"))):
+            return
+
+    recipient = str((context.get("brief") or {}).get("notificationEmail") or instance.initiated_by_email or "").strip()
+    if not recipient or "@" not in recipient:
+        return
+    context["completion_notification_sent"] = True
+    instance.context = context
+    flag_modified(instance, "context")
+    await db.commit()
+    await cache.delete(_campaign_cache_key(instance.organization_id, instance.id))
+    await asyncio.to_thread(
+        _send_campaign_ready_email,
+        recipient,
+        (context.get("brief") or {}).get("productName") or "Product Launch",
+        posts,
+        str(instance.id),
+    )
+
+
+def _send_campaign_ready_email(recipient: str, product_name: str, posts: list[dict], instance_id: str) -> None:
+    from api.mailer import _live_app_url, send_campaign_ready_notification
+    send_campaign_ready_notification(
+        recipient,
+        product_name,
+        posts,
+        f"{_live_app_url()}/workflows/product_launch_sprint?run_id={instance_id}",
+    )
+
+
 async def _save_campaign_video_state(
     db: AsyncSession,
     instance: WorkflowInstance,
@@ -2175,7 +2431,17 @@ async def _save_campaign_video_state(
     records = target.get("generated_videos")
     if not isinstance(records, dict):
         records = {}
-    records[video_format] = dict(video_record)
+    persisted_video_record = dict(video_record)
+    if status_value == "ready":
+        stored_path = (Path("evidence/generated_videos") / f"{video_record.get('video_id')}.mp4").resolve()
+        storage_root = Path("evidence/generated_videos").resolve()
+        if stored_path.parent == storage_root and stored_path.is_file():
+            # Local disk is an optimization; this DB copy keeps artifacts
+            # available on ephemeral deployments after a restart/redeploy.
+            max_db_bytes = int(os.getenv("CAMPAIGN_VIDEO_DB_MAX_BYTES", str(12 * 1024 * 1024)))
+            if stored_path.stat().st_size <= max_db_bytes:
+                persisted_video_record["storage_b64"] = base64.b64encode(stored_path.read_bytes()).decode("ascii")
+    records[video_format] = persisted_video_record
     target["generated_videos"] = records
     target["video_status"] = status_value
     if status_value == "ready":
@@ -2189,6 +2455,9 @@ async def _save_campaign_video_state(
     instance.context = latest_context
     flag_modified(instance, "context")
     await db.commit()
+    await _invalidate_campaign_cache(instance)
+    if status_value == "ready":
+        await _notify_when_campaign_complete(db, instance)
 
 
 @router.post("/campaign/{instance_id}/posts/{post_id}/generate-video")
@@ -2268,6 +2537,13 @@ async def generate_product_launch_promo_video(
             if approval:
                 payload = dict(approval.payload or {})
                 payload.update({"generated_video_id": video_id, "video_status": "ready"})
+                saved_post = next((item for item in (instance.context or {}).get("posts", []) if str(item.get("id") or item.get("post_id")) == post_id), {})
+                if isinstance(saved_post.get("generated_videos"), dict):
+                    payload["generated_videos"] = {
+                        fmt: _public_video_record(record)
+                        for fmt, record in saved_post["generated_videos"].items()
+                    }
+                payload["generated_video_format"] = video_format
                 approval.payload = payload
                 db.add(approval)
         except ValueError:
@@ -2338,12 +2614,24 @@ async def download_product_launch_promo_video(
 
     video_path = (Path("evidence/generated_videos") / f"{video_id}.mp4").resolve()
     video_root = Path("evidence/generated_videos").resolve()
-    if video_path.parent != video_root or not video_path.is_file():
+    if video_path.parent != video_root:
         raise HTTPException(status_code=404, detail="The promo video file is no longer available")
 
     product = ((context.get("brief") or {}).get("productName") or "campaign").strip()
     safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", product).strip("_") or "campaign"
-    return FileResponse(video_path, media_type="video/mp4", filename=f"{safe_name}_{post_id}_promo.mp4")
+    if video_path.is_file():
+        return FileResponse(video_path, media_type="video/mp4", filename=f"{safe_name}_{post_id}_promo.mp4")
+    stored_b64 = video_record.get("storage_b64")
+    if stored_b64:
+        try:
+            return Response(
+                content=base64.b64decode(stored_b64),
+                media_type="video/mp4",
+                headers={"Content-Disposition": f'attachment; filename="{safe_name}_{post_id}_promo.mp4"'},
+            )
+        except (ValueError, base64.binascii.Error):
+            pass
+    raise HTTPException(status_code=404, detail="The promo video artifact is unavailable and cannot be restored")
 
 
 @router.get("/campaign/{instance_id}/posts/{post_id}/youtube-schedule-status")

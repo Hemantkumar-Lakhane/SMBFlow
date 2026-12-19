@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -92,6 +93,8 @@ class EmailEventDetector:
         Check for new emails in the runtime fixture and dispatch a batch workflow run
         if unprocessed emails exist. Returns dispatch summary if triggered.
         """
+        if os.getenv("ALLOW_SYNTHETIC_EMAIL_DEMO", "false").lower() != "true":
+            return None
         if not FIXTURE_PATH.exists():
             return None
 

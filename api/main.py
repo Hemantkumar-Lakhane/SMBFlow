@@ -1009,18 +1009,23 @@ async def lifespan(app: FastAPI):
     else:
         _startup_sync_task = asyncio.create_task(_run_catalog_seed_and_recovery(_boot_cutoff))
 
-    # Start Email Event Detector
+    # Start the real-email detector only when explicitly enabled. The previous
+    # default scanned the checked-in fixture and created fake inbox triage runs
+    # for users who had never connected Gmail.
     global _email_detector
-    try:
-        from core.event_detector import EmailEventDetector
-        _email_detector = EmailEventDetector(
-            poll_interval=float(os.getenv("EMAIL_DETECTOR_POLL_INTERVAL", "5.0")),
-            execute_workflow_fn=_execute_workflow_background,
-            broadcast_fn=broadcast_event,
-        )
-        await _email_detector.start()
-    except Exception as _det_err:
-        log.error("Failed to start EmailEventDetector", error=str(_det_err))
+    if os.getenv("EMAIL_DETECTOR_ENABLED", "false").lower() == "true":
+        try:
+            from core.event_detector import EmailEventDetector
+            _email_detector = EmailEventDetector(
+                poll_interval=float(os.getenv("EMAIL_DETECTOR_POLL_INTERVAL", "5.0")),
+                execute_workflow_fn=_execute_workflow_background,
+                broadcast_fn=broadcast_event,
+            )
+            await _email_detector.start()
+        except Exception as _det_err:
+            log.error("Failed to start EmailEventDetector", error=str(_det_err))
+    else:
+        log.info("EmailEventDetector disabled; real Gmail connection is required for inbox analysis")
 
     # Start periodic AER missing-enqueue reconciliation task & runner lease heartbeat
     try:
@@ -2732,7 +2737,7 @@ async def prepare_demo_data(current_user: TokenData = Depends(require_any_auth))
         available = 0
         message = "No demo input configured"
         # Email summarizer fixture
-        if "email" in name:
+        if "email" in name and os.getenv("ALLOW_SYNTHETIC_EMAIL_DEMO", "false").lower() == "true":
             fixture = Path("db/seed/data/email_messages.json")
             if fixture.exists():
                 try:
@@ -2850,6 +2855,15 @@ async def trigger_workflow(
                 },
             )
 
+        if req_source == "synthetic_demo" and os.getenv("ALLOW_SYNTHETIC_EMAIL_DEMO", "false").lower() != "true":
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "error_code": "SYNTHETIC_EMAILS_DISABLED",
+                    "message": "Synthetic/demo email analysis is disabled. Connect Gmail to analyze real inbox messages.",
+                },
+            )
+
         if req_source == "real_gmail":
             org_id = effective_tenant_id or current_user.organization_id or current_user.tenant_id
             gmail_conn_ok = False
@@ -2919,6 +2933,10 @@ async def trigger_workflow(
         "workflow_triggered",
         {"run_id": run_id, "workflow": body.workflow_name, "tenant_id": effective_tenant_id},
     )
+    if not real_gmail_connected:
+        # Never present the checked-in fixture as an available inbox.
+        available_messages_count = 0
+
     return {
         "run_id": run_id,
         "status": "pending",
@@ -2967,7 +2985,7 @@ async def get_workflow_trigger_info(
 
     trigger_meta = meta.get("trigger", {})
     trigger_type = "New Email" if ("email" in workflow_name or trigger_meta.get("type") == "email") else "Manual"
-    source = "Synthetic Inbox" if ("email" in workflow_name or "synthetic" in str(trigger_meta.get("source", ""))) else "Direct"
+    source = "Gmail Inbox" if ("email" in workflow_name or "synthetic" in str(trigger_meta.get("source", ""))) else "Direct"
 
     # Compute stats for authenticated org / tenant
     org_id = current_user.organization_id or current_user.tenant_id
@@ -3106,7 +3124,7 @@ async def get_workflow_trigger_info(
         "trigger_type": trigger_type,
         "source": source,
         "available_messages_count": available_messages_count,
-        "synthetic_messages_count": available_messages_count,
+        "synthetic_messages_count": 0,
         "real_messages_count": real_messages_count,
         "total_inbox_count": total_inbox_count,
         "real_gmail_connected": real_gmail_connected,
@@ -5291,6 +5309,7 @@ class WorkflowAccessRequestPayload(BaseModel):
 @app.post("/api/v1/catalog/request-access", tags=["Workflows"])
 async def request_workflow_access(
     payload: WorkflowAccessRequestPayload,
+    background_tasks: BackgroundTasks,
     current_user: TokenData = Depends(require_any_auth),
     db: AsyncSession = Depends(get_db),
 ):
@@ -5409,11 +5428,22 @@ async def request_workflow_access(
         "timestamp": datetime.utcnow().isoformat(),
     }
     try:
-        await redis_pubsub.publish("admin", ws_event)
+        await asyncio.wait_for(redis_pubsub.publish("admin", ws_event), timeout=3)
         if org_id:
-            await redis_pubsub.publish(f"org:{org_id}", ws_event)
+            await asyncio.wait_for(redis_pubsub.publish(f"org:{org_id}", ws_event), timeout=3)
     except Exception as pub_err:
         log.warning("WebSocket publish notification failed", error=str(pub_err))
+
+    background_tasks.add_task(
+        mailer.send_workflow_access_request_notification,
+        current_user.email,
+        current_user.full_name or current_user.email,
+        org_name,
+        wf_name,
+        wf_key,
+        req_reason,
+        str(req_id),
+    )
 
     log.info("Workflow access requested and broadcasted", user=current_user.email, org_id=str(org_id), workflow=wf_name)
     return {

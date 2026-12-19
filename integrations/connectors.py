@@ -552,8 +552,15 @@ class GmailConnector(BaseConnector):
         body: str,
         from_name: str = None,
         cc: Optional[list[str]] = None,
+        attachments: Optional[list[dict]] = None,
+        html_body: Optional[str] = None,
     ) -> dict:
-        """Send email via Gmail API."""
+        """Send email via Gmail API, optionally with binary attachments.
+
+        Each attachment is ``{"filename", "content", "content_type"}``, where
+        content is bytes (or a bytearray). Keeping attachment construction here
+        means all Gmail sends use the same authenticated transport.
+        """
         if self._queue_for_approval:
             # In approval mode, store as draft rather than sending
             self._log.info("Email queued for approval", to=to, subject=subject)
@@ -561,9 +568,33 @@ class GmailConnector(BaseConnector):
 
         import base64
         from email.mime.text import MIMEText
+        from email.mime.multipart import MIMEMultipart
+        from email.mime.base import MIMEBase
+        from email import encoders
 
         sender = f"{from_name or self._sender_name} <{self._sender_alias}>"
-        msg = MIMEText(body, "plain")
+        if attachments:
+            msg = MIMEMultipart("mixed")
+            alternative = MIMEMultipart("alternative")
+            alternative.attach(MIMEText(body, "plain", "utf-8"))
+            if html_body:
+                alternative.attach(MIMEText(html_body, "html", "utf-8"))
+            msg.attach(alternative)
+            for attachment in attachments:
+                content = attachment.get("content", b"")
+                if isinstance(content, bytearray):
+                    content = bytes(content)
+                if not isinstance(content, bytes):
+                    continue
+                content_type = attachment.get("content_type") or "application/octet-stream"
+                maintype, subtype = content_type.split("/", 1) if "/" in content_type else ("application", "octet-stream")
+                part = MIMEBase(maintype, subtype)
+                part.set_payload(content)
+                encoders.encode_base64(part)
+                part.add_header("Content-Disposition", "attachment", filename=attachment.get("filename", "asset"))
+                msg.attach(part)
+        else:
+            msg = MIMEText(body, "plain", "utf-8")
         msg["to"] = to
         msg["from"] = sender
         msg["subject"] = subject

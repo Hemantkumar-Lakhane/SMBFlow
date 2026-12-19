@@ -32,6 +32,7 @@ export default function EscalationsPage() {
   const [a2aItems, setA2aItems] = useState([])
   const [assignedWorkflows, setAssignedWorkflows] = useState([])
   const [accessRequests, setAccessRequests] = useState([])
+  const [gmailConnected, setGmailConnected] = useState(false)
   const [loading, setLoading] = useState(true)
   const [decidingItem, setDecidingItem] = useState(null)
   const [toastMsg, setToastMsg] = useState(null)
@@ -88,15 +89,22 @@ export default function EscalationsPage() {
   // Load backend escalations, approvals, assigned workflows, and access requests
   const loadActionItems = useCallback(async () => {
     try {
-      const [pEscs, rEscs, a2aList, assignedList, notifList] = await Promise.all([
+      const [pEscs, rEscs, a2aList, assignedList, notifList, connections] = await Promise.all([
         api.get('/escalations?status=pending').catch(() => []),
         api.get('/escalations?status=resolved').catch(() => []),
         api.get('/a2a/requests').catch(() => []),
         api.get('/catalog/assigned').catch(() => []),
         api.get('/notifications?scope=personal').catch(() => []),
+        api.get('/connections').catch(() => []),
       ])
-      setDbItems(Array.isArray(pEscs) ? pEscs : [])
-      setResolvedItems(Array.isArray(rEscs) ? rEscs : [])
+      const hasGmail = Array.isArray(connections) && connections.some(connection =>
+        ['gmail', 'google_workspace'].includes(String(connection.tool_name || '').toLowerCase()) &&
+        ['connected', 'active'].includes(String(connection.status || '').toLowerCase())
+      )
+      setGmailConnected(hasGmail)
+      const isEmailItem = item => String(item?.workflow_key || item?.workflow_name || item?.review_type || '').toLowerCase().includes('email') || String(item?.review_type || '').toLowerCase().includes('gmail')
+      setDbItems((Array.isArray(pEscs) ? pEscs : []).filter(item => hasGmail || !isEmailItem(item)))
+      setResolvedItems((Array.isArray(rEscs) ? rEscs : []).filter(item => hasGmail || !isEmailItem(item)))
       setA2aItems(Array.isArray(a2aList) ? a2aList : [])
       setAssignedWorkflows(Array.isArray(assignedList) ? assignedList.filter(w => w.is_assigned || w.scope === 'GLOBAL') : [])
       const reqItems = (Array.isArray(notifList) ? notifList : []).filter(n => n.type === 'access_request')
@@ -311,17 +319,8 @@ export default function EscalationsPage() {
         allRuns.unshift(latestTriage)
       }
 
-      // If no local history found yet, synthesize an active briefing card for the connected account
-      if (allRuns.length === 0) {
-        allRuns.push({
-          runId: 'email_triage_inbox_active',
-          timestamp: new Date().toISOString(),
-          connectedEmail: user?.email || 'Gmail Inbox',
-          kpis: { scannedCount: 25, urgentCount: 0, draftsReadyCount: 25 },
-          executiveBriefing: `Autonomous inbox intelligence active for ${user?.email || 'your connected Google account'}. 25 recent email threads parsed and prioritized. AI reply drafts prepared for human-in-the-loop sign-off.`,
-          status: 'pending',
-        })
-      }
+      // Do not fabricate an inbox run. Only real Gmail-backed runs are shown.
+      if (!gmailConnected) return list
 
       allRuns.forEach(run => {
         const runId = run.runId || run.instance_id || 'run_email_default'
@@ -356,7 +355,7 @@ export default function EscalationsPage() {
     } catch (_) { }
 
     return list
-  }, [dbItems, a2aItems, user])
+  }, [dbItems, a2aItems, user, gmailConnected])
 
   // Filter items
   const filteredItems = useMemo(() => {

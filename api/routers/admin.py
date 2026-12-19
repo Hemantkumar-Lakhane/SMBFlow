@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, text
@@ -1772,6 +1772,7 @@ async def get_workflow_access_requests(
 @router.post("/workflows/access-requests/{approval_id}/approve")
 async def approve_workflow_access_request(
     approval_id: str,
+    background_tasks: BackgroundTasks,
     current_user: TokenData = Depends(_require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1816,6 +1817,16 @@ async def approve_workflow_access_request(
     approval.decided_at = datetime.utcnow()
     await db.commit()
 
+    from api.mailer import send_workflow_access_decision_notification
+    background_tasks.add_task(
+        send_workflow_access_decision_notification,
+        payload.get("user_email"),
+        payload.get("workflow_name") or payload.get("workflow_key") or "Workflow",
+        payload.get("workflow_key") or "",
+        "approved",
+        current_user.email,
+    )
+
     event = {
         "type": "workflow.access_approved",
         "approval_id": approval_id,
@@ -1843,6 +1854,7 @@ async def approve_workflow_access_request(
 @router.post("/workflows/access-requests/{approval_id}/reject")
 async def reject_workflow_access_request(
     approval_id: str,
+    background_tasks: BackgroundTasks,
     current_user: TokenData = Depends(_require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1864,6 +1876,16 @@ async def reject_workflow_access_request(
     approval.decided_by = current_user.email
     approval.decided_at = datetime.utcnow()
     await db.commit()
+
+    from api.mailer import send_workflow_access_decision_notification
+    background_tasks.add_task(
+        send_workflow_access_decision_notification,
+        payload.get("user_email"),
+        payload.get("workflow_name") or payload.get("workflow_key") or "Workflow",
+        payload.get("workflow_key") or "",
+        "rejected",
+        current_user.email,
+    )
 
     event = {
         "type": "workflow.access_rejected",
