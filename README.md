@@ -1,4 +1,4 @@
-# ⚡ SMBFLOW
+# SMBFLOW
 
 **Autonomous Multi-Agent Workflow Engine for Mid-Market Businesses**
 
@@ -8,7 +8,7 @@ SMBFlow runs entire business processes end-to-end — without a human at every s
 
 ## Table of Contents
 
-1. [What SMBFlow Does](#1-what-opsgrid-does)
+1. [What SMBFlow Does](#1-what-smbflow-does)
 2. [How It Works](#2-how-it-works)
 3. [Architecture Overview](#3-architecture-overview)
 4. [Project Structure](#4-project-structure)
@@ -44,6 +44,14 @@ A concrete example for a B2B SaaS company:
 > Every morning at 8 AM, SMBFlow pulls usage data, NPS scores, and support ticket volume for all 120 customers. It scores each account for churn risk using your weighted model. For the 8 accounts it flags as critical, it drafts a personalised CSM outreach email for each one — referencing their specific usage drop and renewal date. It checks each draft against your business rules (no duplicates, correct tone, factual accuracy). It queues the approved emails for one-click send, creates HubSpot tasks for the CSM team, and posts a risk digest to #cs-alerts in Slack. It logs what it did. Next week, it checks whether the accounts that got outreach recovered — and gets smarter.
 
 That entire process — from pulling data to Slack alert — runs in under 5 minutes, automatically, with a full tamper-evident audit trail.
+
+### Core Platform Capabilities
+
+- **AI Assistant & Workflow Studio:** Run Gmail Summarizer, Product Launch Sprint, Event-to-Social Campaign, and Meeting Intelligence from a unified workspace.
+- **Human-in-the-Loop Action Center:** External emails, calendar invites, and social posts pause for 1-click review and approval before dispatch.
+- **Automated Execution Reporting (AER):** Durable report generation (HTML, PDF, DOCX, TXT) with isolated storage and SMTP outbox delivery.
+- **Interactive Onboarding Tour:** Role-based guided spotlight tour with PostgreSQL DB persistence (`/api/v1/auth/tour-status`) and replay from Profile Settings or the top header.
+- **Public Demo Enquiry & SMTP Auto-Reply:** Landing page enquiry form (`POST /api/v1/public/enquiry`) with branded HTML email confirmation and WhatsApp handoff.
 
 ---
 
@@ -508,7 +516,7 @@ curl -X POST http://localhost:8000/api/v1/workflows/trigger \
 ### Triggering via the Dashboard
 
 1. Open `http://localhost:5173`
-2. Click **⚡ Trigger Workflow**
+2. Click ** Trigger Workflow**
 3. Select tenant, workflow, and enter signal JSON
 4. Click **Start Workflow**
 5. Watch status update in real-time on the Workflows page
@@ -541,14 +549,14 @@ python main.py dashboard
 ### What You See
 
 ```
-⚡ SMBFlow  ● LIVE    2026-03-24 08:14:22    Session Cost: $0.0043
+ SMBFlow  ● LIVE    2026-03-24 08:14:22    Session Cost: $0.0043
 ┌──────────────────────────────────────────────────────────────────┐
 │ Active Workflows                                                  │
 │ Run ID   │ Workflow                │ Status  │ Node       │ Cost  │
 │ a3f8b1   │ saas_churn_prevention   │ ● run   │ reasoning  │$0.003 │
 │ 9c2d44   │ saas_pipeline_velocity  │ ● run   │ drafting   │$0.001 │
 ├──────────────────────────────────────────────────────────────────┤
-│ ⚡ LLM Token Usage & Cost (Live)                                  │
+│  LLM Token Usage & Cost (Live)                                  │
 │ Agent         │ Model           │ Calls │ In      │ Out  │ Cost  │
 │ research      │ groq/llama-70b  │  3    │ 2,840   │ 512  │$0.001 │
 │ reasoning     │ claude-sonnet   │  1    │ 4,200   │ 890  │$0.022 │
@@ -583,7 +591,7 @@ curl -X POST http://localhost:8000/api/v1/workflows/{run_id}/resume
 
 ### Handling Escalations
 
-When an agent's confidence drops below your threshold, the workflow pauses and creates an escalation. You'll see a `🔔` in the dashboard and a notification in the configured Slack channel.
+When an agent's confidence drops below your threshold, the workflow pauses and creates an escalation. You'll see a `` in the dashboard and a notification in the configured Slack channel.
 
 To resolve an escalation:
 
@@ -696,7 +704,7 @@ The dashboard table updates in real-time as each agent runs.
 
 ```
 ╔══════════════════════════════════════════════╗
-║ ✓ Workflow Complete: saas_churn_prevention    ║
+║  Workflow Complete: saas_churn_prevention    ║
 ║                                              ║
 ║ Total Tokens In:   14,820                    ║
 ║ Total Tokens Out:   3,540                    ║
@@ -1125,7 +1133,7 @@ Your reasoning prompt must return this exact structure:
 ### "DAG not found"
 
 ```
-❌ Workflow DAG not found: workflows/dags/your_workflow.json
+ Workflow DAG not found: workflows/dags/your_workflow.json
 ```
 
 Run `python main.py list-workflows` to see available DAGs. Make sure you're running from the project root.

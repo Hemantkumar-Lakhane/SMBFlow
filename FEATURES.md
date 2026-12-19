@@ -1,18 +1,18 @@
-# 🚀 SMBFlow — Intelligent Multi-Agent AI Operations & Workflow Platform
+# SMBFlow — Intelligent Multi-Agent AI Operations & Workflow Platform
 > **Master Architecture, Feature Reference & Hackathon Presentation Guide**  
 > *An enterprise-ready autonomous operations platform combining multi-agent reasoning, intelligent LiteLLM task routing, visual DAG execution, and Human-in-the-Loop governance.*
 
 ---
 
-## 🎯 1. Executive Summary & Problem-Solution Fit
+## 1. Executive Summary & Problem-Solution Fit
 
-### 🔴 The Problem
+### The Problem
 * **Operational Fragmentation:** Growing businesses run on 8–15 disconnected tools (Gmail, HubSpot, Google Sheets, Slack, Google Calendar). Employees spend 30%+ of their workweek copying data, drafting repetitive replies, and reconciling spreadsheets.
 * **Fragility of Traditional Automations (Zapier/Make):** Traditional automation tools are rigid and rule-based. If an invoice format changes, an email contains typos, or unstructured text arrives, the workflow immediately crashes because it lacks AI reasoning.
 * **Uncontrolled Risk of Autonomous AI:** Pure autonomous AI agents hallucinate and make costly, irreversible mistakes (sending unverified emails to clients, approving incorrect invoice payments, or publishing unvetted campaigns) without human supervision.
 * **Prohibitive LLM API Costs:** Calling heavy frontier models (like Claude 3.5 Sonnet or GPT-4o) on every single automated step causes cloud bills to skyrocket.
 
-### 🟢 The SMBFlow Solution
+### The SMBFlow Solution
 SMBFlow is a **multi-tenant autonomous operations platform** that combines:
 1. **7-Layer Multi-Agent Architecture:** Specialized autonomous agents (Research, Reasoning, Drafting, Verification, Consensus, Execution) that collaborate to solve complex business operations.
 2. **Intelligent LiteLLM Task Routing & Cost Optimization:** Routes each task to the exact right model tier (sub-cent models for triage, heavy frontier models for precision reasoning), saving up to 70% in token costs.
@@ -21,7 +21,7 @@ SMBFlow is a **multi-tenant autonomous operations platform** that combines:
 
 ---
 
-## 💡 2. Key Architectural Novelties (Why SMBFlow Wins)
+## 2. Key Architectural Novelties (Why SMBFlow Wins)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -45,9 +45,9 @@ SMBFlow is a **multi-tenant autonomous operations platform** that combines:
 
 ---
 
-## 🧠 3. Intelligent Task Routing & LiteLLM Cost Optimization
+## 3. Intelligent Task Routing & LiteLLM Cost Optimization
 
-### 🔹 How Multi-Model Task Routing Works
+### How Multi-Model Task Routing Works
 Different operational tasks require vastly different levels of intelligence. Running GPT-4o to simply extract an email address is wasteful; running an 8B model to audit complex multi-page financial ledgers leads to errors.
 
 SMBFlow implements a **Task-to-Tier Mapping Engine** managed by LiteLLM:
@@ -59,7 +59,7 @@ SMBFlow implements a **Task-to-Tier Mapping Engine** managed by LiteLLM:
 | **Heavy / Precision** | Claude 3.5 Sonnet, OpenAI GPT-4o | ~1.2–2.0 s | $\approx \$0.0050$ | PDF Invoice OCR, discrepancy math reconciliation, complex logic & decision trees |
 | **Visual Creative** | Pollinations AI Engine + Gemini Fallback | ~1.5–3.0 s | Near-zero / Included | Branded social ads, 3D product heroes, problem-solution visual infographics |
 
-### 🔹 4-Level Budget Governor
+### 4-Level Budget Governor
 SMBFlow features a configurable **Budget Governor** that can be set per organization:
 * **Level 0 (Max Accuracy):** Uses top-tier models across all nodes for mission-critical enterprise workflows.
 * **Level 1 (Balanced - Default):** Downgrades data intake and verification to fast models while preserving heavy models for core reasoning.
@@ -68,9 +68,9 @@ SMBFlow features a configurable **Budget Governor** that can be set per organiza
 
 ---
 
-## ⚙️ 4. Multi-Agent Lifecycle & Business Logic
+## 4. Multi-Agent Lifecycle & Business Logic
 
-### 🔹 How Agents are Created, Stored, and Assigned
+### How Agents are Created, Stored, and Assigned
 ```mermaid
 graph LR
     subgraph "Platform Catalog"
@@ -100,7 +100,7 @@ graph LR
 
 ---
 
-## 🏛️ 5. Full System Architecture
+## 5. Full System Architecture
 
 ```mermaid
 graph TD
@@ -151,14 +151,14 @@ graph TD
 
 ---
 
-## ⚡ 6. Core Platform Features
+## 6. Core Platform Features
 
-### 🎨 A. Interactive Workflow Canvas with AI Support
+### A. Interactive Workflow Canvas with AI Support
 * **Live Visual Node Graph:** Renders workflows as interactive DAGs with animated flow pulses, status badges, and duration metrics.
 * **Natural Language Synthesis:** Speak or type a workflow instruction (e.g., *"Extract vendor invoices from Gmail, verify against Sheets, and ping Slack"*), and the AI compiles it into runnable DAG nodes.
 * **Node Inspection Drawers:** Click any node in real time to inspect inputs, parameters, raw LLM outputs, and latency.
 
-### 🔌 B. Pre-Built Connected Tool Ecosystem
+### B. Pre-Built Connected Tool Ecosystem
 * **Gmail:** Scans unread inbox messages, retrieves threads, and extracts PDF attachments.
 * **Google Sheets:** Queries purchase orders, checks inventory balances, and writes audit rows.
 * **Slack:** Sends rich block-kit alerts, sales notifications, and escalation summaries to channels or DMs.
@@ -166,17 +166,17 @@ graph TD
 * **Google Calendar:** Schedules campaign drops, payment reminders, and follow-ups.
 * **Encrypted Tenant Isolation:** All OAuth tokens and API credentials are encrypted with AES-256 per organization.
 
-### 🛡️ C. Action Center for Human Review (HITL)
+### C. Action Center for Human Review (HITL)
 * **Zero-Risk Operations:** AI handles drafting and parsing, but **critical outbound actions pause at Layer 6 Approval Gates**.
 * **1-Click Supervisor Controls:** Supervisors can **Approve**, **Reject**, or **Request Revision** with one click.
 * **Full Audit Trail:** Captures supervisor identity, decision timestamp, and before/after diffs in PostgreSQL.
 
-### 🔔 D. Real-Time Notification Center
+### D. Real-Time Notification Center
 * **Top-Bar Notification Hub:** Live bell icon with unread badge counter.
 * **Dual-Scope Tabs:** Filter instantly between **Personal** (user-specific tasks) and **Global** (system-wide supervisor escalations).
 * **1-Click Approval from Popup:** Review and approve pending workflow deliverables directly from the notification dropdown via WebSockets without leaving your screen.
 
-### 🎙️ E. Dynamic AI Copilot & Voice Terminal
+### E. Dynamic AI Copilot & Voice Terminal
 * **Personalized Context Engine:** Automatically suggests recommended questions and actions based on your organization's industry, active runs, and pending approvals.
 * **Real-Time Voice Assistant:** Hands-free voice input with live animated waveform equalizer and speech-to-text.
 * **Context Document Upload:** Attach PDFs, CSVs, or text briefs to ground queries in company data.
@@ -184,25 +184,25 @@ graph TD
 
 ---
 
-## 💼 7. Live Demo Workflows
+## 7. Live Demo Workflows
 
 | Workflow | Operational Problem Solved | Agents & Tools Used | Demo Highlight |
 | :--- | :--- | :--- | :--- |
-| **🚀 Product Launch Sprint** | Creates complete marketing campaigns from a raw product brief. | Claude 3.5, Google Calendar, Slack, Image Router | **History Switcher** (flip between runs), on-screen visual image generation, strict input validation. |
-| **📄 Invoice OCR & Reconciliation** | Ingests PDF invoices and reconciles with PO ledgers. | Gmail, Claude 3.5 OCR, Google Sheets, Google Calendar | **Variance Tolerance Gate** (auto-escalates discrepancies over $50 to Action Center). |
-| **🎯 Inbound Lead Scoring** | Qualifies inbound CRM prospects with enriched firmographics. | HubSpot, GPT-4o, Slack | **Instant Slack Alerts** for Tier 1 prospects with AI-generated talking points. |
-| **📬 Email Summarizer & Triage** | Conquers inbox overload by categorizing and drafting replies. | Gmail, Claude 3.5, Slack, Action Center | **Urgency Scoring (0–100)** and automated draft staging before sending. |
+| ** Product Launch Sprint** | Creates complete marketing campaigns from a raw product brief. | Claude 3.5, Google Calendar, Slack, Image Router | **History Switcher** (flip between runs), on-screen visual image generation, strict input validation. |
+| ** Invoice OCR & Reconciliation** | Ingests PDF invoices and reconciles with PO ledgers. | Gmail, Claude 3.5 OCR, Google Sheets, Google Calendar | **Variance Tolerance Gate** (auto-escalates discrepancies over $50 to Action Center). |
+| ** Inbound Lead Scoring** | Qualifies inbound CRM prospects with enriched firmographics. | HubSpot, GPT-4o, Slack | **Instant Slack Alerts** for Tier 1 prospects with AI-generated talking points. |
+| ** Email Summarizer & Triage** | Conquers inbox overload by categorizing and drafting replies. | Gmail, Claude 3.5, Slack, Action Center | **Urgency Scoring (0–100)** and automated draft staging before sending. |
 
 ---
 
-## 🎤 8. Hackathon Winning Presentation Script
+## 8. Hackathon Winning Presentation Script
 
-### ⏱️ The 60-Second Elevator Pitch
+### ⏱ The 60-Second Elevator Pitch
 > *"Growing businesses waste hundreds of hours manually moving data between Gmail, Sheets, HubSpot, and Slack. Traditional tools like Zapier break when formats change, while autonomous AI agents are too risky because they hallucinate without human oversight.*  
 >  
 > *SMBFlow solves this with a **7-layer multi-agent architecture**, **intelligent LiteLLM cost routing**, and a **built-in Human-in-the-Loop Action Center**. Our platform executes complex workflows across everyday tools, routes tasks to the most cost-effective AI model to cut token bills by up to 70%, and pauses critical actions for 1-click supervisor approval. It’s enterprise automation that is smart, affordable, and 100% safe."*
 
-### 🎮 The 2-Minute Live Demo Flow
+### The 2-Minute Live Demo Flow
 1. **Show the Dynamic Copilot (`/copilot`):** Demonstrate voice input and industry-personalized recommendation pills.
 2. **Execute Product Launch Sprint (`/workflows/product-launch`):** Click **Run Pipeline**, watch the live DAG nodes generate ad copy, visual assets, and calendar schedules, and use the **Run History Switcher**.
 3. **Demonstrate Action Center & Notification Hub (`/escalations`):** Show the deliverable held safely at the approval gate, open the top **Notification Bell**, and perform a **1-click live approval**.
@@ -210,7 +210,7 @@ graph TD
 
 ---
 
-## ❓ 9. Judge Q&A Cheat Sheet
+## 9. Judge Q&A Cheat Sheet
 
 | Question | Winning Answer |
 | :--- | :--- |
