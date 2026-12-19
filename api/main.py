@@ -1849,6 +1849,7 @@ async def update_my_organization_config(
 @app.put("/api/v1/organizations/me/profile", tags=["Organizations"])
 async def update_my_organization_profile(
     body: OrgProfileUpdate,
+    background_tasks: BackgroundTasks,
     current_user: TokenData = Depends(require_any_auth),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1882,6 +1883,9 @@ async def update_my_organization_profile(
         industry=body.industry,
         profile_config=merged_config,
     )
+    if body.website:
+        from api.routers.enrichment import index_company_website
+        background_tasks.add_task(index_company_website, str(org.id), body.website)
     await broadcast_event("org_profile_updated", {"org_id": str(org.id)})
     return {
         "message":  "Organization profile updated",
