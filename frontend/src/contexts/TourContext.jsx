@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { getTourStepsForRole } from '../config/tourSteps'
-import { readTourStatus, writeTourStatus, clearTourStatus } from '../utils/tourStorage'
+import { readTourStatus, writeTourStatus } from '../utils/tourStorage'
 
 const TourContext = createContext(null)
 
@@ -132,13 +132,9 @@ export function TourProvider({
   }, [])
 
   const replayTour = useCallback(() => {
-    if (user?.id) {
-      clearTourStatus(user.id)
-    }
-    captureSidebarState()
     setStepIndex(0)
-    setStatus('active')
-  }, [user?.id, captureSidebarState])
+    setStatus('welcome')
+  }, [])
 
   const value = useMemo(
     () => ({
