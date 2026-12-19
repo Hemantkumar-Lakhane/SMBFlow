@@ -32,6 +32,17 @@ class RedisCache:
         self._redis = None
         self._available = False
         self._memory_cache: dict[str, tuple[Any, float]] = {}
+        self._memory_cache_max_entries = max(32, int(os.getenv("REDIS_MEMORY_CACHE_MAX_ENTRIES", "512")))
+        self._memory_cache_max_value_bytes = max(64 * 1024, int(os.getenv("REDIS_MEMORY_CACHE_MAX_VALUE_BYTES", str(1024 * 1024))))
+
+    def _prune_memory_cache(self) -> None:
+        """Keep the no-Redis fallback bounded even when expired keys are never read again."""
+        now = time.time()
+        expired = [key for key, (_, expires_at) in self._memory_cache.items() if expires_at <= now]
+        for key in expired:
+            self._memory_cache.pop(key, None)
+        while len(self._memory_cache) > self._memory_cache_max_entries:
+            self._memory_cache.pop(next(iter(self._memory_cache)), None)
 
     async def connect(self) -> bool:
         redis_url = os.getenv("REDIS_URL")
@@ -65,6 +76,7 @@ class RedisCache:
 
     async def get(self, key: str) -> Optional[Any]:
         """Retrieve and deserialize a JSON-cached value."""
+        self._prune_memory_cache()
         client = await self._ensure_client()
         if self._available and client:
             try:
@@ -88,8 +100,13 @@ class RedisCache:
         """Serialize value as JSON and store with a TTL (seconds)."""
         serialized = json.dumps(value, default=str)
 
-        # Always update memory fallback
-        self._memory_cache[key] = (value, time.time() + ttl)
+        # Bound the fallback: large workflow/media payloads must not accumulate in
+        # the web process when Render has no reachable Redis service.
+        if len(serialized.encode("utf-8")) <= self._memory_cache_max_value_bytes:
+            self._memory_cache[key] = (value, time.time() + ttl)
+            self._prune_memory_cache()
+        else:
+            self._memory_cache.pop(key, None)
 
         client = await self._ensure_client()
         if self._available and client:

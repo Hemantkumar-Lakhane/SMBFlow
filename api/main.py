@@ -832,6 +832,7 @@ async def lifespan(app: FastAPI):
     required_cols = {
         "agent_run_records.output_data",
         "users.avatar_url",
+        "organization_users.onboarding_tour_status",
         "workflow_instances.organization_id",
         "workflow_instances.trigger_payload",
         "workflow_catalog.scope",
@@ -852,7 +853,7 @@ async def lifespan(app: FastAPI):
                     "SELECT table_name || '.' || column_name "
                     "FROM information_schema.columns "
                     "WHERE table_schema = 'public' "
-                    "AND table_name IN ('agent_run_records', 'users', 'workflow_instances', 'workflow_catalog')"
+                "AND table_name IN ('agent_run_records', 'users', 'organization_users', 'workflow_instances', 'workflow_catalog')"
                 ))
                 existing_cols = {row[0] for row in c_res.fetchall()}
                 missing_cols = required_cols - existing_cols
@@ -863,7 +864,7 @@ async def lifespan(app: FastAPI):
         await create_non_aer_tables(engine)
 
     # Additive, idempotent column migrations — only run if any required column is missing.
-    if missing_tables or missing_cols & {"agent_run_records.output_data", "users.avatar_url"}:
+    if missing_tables or missing_cols & {"agent_run_records.output_data", "users.avatar_url", "organization_users.onboarding_tour_status"}:
         try:
             async with engine.begin() as _mconn:
                 await _mconn.execute(_sql_text(
