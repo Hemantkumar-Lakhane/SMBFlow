@@ -382,7 +382,8 @@ export default function EscalationsPage() {
         group._postKeys.add(postKey)
         group.campaignPosts.push(post)
       })
-      group.title = `Product Launch Campaign: ${payload.product_name || item.rawRun?.brief?.productName || 'Product'}`
+      const titleProduct = String(item.title || '').match(/Post\s+[—-]\s+(.+?)\s*\(/)?.[1]
+      group.title = `Product Launch Campaign: ${payload.product_name || item.rawRun?.brief?.productName || titleProduct || 'Product'}`
       group.subtitle = `${group.campaignPosts.length || 1} channel post${(group.campaignPosts.length || 1) === 1 ? '' : 's'} grouped for review`
       group.reason = 'Review campaign copy, visuals, hashtags, and schedules in one place.'
     })
