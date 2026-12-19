@@ -73,31 +73,31 @@ const MEGA_MENU_ROLES = [
 // ── Comprehensive Real Tested Workflows with Bead-Node Visual Pipelines ───────
 const OPERATIONAL_WORKFLOWS = [
   {
-    id: 'invoices',
-    roleName: 'Financial Operations Specialist',
-    badge: 'Finance & Accounts Payable',
-    callout: 'Audit & reconcile vendor invoices',
-    tagline: 'Watches Gmail attachments for vendor PDF bills, extracts line items with Claude 3.5 Sonnet, checks PO records in Sheets, and gates discrepancies in Action Center.',
+    id: 'product_launch',
+    roleName: 'Product Launch & Social Team',
+    badge: 'Marketing & Social Campaigns',
+    callout: 'Plan & launch your next product campaign',
+    tagline: 'Turns your product idea into ready-to-post LinkedIn, X, Instagram, and YouTube updates with custom visuals—and waits for your approval before scheduling.',
     activeTools: ['gmail', 'claude', 'sheet', 'webhook', 'calendar'],
     timeline: [
-      { step: 'Step 1', label: 'Inbound Bill', tool: 'gmail', desc: 'Scans Gmail for vendor invoice PDFs' },
-      { step: 'Step 2', label: 'Claude Extraction', tool: 'claude', desc: 'Parses line items & tax IDs' },
-      { step: 'Step 3', label: 'PO Reconciliation', tool: 'sheet', desc: 'Checks totals in Procurement Log' },
-      { step: 'Step 4', label: 'Approval Gate', tool: 'webhook', desc: 'Staged for 1-click human sign-off' },
-      { step: 'Step 5', label: 'Schedule Payment', tool: 'calendar', desc: 'Sets 48h reminder in Calendar' }
+      { step: 'Step 1', label: 'Product Brief', tool: 'gmail', desc: 'Share your product name & launch date' },
+      { step: 'Step 2', label: 'Campaign Copy', tool: 'claude', desc: 'Writes posts tailored for each channel' },
+      { step: 'Step 3', label: 'Visual Assets', tool: 'sheet', desc: 'Creates clean branded launch images' },
+      { step: 'Step 4', label: 'Your Approval', tool: 'webhook', desc: 'Review & edit every post in 1 click' },
+      { step: 'Step 5', label: 'Auto-Schedule', tool: 'calendar', desc: 'Adds launch reminders to your Calendar' }
     ],
-    summaryBadge: 'Zero invoice leaks: $1,450 bill checked against PO-8921. Discrepancy staged in Action Center.',
+    summaryBadge: 'Launch ready: 12 social posts and 3 visuals prepared for your review.',
     // Rich Interactive Mockup Preview (Clean & Non-Technical)
     mockupType: 'invoice',
     mockupData: {
-      title: 'Invoice Discrepancy Gate #INV-891',
-      vendor: 'Cloud Infra Systems Ltd',
-      billedAmount: '$1,450.00',
-      poAmount: '$1,200.00',
-      variance: '+$250.00 (Unapproved overage)',
-      status: 'Awaiting Your Approval',
-      confidence: '99.4% confidence extraction',
-      actionPrompt: 'Would you like to approve the $250 variance or request vendor revision?'
+      title: 'Product Launch Campaign #LAUNCH-24',
+      vendor: 'Summer Skincare Collection',
+      billedAmount: '12 Posts Ready',
+      poAmount: '4 Channels',
+      variance: 'LinkedIn, X, Instagram & YouTube',
+      status: 'Ready for Your Review',
+      confidence: 'Scheduled for Dec 24 at 9:00 AM',
+      actionPrompt: 'Would you like to approve and schedule these launch posts, or make a quick edit?'
     }
   },
   {
@@ -168,28 +168,28 @@ const INTEGRATIONS_CATALOG = [
 // ── Enterprise Reliability Pillars ────────────────────────────────────────────
 const RELIABILITY_PILLARS = [
   {
-    title: '1-Click Action Center Gates',
-    subtitle: 'Human-in-the-Loop',
-    tag: 'Zero Unapproved Actions',
-    desc: 'Autonomous doesn\'t mean out of control. Any money movement, customer-facing emails, or sensitive contracts pause for your team\'s 1-click confirmation.'
+    title: '1-Click Approvals',
+    subtitle: 'Always in Control',
+    tag: 'No Unapproved Actions',
+    desc: 'Important emails, posts, and updates pause for your quick approval before going out.'
   },
   {
-    title: 'Smart Multi-Model Routing',
-    subtitle: 'Claude 3.5 + GPT-4o',
-    tag: 'Cost & Accuracy Optimized',
-    desc: 'Each step runs on the ideal AI model: deep document reasoning on Claude Sonnet, ultra-fast routing on lightweight models for instant responses.'
+    title: 'Smart Assistance',
+    subtitle: 'Fast & Reliable',
+    tag: 'Built for Daily Work',
+    desc: 'Drafts replies, summarizes meetings, and prepares campaigns in seconds.'
   },
   {
-    title: 'Quarantined Multi-Tenancy',
-    subtitle: 'AES-256 MultiFernet',
-    tag: 'Zero Public Model Training',
-    desc: 'Your customer data, spreadsheets, and private credentials are encrypted at rest with dedicated tenant boundaries. Your secrets are never exposed.'
+    title: 'Your Data Stays Yours',
+    subtitle: 'Private by Design',
+    tag: '100% Private',
+    desc: 'Your emails, files, and accounts are encrypted and never used to train public AI.'
   },
   {
-    title: 'Deterministic State Machine',
-    subtitle: 'Resilient DAG Engine',
-    tag: 'Self-Healing Checkpoints',
-    desc: 'Every execution step is safely recorded in persistent storage. If a third-party API glitches, the workflow pauses and resumes without duplicate operations.'
+    title: 'Safe & Dependable',
+    subtitle: 'Never Loses Progress',
+    tag: 'Zero Duplicate Sends',
+    desc: 'If an app hiccups, your work pauses safely and picks right back up without duplicates.'
   }
 ]
 
@@ -200,11 +200,54 @@ export default function LandingPage() {
   // State
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [heroPrompt, setHeroPrompt] = useState('')
-  const [activeWorkflowId, setActiveWorkflowId] = useState('invoices')
+  const [activeWorkflowId, setActiveWorkflowId] = useState('product_launch')
   const [approvalActionTaken, setApprovalActionTaken] = useState(false)
   const [billingCycle, setBillingCycle] = useState('monthly')
   const [openFaqIndex, setOpenFaqIndex] = useState(0)
   const [ctaEmail, setCtaEmail] = useState('')
+  const [enquiryForm, setEnquiryForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    topic: 'Request Live Demo',
+    message: '',
+  })
+  const [enquiryStatus, setEnquiryStatus] = useState('idle') // idle | submitting | success | error
+  const [enquiryError, setEnquiryError] = useState('')
+
+  const handleEnquirySubmit = async (e) => {
+    e.preventDefault()
+    if (!enquiryForm.name.trim() || !enquiryForm.email.trim()) {
+      setEnquiryError('Please enter your name and email address.')
+      setEnquiryStatus('error')
+      return
+    }
+    setEnquiryStatus('submitting')
+    setEnquiryError('')
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+      const res = await fetch(`${apiBase}/api/v1/public/enquiry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(enquiryForm),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.detail || 'Could not submit your enquiry. Please try again.')
+      }
+      setEnquiryStatus('success')
+      setEnquiryForm({
+        name: '',
+        email: '',
+        phone: '',
+        topic: 'Request Live Demo',
+        message: '',
+      })
+    } catch (err) {
+      setEnquiryError(err.message || 'Something went wrong. Please try WhatsApp or email.')
+      setEnquiryStatus('error')
+    }
+  }
 
   const activeWorkflow =
     OPERATIONAL_WORKFLOWS.find((w) => w.id === activeWorkflowId) ||
@@ -454,6 +497,19 @@ export default function LandingPage() {
       <main className="w-full">
         {/* ── 1. Hero Section (Warm Editorial Style with Conversational Input) ── */}
         <section className="relative pt-16 pb-16 md:pt-24 md:pb-24 overflow-hidden">
+          {/* Subtle architectural grid lines */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundImage: isDark
+                ? 'linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px)'
+                : 'linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px)',
+              backgroundSize: '64px 64px',
+              maskImage: 'radial-gradient(ellipse 85% 75% at 50% 30%, black 40%, transparent 100%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 85% 75% at 50% 30%, black 40%, transparent 100%)',
+            }}
+          />
+
           {/* Subtle warm amber radiance glow */}
           <div
             className={`absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-[420px] pointer-events-none rounded-full blur-3xl opacity-45 animate-pulse ${
@@ -768,7 +824,24 @@ export default function LandingPage() {
                 {/* Body Content based on mockupType */}
                 <div className="py-4">
                   {activeWorkflow.mockupType === 'invoice' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                    <div className="space-y-4">
+                      <div className="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-xl border border-stone-200 dark:border-[#233048] bg-stone-50/70 dark:bg-[#121826]">
+                        <img
+                          src="/images/landing/campaign-launch-preview.jpg"
+                          alt="Summer Skincare Collection launch visual"
+                          className="w-full sm:w-28 h-24 object-cover rounded-lg border border-stone-200 dark:border-slate-700 shrink-0"
+                          loading="lazy"
+                        />
+                        <div className="text-left">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 font-mono">
+                            Ready-to-Post Visual + Copy
+                          </span>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                            &ldquo;Meet your daily botanical glow—crafted for clean, effortless skincare.&rdquo;
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                       <div
                         className={`p-3.5 rounded-xl border ${
                           isDark
@@ -777,7 +850,7 @@ export default function LandingPage() {
                         }`}
                       >
                         <span className="text-stone-400 block text-[10px] uppercase font-mono">
-                          Vendor Name
+                          Campaign Name
                         </span>
                         <span className="font-bold text-slate-900 dark:text-white text-sm">
                           {activeWorkflow.mockupData.vendor}
@@ -791,12 +864,12 @@ export default function LandingPage() {
                         }`}
                       >
                         <span className="text-stone-400 block text-[10px] uppercase font-mono">
-                          Billed Total vs Approved PO
+                          Posts &amp; Channels
                         </span>
                         <span className="font-bold text-slate-900 dark:text-white text-sm">
                           {activeWorkflow.mockupData.billedAmount}{' '}
                           <span className="text-stone-400 text-xs font-normal">
-                            (PO: {activeWorkflow.mockupData.poAmount})
+                            ({activeWorkflow.mockupData.poAmount})
                           </span>
                         </span>
                       </div>
@@ -808,12 +881,13 @@ export default function LandingPage() {
                         }`}
                       >
                         <span className="text-amber-700 dark:text-amber-400 block text-[10px] uppercase font-mono font-bold">
-                          Discrepancy Detected
+                          Target Channels
                         </span>
                         <span className="font-bold text-rose-600 dark:text-rose-400 text-xs">
                           {activeWorkflow.mockupData.variance}
                         </span>
                       </div>
+                    </div>
                     </div>
                   )}
 
@@ -1000,6 +1074,228 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* ── Visual Operations Showcase (Warm & User-Friendly) ────────────── */}
+        <section className="py-20 bg-[#FAF7F2] dark:bg-slate-950 border-t border-stone-200 dark:border-slate-800">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-20">
+            {/* Part 1: "Know who's waiting, and why." (Inspired by clean morning brief) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+              <div className="lg:col-span-5">
+                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+                  Know who&apos;s waiting, and why.
+                </h2>
+                <p className="mt-4 text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Each morning your Today page lists who needs you first, with the reason and a draft ready to go.
+                </p>
+                <ul className="mt-6 space-y-3 text-sm text-slate-700 dark:text-slate-300">
+                  <li className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#C84308] shrink-0" />
+                    <span>A reason and a source on every name</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#C84308] shrink-0" />
+                    <span>Drafts written in your voice</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#C84308] shrink-0" />
+                    <span>Save to Gmail, skip or snooze in one tap</span>
+                  </li>
+                </ul>
+                <div className="mt-7">
+                  <Link
+                    to="/auth/signup"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C84308] hover:underline"
+                  >
+                    <span>See who needs you today</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7">
+                <div className="rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-[#FDECE2] via-[#FAF6F0] to-[#F5E6DC] dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 border border-[#EEDFD5] dark:border-slate-800 shadow-sm">
+                  <div className="bg-white dark:bg-slate-950 rounded-2xl border border-stone-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+                    <div className="flex items-center justify-between text-xs text-slate-400 mb-3">
+                      <span>Daily brief</span>
+                      <span>Ready for review</span>
+                    </div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
+                      Good morning, Alex.
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-5">
+                      Maya&apos;s proposal is waiting for a reply, your 3:30 PM meeting notes are summarized, and 3 launch posts are ready for your sign-off.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="rounded-xl border border-stone-200 dark:border-slate-800 p-3.5 bg-[#FAF9F6] dark:bg-slate-900/70">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">Maya Chen</span>
+                          <span>Reply</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
+                          Asked for a proposal update and hasn&apos;t heard back.
+                        </p>
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-[#C84308] text-white text-[11px] font-semibold">
+                          Save draft
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-stone-200 dark:border-slate-800 p-3.5 bg-[#FAF9F6] dark:bg-slate-900/70">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">Product Launch</span>
+                          <span>3 posts</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
+                          LinkedIn, X, and Instagram posts are ready to schedule.
+                        </p>
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-[#C84308] text-white text-[11px] font-semibold">
+                          Review
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-stone-200 dark:border-slate-800 p-3.5 bg-[#FAF9F6] dark:bg-slate-900/70">
+                        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">Client Call</span>
+                          <span>Summary</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
+                          4 action items extracted and follow-up email drafted.
+                        </p>
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-[#C84308] text-white text-[11px] font-semibold">
+                          Save draft
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Part 2: Animated "You" Hub & Plain-English Prompt */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Left Animated Card: Connected Apps around You */}
+              <div className="rounded-3xl border border-stone-200 dark:border-slate-800 bg-[#F6F1EC] dark:bg-slate-900 p-8 flex flex-col items-center justify-center text-center min-h-[300px] relative overflow-hidden">
+                <div className="relative w-56 h-56 flex items-center justify-center">
+                  <div className="absolute inset-0 rounded-full border border-dashed border-stone-300 dark:border-slate-700 animate-[spin_28s_linear_infinite]" />
+                  <div className="absolute inset-6 rounded-full border border-stone-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/60" />
+                  <div className="relative z-10 w-20 h-20 rounded-full bg-[#EA580C] text-white font-extrabold text-xl flex items-center justify-center shadow-lg">
+                    You
+                  </div>
+                  {/* Orbiting app badges */}
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                    Gmail
+                  </span>
+                  <span className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                    Calendar
+                  </span>
+                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                    Slack
+                  </span>
+                  <span className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                    LinkedIn
+                  </span>
+                </div>
+                <p className="mt-6 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  All your daily tools, working around you
+                </p>
+              </div>
+
+              {/* Right Animated Card: Ask in Plain English */}
+              <div className="rounded-3xl border border-stone-200 dark:border-slate-800 bg-[#F6F1EC] dark:bg-slate-900 p-8 flex flex-col items-center justify-center text-center min-h-[300px]">
+                <div className="w-16 h-16 rounded-full bg-[#EA580C] text-white font-extrabold text-lg flex items-center justify-center shadow-md mb-6">
+                  You
+                </div>
+                <div className="w-full max-w-sm bg-white dark:bg-slate-950 rounded-full border border-stone-200 dark:border-slate-700 px-4 py-2.5 flex items-center justify-between shadow-sm">
+                  <span className="text-sm text-slate-600 dark:text-slate-300 truncate">
+                    Who have I gone quiet with?
+                  </span>
+                  <span className="w-8 h-8 rounded-full bg-[#EA580C] text-white flex items-center justify-center shrink-0">
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
+                </div>
+                <p className="mt-6 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  Just ask in plain English — no setup headaches
+                </p>
+              </div>
+            </div>
+
+            {/* Part 3: Real-World Visuals */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 rounded-2xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex flex-col">
+                <div className="p-6 pb-4">
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    One calm workspace for your whole day
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                    See your inbox summaries, meeting notes, and upcoming posts in one place.
+                  </p>
+                </div>
+                <div className="mt-auto px-6 pb-6">
+                  <img
+                    src="/images/landing/hero-workspace.jpg"
+                    alt="Isolate workspace on a laptop"
+                    className="w-full h-64 sm:h-72 object-cover rounded-xl border border-stone-200 dark:border-slate-800"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex flex-col">
+                <div className="p-6 pb-4">
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    Save hours every morning
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                    Start your day with clear priorities and ready-to-send replies.
+                  </p>
+                </div>
+                <div className="mt-auto px-6 pb-6">
+                  <img
+                    src="/images/landing/founder-operations.jpg"
+                    alt="Business owner working calmly at a sunlit desk"
+                    className="w-full h-64 sm:h-72 object-cover rounded-xl border border-stone-200 dark:border-slate-800"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex flex-col">
+                <div className="p-6 pb-4">
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    You approve everything first
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                    Nothing is sent or posted without your okay. Edit or approve in one click.
+                  </p>
+                </div>
+                <div className="mt-auto px-6 pb-6">
+                  <img
+                    src="/images/landing/approval-gate-illustration.jpg"
+                    alt="Simple approval gate before sending"
+                    className="w-full h-56 object-cover rounded-xl border border-stone-200 dark:border-slate-800"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 rounded-2xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex flex-col">
+                <div className="p-6 pb-4">
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                    Launch campaigns together in minutes
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                    Plan and schedule LinkedIn, X, Instagram, and YouTube updates with your team.
+                  </p>
+                </div>
+                <div className="mt-auto px-6 pb-6">
+                  <img
+                    src="/images/landing/team-collaboration.jpg"
+                    alt="Team reviewing a product launch together"
+                    className="w-full h-56 object-cover rounded-xl border border-stone-200 dark:border-slate-800"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ── 4. Enterprise Architecture & Reliability Grid ─────────────────── */}
         <section
           className={`py-20 border-t border-b transition-colors ${
@@ -1010,18 +1306,17 @@ export default function LandingPage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-2xl mx-auto mb-14">
               <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 font-mono">
-                Controlled Operations
+                Simple &amp; Safe
               </span>
               <h2 className="text-3xl sm:text-4xl font-serif font-normal tracking-tight mt-2 text-slate-900 dark:text-white">
-                Built for enterprises. Guarded by humans.
+                Built for teams. Guarded by you.
               </h2>
               <p
                 className={`mt-3 text-xs sm:text-sm ${
                   isDark ? 'text-slate-400' : 'text-stone-600'
                 }`}
               >
-                Zero autonomous drift. Every workflow operates within explicit
-                deterministic boundaries with permanent audit trails.
+                Every action stays within your rules and waits for your approval.
               </p>
             </div>
 
@@ -1437,6 +1732,172 @@ export default function LandingPage() {
       </main>
 
       {/* ── 9. Comprehensive Multi-Column Enterprise Footer ───────────────── */}
+      {/* ═══════════════════════════════════════════════════════════════════════
+          QUESTIONS OR DEMO — ENQUIRY & WHATSAPP SECTION
+      ═══════════════════════════════════════════════════════════════════════ */}
+      <section
+        id="contact"
+        className="py-20 bg-[#F8F7F4] dark:bg-slate-900/60 border-t border-stone-200 dark:border-slate-800"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            {/* Left Copy & WhatsApp CTA */}
+            <div className="lg:col-span-5">
+              <p className="text-xs font-bold tracking-[0.14em] uppercase text-amber-700 dark:text-amber-400 mb-3">
+                Questions or Demo
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight mb-4">
+                Have a question or want a live demo?
+              </h2>
+              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
+                Send a quick message or chat with us on WhatsApp.
+              </p>
+
+              <ul className="space-y-3 mb-8 text-sm text-slate-700 dark:text-slate-300">
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Demo access sent to your inbox</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Easy setup with Gmail, Calendar &amp; Slack</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Direct help from our team</span>
+                </li>
+              </ul>
+
+              <a
+                href="https://wa.me/917276741762?text=Hi%20Isolate%20team%2C%20I%27d%20like%20to%20see%20a%20live%20demo%20of%20SMBFlow."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition-colors"
+              >
+                <span>Chat on WhatsApp</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+
+            {/* Right Enquiry Card */}
+            <div className="lg:col-span-7">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-stone-200 dark:border-slate-800 shadow-lg p-6 sm:p-8">
+                {enquiryStatus === 'success' ? (
+                  <div className="py-8 text-center">
+                    <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-4">
+                      <CheckCircle2 className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
+                      Thanks for reaching out!
+                    </h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto mb-6">
+                      We&apos;ve sent the demo details to your inbox. Please check your email (or spam folder just in case), or chat with us anytime on WhatsApp at +91 72767 41762.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEnquiryStatus('idle')}
+                      className="px-4 py-2 rounded-lg border border-stone-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      Send another enquiry
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleEnquirySubmit} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                          Your Name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Alex Sharma"
+                          value={enquiryForm.name}
+                          onChange={(e) => setEnquiryForm((f) => ({ ...f, name: e.target.value }))}
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                          Email Address
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          placeholder="alex@company.com"
+                          value={enquiryForm.email}
+                          onChange={(e) => setEnquiryForm((f) => ({ ...f, email: e.target.value }))}
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                          Phone / WhatsApp (optional)
+                        </label>
+                        <input
+                          type="tel"
+                          placeholder="+91 72767 41762"
+                          value={enquiryForm.phone}
+                          onChange={(e) => setEnquiryForm((f) => ({ ...f, phone: e.target.value }))}
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                          Topic
+                        </label>
+                        <select
+                          value={enquiryForm.topic}
+                          onChange={(e) => setEnquiryForm((f) => ({ ...f, topic: e.target.value }))}
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                        >
+                          <option value="Request Live Demo">Request Live Demo</option>
+                          <option value="Workflow Automation">Workflow Automation</option>
+                          <option value="Enterprise & Security">Enterprise & Security</option>
+                          <option value="Pricing & Plans">Pricing & Plans</option>
+                          <option value="General Question">General Question</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Message (optional)
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="Tell us what you would like to see in the demo (optional)..."
+                        value={enquiryForm.message}
+                        onChange={(e) => setEnquiryForm((f) => ({ ...f, message: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600 resize-y"
+                      />
+                    </div>
+
+                    {enquiryStatus === 'error' && enquiryError && (
+                      <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                        {enquiryError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={enquiryStatus === 'submitting'}
+                      className="w-full py-3 px-5 rounded-lg bg-[#C84308] hover:bg-[#b03a06] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+                    >
+                      <span>{enquiryStatus === 'submitting' ? 'Sending...' : 'Request Demo & Get Access'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <footer
         className={`border-t py-16 transition-colors ${
           isDark

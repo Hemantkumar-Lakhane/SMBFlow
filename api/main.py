@@ -2022,6 +2022,48 @@ async def startup_demo(background_tasks: BackgroundTasks, db: AsyncSession = Dep
         })
     return {"message": "Startup demo executed", "tenant_id": tenant_id, "triggered_workflows": triggered}
 
+class PublicEnquiryRequest(BaseModel):
+    name: str
+    email: str
+    phone: Optional[str] = None
+    topic: str = "Request Live Demo"
+    message: Optional[str] = None
+
+
+@app.post("/api/v1/public/enquiry", tags=["Public"])
+async def submit_public_enquiry(body: PublicEnquiryRequest):
+    """Receive a landing-page demo/enquiry request and send an automated email reply."""
+    name = (body.name or "").strip()
+    email = (body.email or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Name is required.")
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    from api.mailer import send_enquiry_auto_reply, send_enquiry_notification
+
+    auto_reply_sent = await asyncio.to_thread(
+        send_enquiry_auto_reply,
+        email,
+        name,
+        body.topic or "Request Live Demo",
+        body.message or "",
+    )
+    await asyncio.to_thread(
+        send_enquiry_notification,
+        name,
+        email,
+        body.phone or "",
+        body.topic or "Request Live Demo",
+        body.message or "",
+    )
+    return {
+        "ok": True,
+        "auto_reply_sent": auto_reply_sent,
+        "message": "Thanks! We've sent demo details to your inbox.",
+    }
+
+
 @app.get("/api/v1/health", tags=["System"])
 async def health_check(db: AsyncSession = Depends(get_db)):
     llm_providers = {}
