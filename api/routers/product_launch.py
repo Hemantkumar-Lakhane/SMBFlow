@@ -12,10 +12,8 @@ from __future__ import annotations
 
 import json
 import asyncio
-import hashlib
 import os
 import re
-import shutil
 import uuid
 import base64
 import html
@@ -26,7 +24,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update, desc
 from sqlalchemy.orm.attributes import flag_modified
@@ -34,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import TokenData, assert_tenant_access, require_any_auth
 from api.dependencies import get_db
-from db.models.core import AgentRunRecord, ApprovalItem, AuditEvent, EvidenceRecord, ToolConnection, UsageRecord, WorkflowInstance
+from db.models.core import AgentRunRecord, ApprovalItem, AuditEvent, CampaignVideoJob, EvidenceRecord, ToolConnection, UsageRecord, UserNotification, WorkflowInstance
 from core.llm_router import LLMRouter, LLMMessage
 from core.state_manager import WorkflowStatus
 from core.redis_cache import cache
@@ -42,7 +40,6 @@ from core.video_generator import FORMATS as CAMPAIGN_VIDEO_FORMATS, generate_cam
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/workflows/product-launch", tags=["Product Launch Sprint"])
-_PROMO_VIDEO_PROGRESS: dict[tuple[str, str, str], dict[str, Any]] = {}
 _YOUTUBE_SCHEDULE_PROGRESS: dict[tuple[str, str], dict[str, Any]] = {}
 
 
@@ -1685,6 +1682,12 @@ async def email_campaign_package(
             video_root = Path("evidence/generated_videos").resolve()
             if video_path.parent == video_root and video_path.is_file():
                 add_attachment(f"{product_name[:24]}_{str(post.get('platform', 'post')).lower()}_{video_format}.mp4".replace(" ", "_"), video_path.read_bytes(), "video/mp4")
+            elif video.get("object_key"):
+                try:
+                    from core.media_storage import download_bytes
+                    add_attachment(f"{product_name[:24]}_{str(post.get('platform', 'post')).lower()}_{video_format}.mp4".replace(" ", "_"), download_bytes(video["object_key"]), "video/mp4")
+                except Exception as exc:
+                    log.warning("Campaign video attachment unavailable in object storage", error=str(exc))
             elif video.get("storage_b64"):
                 try:
                     add_attachment(
@@ -2364,7 +2367,7 @@ def _public_video_record(record: Any) -> dict:
     """Keep DB-backed binary content private from campaign JSON responses."""
     if not isinstance(record, dict):
         return {}
-    return {key: value for key, value in record.items() if key != "storage_b64"}
+    return {key: value for key, value in record.items() if key not in {"storage_b64", "object_key"}}
 
 
 def _public_post_media(post: dict) -> dict:
@@ -2465,6 +2468,12 @@ def _campaign_ready_attachments(product_name: str, posts: list[dict], visuals: l
                 video_path = (video_root / f"{video_id}.mp4").resolve()
                 if video_path.parent == video_root and video_path.is_file():
                     content = video_path.read_bytes()
+            if content is None and video.get("object_key"):
+                try:
+                    from core.media_storage import download_bytes
+                    content = download_bytes(video["object_key"])
+                except Exception as exc:
+                    log.warning("Campaign video attachment unavailable in object storage", error=str(exc))
             if content is None and video.get("storage_b64"):
                 try:
                     content = base64.b64decode(video["storage_b64"])
@@ -2506,16 +2515,7 @@ async def _save_campaign_video_state(
     records = target.get("generated_videos")
     if not isinstance(records, dict):
         records = {}
-    persisted_video_record = dict(video_record)
-    if status_value == "ready":
-        stored_path = (Path("evidence/generated_videos") / f"{video_record.get('video_id')}.mp4").resolve()
-        storage_root = Path("evidence/generated_videos").resolve()
-        if stored_path.parent == storage_root and stored_path.is_file():
-            # Local disk is an optimization; this DB copy keeps artifacts
-            # available on ephemeral deployments after a restart/redeploy.
-            max_db_bytes = int(os.getenv("CAMPAIGN_VIDEO_DB_MAX_BYTES", str(12 * 1024 * 1024)))
-            if stored_path.stat().st_size <= max_db_bytes:
-                persisted_video_record["storage_b64"] = base64.b64encode(stored_path.read_bytes()).decode("ascii")
+    persisted_video_record = {key: value for key, value in video_record.items() if key != "storage_b64"}
     records[video_format] = persisted_video_record
     target["generated_videos"] = records
     target["video_status"] = status_value
@@ -2535,7 +2535,7 @@ async def _save_campaign_video_state(
         await _notify_when_campaign_complete(db, instance)
 
 
-@router.post("/campaign/{instance_id}/posts/{post_id}/generate-video")
+@router.post("/campaign/{instance_id}/posts/{post_id}/generate-video", status_code=status.HTTP_202_ACCEPTED)
 async def generate_product_launch_promo_video(
     instance_id: str,
     post_id: str,
@@ -2543,7 +2543,7 @@ async def generate_product_launch_promo_video(
     db: AsyncSession = Depends(get_db),
     current_user: TokenData = Depends(require_any_auth),
 ):
-    """Render a campaign video with polished motion graphics in short or long form."""
+    """Durably enqueue a campaign video render; a separate worker performs FFmpeg work."""
     instance, context, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
 
     visual = next(
@@ -2554,97 +2554,42 @@ async def generate_product_launch_promo_video(
     if not image_data_url:
         raise HTTPException(status_code=409, detail="Generate the campaign image before creating its promo video.")
 
-    video_id = uuid.uuid4().hex
-    video_path = Path("evidence/generated_videos") / f"{video_id}.mp4"
     video_format = req.video_format
-    video_record = {"video_id": video_id, "status": "generating", "format": video_format}
-    await _save_campaign_video_state(db, instance, post_id, video_format, video_record, "generating")
-    progress_key = (str(instance.id), post_id, video_format)
-    _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "generating", "progress_percent": 0, "video_id": video_id}
-
-    def update_progress(percent: int) -> None:
-        _PROMO_VIDEO_PROGRESS[progress_key] = {
-            "status": "generating",
-            "progress_percent": max(0, min(100, int(percent))),
-            "video_id": video_id,
-        }
-
-    try:
-        campaign_visuals = [item.get("generated_asset_url") for item in context.get("visuals", []) if item.get("generated_asset_url")]
-        if campaign_visuals:
-            offset = int(hashlib.sha256(post_id.encode("utf-8")).hexdigest()[:8], 16) % len(campaign_visuals)
-            campaign_visuals = campaign_visuals[offset:] + campaign_visuals[:offset]
-        brief = context.get("brief") or {}
-        await asyncio.to_thread(
-            generate_campaign_promo_video,
-            image_data_url,
-            brief.get("productName") or "Product Launch",
-            post.get("caption") or "",
-            video_path,
-            video_format,
-            campaign_visuals,
-            brief.get("desiredCta") or brief.get("cta") or f"Explore {brief.get('productName') or 'the product'}",
-            int(hashlib.sha256(post_id.encode("utf-8")).hexdigest()[:8], 16),
-            update_progress,
+    existing_result = await db.execute(select(CampaignVideoJob).where(
+        CampaignVideoJob.instance_id == instance.id,
+        CampaignVideoJob.post_id == post_id,
+        CampaignVideoJob.video_format == video_format,
+        CampaignVideoJob.status.in_(["queued", "generating"]),
+    ).order_by(desc(CampaignVideoJob.created_at)).limit(1))
+    job = existing_result.scalar_one_or_none()
+    if job is None:
+        job = CampaignVideoJob(
+            id=uuid.uuid4(), organization_id=instance.organization_id, instance_id=instance.id,
+            post_id=post_id, video_format=video_format, requested_by_email=current_user.email,
+            status="queued", progress_percent=0, video_id=uuid.uuid4().hex,
         )
-    except ValueError as exc:
-        failed_record = {**video_record, "status": "failed", "error": str(exc)[:500]}
-        await _save_campaign_video_state(db, instance, post_id, video_format, failed_record, "failed", str(exc))
-        _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "failed", "progress_percent": 0, "video_id": video_id, "error": str(exc)[:500]}
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        failed_record = {**video_record, "status": "failed", "error": str(exc)[:500]}
-        await _save_campaign_video_state(db, instance, post_id, video_format, failed_record, "failed", str(exc))
-        _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "failed", "progress_percent": 0, "video_id": video_id, "error": str(exc)[:500]}
-        log.exception("Campaign promo video render failed", instance_id=instance_id, post_id=post_id, error=str(exc))
-        code = 503 if not shutil.which(os.environ.get("FFMPEG_BINARY", "ffmpeg")) else 500
-        raise HTTPException(status_code=code, detail=str(exc)) from exc
-
-    video_record.update({"status": "ready", "size_bytes": video_path.stat().st_size})
-    await _save_campaign_video_state(db, instance, post_id, video_format, video_record, "ready")
-    _PROMO_VIDEO_PROGRESS[progress_key] = {"status": "ready", "progress_percent": 100, "video_id": video_id}
-
-    if post.get("approval_id"):
-        try:
-            approval_uuid = uuid.UUID(post["approval_id"])
-            approval_result = await db.execute(select(ApprovalItem).where(ApprovalItem.id == approval_uuid))
-            approval = approval_result.scalar_one_or_none()
-            if approval:
-                payload = dict(approval.payload or {})
-                payload.update({"generated_video_id": video_id, "video_status": "ready"})
-                saved_post = next((item for item in (instance.context or {}).get("posts", []) if str(item.get("id") or item.get("post_id")) == post_id), {})
-                if isinstance(saved_post.get("generated_videos"), dict):
-                    payload["generated_videos"] = {
-                        fmt: _public_video_record(record)
-                        for fmt, record in saved_post["generated_videos"].items()
-                    }
-                payload["generated_video_format"] = video_format
-                approval.payload = payload
-                db.add(approval)
-        except ValueError:
-            pass
-
-    db.add(AuditEvent(
-        id=uuid.uuid4(),
-        organization_id=instance.organization_id,
-        actor_id=current_user.email,
-        action="product_launch_video_generated",
-        entity_type="WorkflowInstance",
-        entity_id=str(instance.id),
-        metadata_={"post_id": post_id, "video_id": video_id},
-        created_at=datetime.utcnow(),
-    ))
-    await db.commit()
+        db.add(job)
+        records = post.get("generated_videos")
+        if not isinstance(records, dict):
+            records = {}
+        records[video_format] = {"video_id": job.video_id, "job_id": str(job.id), "status": "queued", "format": video_format, "progress_percent": 0}
+        post["generated_videos"] = records
+        context["posts"] = [post if str(item.get("id") or item.get("post_id")) == post_id else item for item in context.get("posts", [])]
+        instance.context = context
+        flag_modified(instance, "context")
+        await db.commit()
+        await _invalidate_campaign_cache(instance)
     return {
         "instance_id": str(instance.id),
         "post_id": post_id,
-        "video_id": video_id,
-        "status": "ready",
+        "job_id": str(job.id),
+        "video_id": job.video_id,
+        "status": job.status,
         "format": video_format,
         "duration_seconds": CAMPAIGN_VIDEO_FORMATS[video_format]["duration"],
         "width": CAMPAIGN_VIDEO_FORMATS[video_format]["width"],
         "height": CAMPAIGN_VIDEO_FORMATS[video_format]["height"],
-        "size_bytes": video_path.stat().st_size,
+        "message": "Video queued. You can leave this page; we’ll notify you when it’s ready.",
     }
 
 
@@ -2658,9 +2603,19 @@ async def get_product_launch_promo_video_status(
 ):
     """Return the live FFmpeg render progress for this user's campaign post."""
     instance, _, post = await _load_video_campaign_post(instance_id, post_id, db, current_user)
-    live = _PROMO_VIDEO_PROGRESS.get((str(instance.id), post_id, video_format))
-    if live:
-        return dict(live)
+    job_result = await db.execute(select(CampaignVideoJob).where(
+        CampaignVideoJob.instance_id == instance.id,
+        CampaignVideoJob.post_id == post_id,
+        CampaignVideoJob.video_format == video_format,
+    ).order_by(desc(CampaignVideoJob.created_at)).limit(1))
+    job = job_result.scalar_one_or_none()
+    if job:
+        record = (post.get("generated_videos") or {}).get(video_format) or {}
+        return {"job_id": str(job.id), "status": job.status, "progress_percent": job.progress_percent,
+                "video_id": job.video_id, "error": job.error,
+                "duration_seconds": CAMPAIGN_VIDEO_FORMATS[video_format]["duration"],
+                "width": CAMPAIGN_VIDEO_FORMATS[video_format]["width"],
+                "height": CAMPAIGN_VIDEO_FORMATS[video_format]["height"], **_public_video_record(record)}
     record = (post.get("generated_videos") or {}).get(video_format) or {}
     return {
         "status": record.get("status", "idle"),
@@ -2696,14 +2651,26 @@ async def download_product_launch_promo_video(
     safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", product).strip("_") or "campaign"
     if video_path.is_file():
         return FileResponse(video_path, media_type="video/mp4", filename=f"{safe_name}_{post_id}_promo.mp4")
+    object_key = video_record.get("object_key")
+    if object_key:
+        try:
+            from core.media_storage import download_object
+            body, content_length = download_object(object_key)
+            headers = {"Content-Disposition": f'attachment; filename="{safe_name}_{post_id}_promo.mp4"'}
+            if content_length is not None:
+                headers["Content-Length"] = str(content_length)
+            return StreamingResponse(
+                body,
+                media_type="video/mp4",
+                headers=headers,
+            )
+        except Exception as exc:
+            log.warning("Campaign video object could not be downloaded", error=str(exc), object_key=object_key)
+    # Existing records from deployments before object storage can still be downloaded.
     stored_b64 = video_record.get("storage_b64")
     if stored_b64:
         try:
-            return Response(
-                content=base64.b64decode(stored_b64),
-                media_type="video/mp4",
-                headers={"Content-Disposition": f'attachment; filename="{safe_name}_{post_id}_promo.mp4"'},
-            )
+            return Response(content=base64.b64decode(stored_b64), media_type="video/mp4", headers={"Content-Disposition": f'attachment; filename="{safe_name}_{post_id}_promo.mp4"'})
         except (ValueError, base64.binascii.Error):
             pass
     raise HTTPException(status_code=404, detail="The promo video artifact is unavailable and cannot be restored")

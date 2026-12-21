@@ -6,6 +6,7 @@ import {
   Pencil, ExternalLink, X, Mail
 } from 'lucide-react'
 import ToolLogo from '../common/ToolLogo'
+import { enqueueAndWaitForCampaignVideo } from '../../utils/campaignVideoJobs'
 
 const CHANNEL_OPTIONS = [
   { id: 'LinkedIn', label: 'LinkedIn', tool: 'linkedin' },
@@ -247,6 +248,7 @@ export default function CopilotProductLaunchCard({
     }
     if (!queue.length || autoVideoWorkers.current.has(id)) return
     autoVideoWorkers.current.add(id)
+    let queueNoticeShown = false
     const worker = async () => {
       while (queue.length) {
         const { post, format, retryCount = 0 } = queue.shift()
@@ -257,23 +259,15 @@ export default function CopilotProductLaunchCard({
         }
         update(item => ({ generated_videos: { ...(item.generated_videos || {}), [format]: { status: 'generating', format, progress_percent: 0 } } }))
         try {
-          let response = null
-          let renderError = null
-          let finished = false
-          const renderRequest = api.post(`/workflows/product-launch/campaign/${id}/posts/${encodeURIComponent(post.id)}/generate-video`, { video_format: format }, { timeout: 600000 })
-            .then(value => { response = value })
-            .catch(error => { renderError = error })
-            .finally(() => { finished = true })
-          while (!finished) {
-            await new Promise(resolve => setTimeout(resolve, 600))
-            try {
-              const progress = await api.get(`/workflows/product-launch/campaign/${id}/posts/${encodeURIComponent(post.id)}/video-status?video_format=${format}`)
-              update(item => ({ generated_videos: { ...(item.generated_videos || {}), [format]: { status: progress.status, format, progress_percent: progress.progress_percent || 0 } } }))
-            } catch { /* The render request still reports its final result. */ }
-          }
-          await renderRequest
-          if (renderError) throw renderError
-          update(item => ({ generated_video_id: response.video_id, generated_video_format: format, video_status: 'ready', video_error: null, generated_videos: { ...(item.generated_videos || {}), [format]: { video_id: response.video_id, status: 'ready', format, duration_seconds: response.duration_seconds, width: response.width, height: response.height } } }))
+          const base = `/workflows/product-launch/campaign/${id}/posts/${encodeURIComponent(post.id)}`
+          const response = await enqueueAndWaitForCampaignVideo(api, base, format, progress => {
+            if (progress.status === 'queued' && !queueNoticeShown) {
+              queueNoticeShown = true
+              showToast('Your campaign is processing in the background. You can leave this page; we’ll notify you when it’s ready.')
+            }
+            update(item => ({ generated_videos: { ...(item.generated_videos || {}), [format]: { ...progress, format } } }))
+          })
+          update(item => ({ generated_video_id: response.video_id, generated_video_format: format, video_status: 'ready', video_error: null, generated_videos: { ...(item.generated_videos || {}), [format]: { ...response, status: 'ready', format } } }))
         } catch (videoError) {
           const message = videoError?.response?.data?.detail || videoError.message || 'Promo video could not be rendered.'
           const networkFailure = !videoError?.response || /network|cannot reach api|timeout|failed to fetch/i.test(message)
@@ -406,7 +400,14 @@ export default function CopilotProductLaunchCard({
     setPromoVideoLoading(true)
     setPromoVideoError('')
     try {
-      const response = await api.post(`/workflows/product-launch/campaign/${id}/posts/${encodeURIComponent(post.id)}/generate-video`, { video_format: promoVideoFormat }, { timeout: 600000 })
+      const base = `/workflows/product-launch/campaign/${id}/posts/${encodeURIComponent(post.id)}`
+      let queueNoticeShown = false
+      const response = await enqueueAndWaitForCampaignVideo(api, base, promoVideoFormat, progress => {
+        if (progress.status === 'queued' && !queueNoticeShown) {
+          queueNoticeShown = true
+          showToast('Video queued. You can leave this page; we’ll notify you when it’s ready.')
+        }
+      })
       const updatedPosts = (result.posts || []).map((item, index) => index === idx ? {
         ...item,
         generated_video_id: response.video_id,
@@ -472,7 +473,7 @@ export default function CopilotProductLaunchCard({
       }
       publishCampaignResult(progressiveRun)
       setCurrentIndex(0)
-      showToast('Campaign generated. We’ll notify you by email while media finishes rendering.')
+      showToast('Campaign generated. Media is processing in the background; you can leave this page and we’ll notify you when it’s ready.')
 
       startAutomaticCampaignImages(progressiveRun)
     } catch (err) {
@@ -589,20 +590,10 @@ export default function CopilotProductLaunchCard({
       }
       if (!videoRecord?.video_id || videoRecord.status !== 'ready') {
         setYoutubeScheduleProgress({ status: 'rendering', progress_percent: 0, message: `Rendering ${promoVideoFormat} YouTube video` })
-        let rendered = null
-        let renderError = null
-        let renderFinished = false
-        const renderRequest = api.post(`${base}/generate-video`, { video_format: promoVideoFormat }, { timeout: 600000 }).then(value => { rendered = value }).catch(err => { renderError = err }).finally(() => { renderFinished = true })
-        while (!renderFinished) {
-          await new Promise(resolve => setTimeout(resolve, 700))
-          try {
-            const progress = await api.get(`${base}/video-status?video_format=${promoVideoFormat}`)
-            setYoutubeScheduleProgress({ ...progress, message: `Rendering ${promoVideoFormat} video · ${progress.progress_percent || 0}%` })
-          } catch { /* The render request still provides its final response. */ }
-        }
-        await renderRequest
-        if (renderError) throw renderError
-        videoRecord = { video_id: rendered.video_id, status: 'ready', format: promoVideoFormat, duration_seconds: rendered.duration_seconds }
+        const rendered = await enqueueAndWaitForCampaignVideo(api, base, promoVideoFormat, progress => {
+          setYoutubeScheduleProgress({ ...progress, message: `Rendering ${promoVideoFormat} video · ${progress.progress_percent || 0}%` })
+        })
+        videoRecord = { ...rendered, status: 'ready', format: promoVideoFormat }
         currentPost = { ...currentPost, generated_video_id: rendered.video_id, generated_video_format: promoVideoFormat, video_status: 'ready', generated_videos: { ...(currentPost.generated_videos || {}), [promoVideoFormat]: videoRecord } }
       }
       let scheduled = null

@@ -25,6 +25,7 @@ import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline
 import EmailInboxTriageView from '../../components/email/EmailInboxTriageView'
 import ProductLaunchDeliverablesView from '../../components/workflow/ProductLaunchDeliverablesView'
 import { omitEmbeddedImageData } from '../../utils/chatHistory'
+import { enqueueAndWaitForCampaignVideo } from '../../utils/campaignVideoJobs'
 
 // ── Visual Style Presets for Prompt Enhancer ──────────────────────────────────
 const VISUAL_STYLE_OPTIONS = [
@@ -2776,25 +2777,11 @@ export default function UniversalWorkflowRunner() {
 
     if (video?.status !== 'ready' || !video?.video_id) {
       onProgress({ status: 'rendering', progress_percent: 0, message: 'Rendering the YouTube video…' })
-      let rendered = null
-      let renderError = null
-      let renderFinished = false
-      const renderRequest = api.post(`${base}/generate-video`, { video_format: 'long' }, { timeout: 600000 })
-        .then(value => { rendered = value })
-        .catch(error => { renderError = error })
-        .finally(() => { renderFinished = true })
-      while (!renderFinished) {
-        await new Promise(resolve => setTimeout(resolve, 700))
-        try {
-          const progress = await api.get(`${base}/video-status?video_format=long`)
-          onProgress({ ...progress, message: `Rendering YouTube video · ${progress.progress_percent || 0}%` })
-        } catch { /* The render request still returns its final result or error. */ }
-      }
-      await renderRequest
-      if (renderError) throw renderError
-      renderedVideoId = rendered?.video_id
-      if (!renderedVideoId) throw new Error('Video rendering finished without a downloadable MP4.')
-      video = { video_id: renderedVideoId, status: 'ready', format: 'long' }
+      const rendered = await enqueueAndWaitForCampaignVideo(api, base, 'long', progress => {
+        onProgress({ ...progress, message: `Rendering YouTube video · ${progress.progress_percent || 0}%` })
+      })
+      renderedVideoId = rendered.video_id
+      video = { ...rendered, status: 'ready', format: 'long' }
     }
 
     const body = {
@@ -2850,28 +2837,15 @@ export default function UniversalWorkflowRunner() {
         ? { ...post, video_status: 'generating', video_progress_percent: 0, generated_videos: { ...(post.generated_videos || {}), [videoFormat]: { status: 'generating', format: videoFormat, progress_percent: 0 } } }
         : post),
     } : prev)
-    let generated = null
-    let renderError = null
-    let finished = false
-    const renderRequest = api.post(`${basePath}/generate-video`, { video_format: videoFormat }, { timeout: 600000 })
-      .then(value => { generated = value })
-      .catch(error => { renderError = error })
-      .finally(() => { finished = true })
-    while (!finished) {
-      await new Promise(resolve => setTimeout(resolve, 600))
-      try {
-        const progress = await api.get(`/workflows/product-launch/campaign/${executionResult.runId}/posts/${encodeURIComponent(targetPost.id)}/video-status?video_format=${videoFormat}`)
-        onProgress(progress)
-        setExecutionResult(prev => prev ? {
-          ...prev,
-          posts: (prev.posts || []).map(post => post.id === targetPost.id
-            ? { ...post, video_status: progress.status, video_progress_percent: progress.progress_percent || 0, generated_videos: { ...(post.generated_videos || {}), [videoFormat]: { status: progress.status, format: videoFormat, progress_percent: progress.progress_percent || 0 } } }
-            : post),
-        } : prev)
-      } catch { /* Keep waiting on the active renderer request. */ }
-    }
-    await renderRequest
-    if (renderError) throw renderError
+    const generated = await enqueueAndWaitForCampaignVideo(api, basePath, videoFormat, progress => {
+      onProgress(progress)
+      setExecutionResult(prev => prev ? {
+        ...prev,
+        posts: (prev.posts || []).map(post => post.id === targetPost.id
+          ? { ...post, video_status: progress.status, video_progress_percent: progress.progress_percent || 0, generated_videos: { ...(post.generated_videos || {}), [videoFormat]: { ...progress, format: videoFormat } } }
+          : post),
+      } : prev)
+    })
     const videoBlob = await api.getBlob(`${basePath}/video?video_format=${videoFormat}`, { timeout: 30000 })
     const videoUrl = URL.createObjectURL(videoBlob)
 

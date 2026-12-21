@@ -132,6 +132,38 @@ class WorkflowInstance(Base):
     initiation_source    = Column(String(50), nullable=False, default="system", index=True)
     parent_instance_id   = Column(UUID(as_uuid=True), ForeignKey("workflow_instances.id", ondelete="SET NULL"), nullable=True, index=True)
 
+class CampaignVideoJob(Base):
+    __tablename__ = "campaign_video_jobs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    instance_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    post_id = Column(String(255), nullable=False)
+    video_format = Column(String(16), nullable=False)
+    requested_by_email = Column(String(255), nullable=False)
+    status = Column(String(24), nullable=False, default="queued", index=True)
+    progress_percent = Column(Integer, nullable=False, default=0)
+    video_id = Column(String(32), nullable=False, unique=True)
+    object_key = Column(Text)
+    error = Column(Text)
+    attempts = Column(Integer, nullable=False, default=0)
+    lease_expires_at = Column(DateTime(timezone=True), index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+class UserNotification(Base):
+    __tablename__ = "user_notifications"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    user_email = Column(String(255), nullable=False, index=True)
+    notification_type = Column(String(64), nullable=False, default="system")
+    title = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    meta = Column(JSONB, nullable=False, default=dict)
+    read = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+
 class AgentRunRecord(Base):
     __tablename__ = "agent_run_records"
 

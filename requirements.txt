@@ -75,6 +75,9 @@ google-auth
 google-auth-oauthlib
 google-api-python-client
 
+# --- S3-compatible campaign media storage ---
+boto3
+
 # --- Audit / Observability ---
 epi-recorder
 
