@@ -1173,21 +1173,21 @@ export default function LandingPage() {
               <div className="rounded-3xl border border-stone-200 dark:border-slate-800 bg-[#F6F1EC] dark:bg-slate-900 p-8 flex flex-col items-center justify-center text-center min-h-[300px] relative overflow-hidden">
                 <div className="relative w-56 h-56 flex items-center justify-center">
                   <div className="absolute inset-0 rounded-full border border-dashed border-stone-300 dark:border-slate-700 animate-[spin_28s_linear_infinite]" />
-                  <div className="absolute inset-6 rounded-full border border-stone-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/60" />
+                  <div className="absolute inset-6 rounded-full border border-stone-200 dark:border-slate-800 bg-white/70 dark:bg-slate-950/60 animate-[pulse_3.6s_ease-in-out_infinite]" />
                   <div className="relative z-10 w-20 h-20 rounded-full bg-[#EA580C] text-white font-extrabold text-xl flex items-center justify-center shadow-lg">
                     You
                   </div>
                   {/* Orbiting app badges */}
-                  <span className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm animate-[floatBadge_4s_ease-in-out_infinite]">
                     Gmail
                   </span>
-                  <span className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                  <span className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm animate-[floatBadge_4s_ease-in-out_infinite_0.8s]">
                     Calendar
                   </span>
-                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm animate-[floatBadge_4s_ease-in-out_infinite_1.6s]">
                     Slack
                   </span>
-                  <span className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm">
+                  <span className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shadow-sm animate-[floatBadge_4s_ease-in-out_infinite_2.4s]">
                     LinkedIn
                   </span>
                 </div>

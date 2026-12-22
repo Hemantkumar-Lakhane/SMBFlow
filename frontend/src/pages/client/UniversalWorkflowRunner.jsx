@@ -2299,6 +2299,14 @@ export default function UniversalWorkflowRunner() {
 
   // Ingested Form Parameters State (All outputs stored in Form only)
   const [formData, setFormData] = useState({})
+  useEffect(() => {
+    if (isProductLaunch && user?.email) {
+      setFormData(prev => ({
+        ...prev,
+        notification_email: prev.notification_email || user.email,
+      }))
+    }
+  }, [isProductLaunch, user?.email])
   const [lastAutoFilledField, setLastAutoFilledField] = useState(null)
   const [currentQIndex, setCurrentQIndex] = useState(0)
   const [showMoreFormChannels, setShowMoreFormChannels] = useState(false)
@@ -4491,17 +4499,21 @@ export default function UniversalWorkflowRunner() {
       })
 
       if (shouldGenerateAIImages && coreVisuals.length > 0) {
-        for (const [visualIndex, visual] of coreVisuals.entries()) {
+        const generatingVisuals = coreVisuals.map(v => ({
+          ...v,
+          status: 'generating',
+          error: null,
+        }))
+        coreVisuals = generatingVisuals
+        setLiveVisuals(generatingVisuals)
+        setActivePrompt({
+          content: `**Generating ${coreVisuals.length} campaign images in parallel**\n\nEach visual is being rendered independently. Completed cards appear immediately.`,
+          timestamp: getISTTime(new Date()),
+          fieldIndex: workflow.fields.length,
+        })
+
+        await Promise.all(coreVisuals.map(async (visual) => {
           const visId = visual.visual_id || visual.id
-          coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId)
-            ? { ...v, status: 'generating', error: null }
-            : v)
-          setLiveVisuals(coreVisuals)
-          setActivePrompt({
-            content: `**Generating campaign image ${visualIndex + 1} of ${coreVisuals.length}**\n\n${visual.visual_role || visual.role || 'Campaign visual'} is rendering. We’ll update its card as soon as it’s ready.`,
-            timestamp: getISTTime(new Date()),
-            fieldIndex: workflow.fields.length,
-          })
           try {
             const imgRes = await api.post(`/workflows/product-launch/campaign/${instanceId}/visuals/${visId}/generate`, {}, { timeout: 120000 })
             const generated = imgRes?.visual
@@ -4515,16 +4527,19 @@ export default function UniversalWorkflowRunner() {
               status: 'ready',
             }
             coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? updatedVisual : v)
-            setLiveVisuals(coreVisuals)
+            setLiveVisuals([...coreVisuals])
             campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p)
           } catch (imageError) {
-            coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId)
-              ? { ...v, status: 'failed', error: imageError.message || 'Image generation failed.' }
-              : v)
-            setLiveVisuals(coreVisuals)
+            const failedVisual = {
+                ...visual,
+                status: 'failed',
+                error: imageError?.response?.data?.detail?.message || imageError.message || 'Image generation failed.',
+            }
+            coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? failedVisual : v)
+            setLiveVisuals([...coreVisuals])
             campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, visual_status: 'failed' } : p)
           }
-        }
+        }))
       }
 
       coreVisuals = coreVisuals.map(v => v.generated_asset_url
@@ -5093,27 +5108,34 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
         // Render images one at a time so provider rate limits do not silently drop later assets.
         const shouldGenerateAIImages = currentData.has_images === 'ai_generate' || currentData.has_images !== 'upload'
         if (shouldGenerateAIImages && coreVisuals.length > 0) {
-          for (const [visualIndex, visual] of coreVisuals.entries()) {
+          coreVisuals = coreVisuals.map(v => ({ ...v, status: 'generating', error: null }))
+          setLiveVisuals(coreVisuals)
+          setActivePrompt({
+            content: `**Generating ${coreVisuals.length} campaign images in parallel**\n\nCompleted visuals appear in their cards immediately.`,
+            timestamp: getISTTime(new Date()),
+          })
+
+          await Promise.all(coreVisuals.map(async (visual) => {
             const visId = visual.visual_id || visual.id
-            coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, status: 'generating', error: null } : v)
-            setLiveVisuals(coreVisuals)
-            setActivePrompt({
-              content: `**Generating campaign image ${visualIndex + 1} of ${coreVisuals.length}**\n\nIf the image provider is busy, that card will show a retry option.`,
-              timestamp: getISTTime(new Date()),
-            })
             try {
               const imgRes = await api.post(`/workflows/product-launch/campaign/${instanceId}/visuals/${visId}/generate`, {}, { timeout: 120000 })
               const generated = imgRes?.visual
               if (!generated?.generated_asset_url) throw new Error(generated?.error || 'Image provider returned no image.')
-              coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, ...generated, status: 'ready', generated_asset_url: generated.generated_asset_url } : v)
-              setLiveVisuals(coreVisuals)
+              const readyVisual = { ...visual, ...generated, status: 'ready', generated_asset_url: generated.generated_asset_url }
+              coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? readyVisual : v)
+              setLiveVisuals([...coreVisuals])
               campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p)
             } catch (imageError) {
-              coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, status: 'failed', error: imageError.message || 'Image generation failed.' } : v)
-              setLiveVisuals(coreVisuals)
+              const failedVisual = {
+                ...visual,
+                status: 'failed',
+                error: imageError?.response?.data?.detail?.message || imageError.message || 'Image generation failed.',
+              }
+              coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? failedVisual : v)
+              setLiveVisuals([...coreVisuals])
               campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, visual_status: 'failed' } : p)
             }
-          }
+          }))
         }
       }
     } catch (e) {

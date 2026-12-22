@@ -783,7 +783,7 @@ async def test_image_router_gemini_success_no_fallback():
 
     with patch.object(router, "_generate_gemini", new_callable=AsyncMock) as mock_gem, \
          patch.object(router, "_generate_pollinations", new_callable=AsyncMock) as mock_poll, \
-         patch.dict("os.environ", {"GEMINI_API_KEY": "test_gemini_key", "POLLINATIONS_API_KEY": "test_poll_key"}):
+         patch.dict("os.environ", {"GEMINI_API_KEY": "test_gemini_key", "POLLINATIONS_API_KEY": "test_poll_key", "IMAGE_SPACE_URL": ""}):
         
         mock_gem.return_value = mock_gemini_success
 
@@ -828,7 +828,7 @@ async def test_image_router_huggingface_three_model_fallback():
     with patch.object(router, "_generate_huggingface", new_callable=AsyncMock) as mock_hf, \
          patch.object(router, "_generate_gemini", new_callable=AsyncMock) as mock_gem, \
          patch.object(router, "_generate_pollinations", new_callable=AsyncMock) as mock_poll, \
-         patch.dict("os.environ", env, clear=False):
+         patch.dict("os.environ", {**env, "IMAGE_SPACE_URL": ""}, clear=False):
         mock_hf.side_effect = [flux_failure, z_image_failure, sdxl_success]
 
         res = await router.generate(

@@ -157,6 +157,7 @@ class LLMRouter:
         self._calls: list[LLMCall] = []
         self._agent_totals: dict[str, dict] = {}
         self._cache_hits = 0
+        self._quarantined_providers: set[str] = set()
 
         # Redis for semantic caching
         self._redis = redis_client
@@ -542,6 +543,11 @@ class LLMRouter:
                 duration_ms = int(time.time() * 1000) - start_ms
                 log.warning("LLM call failed", agent=agent_name, model=attempt_model,
                             error=str(e), attempt=attempt + 1)
+                error_text = str(e).lower()
+                if "credit balance" in error_text or "insufficient credits" in error_text or "payment required" in error_text:
+                    provider = self._provider_for_model(attempt_model)
+                    self._quarantined_providers.add(provider)
+                    log.warning("Quarantining provider with exhausted billing balance", provider=provider)
                 call = LLMCall(
                     call_id=call_id, agent_name=agent_name, model=attempt_model,
                     tier=tier, tokens_in=None, tokens_out=None, cost_usd=None,
@@ -1509,6 +1515,11 @@ class LLMRouter:
         # (it cannot reliably output complex JSON schemas)
         if tier in ("heavy", "budget_heavy", "balanced"):
             full_chain = [m for m in full_chain if "8b-instant" not in m.lower()]
+        if getattr(self, "_quarantined_providers", set()):
+            full_chain = [
+                model for model in full_chain
+                if self._provider_for_model(model) not in self._quarantined_providers
+            ]
         # Do not attempt a provider that is not configured. This keeps local
         # development and existing deployments unchanged until the user adds
         # the Hugging Face token.

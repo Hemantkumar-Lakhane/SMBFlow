@@ -12,8 +12,8 @@
   "task_models": {
     "heavy": {
       "description": "Complex reasoning, drafting — High-end intelligence",
-      "provider": "anthropic",
-      "model": "anthropic/claude-sonnet-4-6",
+      "provider": "groq",
+      "model": "groq/openai/gpt-oss-120b",
       "max_tokens": 32768,
       "temperature": 0.3,
       "timeout_seconds": 180,
@@ -21,8 +21,8 @@
     },
     "budget_heavy": {
       "description": "High intelligence at lower cost — Haiku 4.5",
-      "provider": "anthropic",
-      "model": "anthropic/claude-haiku-4-5-20251001",
+      "provider": "groq",
+      "model": "groq/openai/gpt-oss-20b",
       "max_tokens": 16384,
       "temperature": 0.3,
       "timeout_seconds": 120,
@@ -30,32 +30,32 @@
     },
     "fast": {
       "description": "Tool-heavy tasks & classification — Haiku 4.5",
-      "provider": "anthropic",
-      "model": "anthropic/claude-haiku-4-5-20251001",
+      "provider": "groq",
+      "model": "groq/openai/gpt-oss-20b",
       "max_tokens": 8192,
       "temperature": 0.1,
       "timeout_seconds": 60
     },
     "mini": {
       "description": "Lightweight verification & extraction — Haiku 3.5",
-      "provider": "anthropic",
-      "model": "anthropic/claude-haiku-4-5-20251001",
+      "provider": "google",
+      "model": "gemini/gemini-3.6-flash",
       "max_tokens": 4096,
       "temperature": 0.1,
       "timeout_seconds": 60
     },
     "balanced": {
       "description": "Mid-tier quality + speed — Haiku 4.5",
-      "provider": "anthropic",
-      "model": "anthropic/claude-haiku-4-5-20251001",
+      "provider": "google",
+      "model": "gemini/gemini-2.5-flash",
       "max_tokens": 8192,
       "temperature": 0.2,
       "timeout_seconds": 90
     },
     "reasoning": {
       "description": "Strategic Analysis — Sonnet 4-6",
-      "provider": "anthropic",
-      "model": "anthropic/claude-sonnet-4-6",
+      "provider": "groq",
+      "model": "groq/openai/gpt-oss-120b",
       "max_tokens": 8192,
       "temperature": 0.2,
       "timeout_seconds": 120

@@ -606,7 +606,12 @@ export default function WorkflowsPage() {
     }
   }, [api])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    // Render the verified canonical cards immediately. Catalog/database details
+    // merge in afterward so the page never looks stalled on a slow API.
+    setLoading(false)
+    load()
+  }, [load])
 
   // Merge canonical catalog with database records and execution run telemetry
   const enrichedWorkflows = useMemo(() => {

@@ -11,6 +11,7 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    dedupe: ['react', 'react-dom'],
   },
   plugins: [
     react({
@@ -25,7 +26,6 @@ export default defineConfig({
       '@xyflow/react',
       'zustand',
       'lucide-react',
-      'axios',
       'clsx',
       'react-router-dom',
     ],
