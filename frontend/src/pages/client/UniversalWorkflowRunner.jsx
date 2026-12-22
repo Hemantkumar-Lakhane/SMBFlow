@@ -1739,7 +1739,7 @@ const WORKFLOW_REGISTRY = {
       { id: 'desc', label: 'Product Description & Target Audience', prompt: 'What is a short description of the product and who is your primary target audience?', placeholder: 'e.g. Fast workflow orchestrator for teams of 5-50', type: 'textarea', defaultValue: '' },
       { id: 'date', label: 'Planned Launch Date', prompt: 'Select or specify your planned launch date:', placeholder: 'YYYY-MM-DD', type: 'date_picker', defaultValue: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] },
       { id: 'channels', label: 'Distribution Channels', prompt: 'Select which publishing channels to generate copy and schedules for:', placeholder: 'Select channels...', type: 'channels_select', defaultValue: '' },
-      { id: 'notification_email', label: 'Completion Email', prompt: 'Where should the completed campaign package be delivered?', placeholder: 'name@company.com', type: 'email', defaultValue: '' },
+      { id: 'notification_email', label: 'Completion Email (Optional)', prompt: 'Where should the completed campaign package be delivered? Leave blank to use your logged-in email.', placeholder: 'name@company.com', type: 'email', defaultValue: '' },
       { id: 'has_images', label: 'Product Images & Visual Assets', prompt: 'Do you have product photos/screenshots to upload, or should our platform generate visual assets with AI?', placeholder: 'Select image preference...', type: 'image_option', defaultValue: 'ai_generate' },
     ],
     nodes: [
@@ -1773,7 +1773,7 @@ const WORKFLOW_REGISTRY = {
       { id: 'desc', label: 'Product Description & Target Audience', prompt: 'What is a short description of the product and who is your primary target audience?', placeholder: 'e.g. Fast workflow orchestrator for teams of 5-50', type: 'textarea', defaultValue: '' },
       { id: 'date', label: 'Planned Launch Date', prompt: 'Select or specify your planned launch date:', placeholder: 'YYYY-MM-DD', type: 'date_picker', defaultValue: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] },
       { id: 'channels', label: 'Distribution Channels', prompt: 'Select which publishing channels to generate copy and schedules for:', placeholder: 'Select channels...', type: 'channels_select', defaultValue: '' },
-      { id: 'notification_email', label: 'Completion Email', prompt: 'Where should the completed campaign package be delivered?', placeholder: 'name@company.com', type: 'email', defaultValue: '' },
+      { id: 'notification_email', label: 'Completion Email (Optional)', prompt: 'Where should the completed campaign package be delivered? Leave blank to use your logged-in email.', placeholder: 'name@company.com', type: 'email', defaultValue: '' },
       { id: 'has_images', label: 'Product Images & Visual Assets', prompt: 'Do you have product photos/screenshots to upload, or should our platform generate visual assets with AI?', placeholder: 'Select image preference...', type: 'image_option', defaultValue: 'ai_generate' },
     ],
     nodes: [

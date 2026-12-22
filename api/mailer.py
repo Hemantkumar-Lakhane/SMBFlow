@@ -309,6 +309,32 @@ def send_campaign_ready_notification(
         hashtags = post.get("hashtags") if isinstance(post.get("hashtags"), list) else []
         schedule = post.get("scheduledTime") or post.get("scheduled_at") or "Launch day"
         redirect = post.get("redirect_url") or post.get("redirectUrl") or post.get("website_url") or ""
+        compose_url = ""
+        compose_label = ""
+        platform_key = platform.lower()
+        if "linkedin" in platform_key:
+            compose_url = "https://www.linkedin.com/feed/"
+            compose_label = "Open LinkedIn"
+        elif platform_key in {"x", "twitter"}:
+            compose_url = "https://x.com/compose/post"
+            compose_label = "Open X"
+        elif "instagram" in platform_key:
+            compose_url = "https://www.instagram.com/"
+            compose_label = "Open Instagram"
+        elif "youtube" in platform_key:
+            compose_url = "https://studio.youtube.com/"
+            compose_label = "Open YouTube Studio"
+        elif "facebook" in platform_key:
+            compose_url = "https://www.facebook.com/"
+            compose_label = "Open Facebook"
+        elif "newsletter" in platform_key or "email" in platform_key:
+            compose_url = "mailto:?subject=" + html.escape(str(product_name or "Product Launch"))
+            compose_label = "Draft Email"
+
+        action_link = (
+            f"<a href='{html.escape(compose_url)}' style='display:inline-block;margin-top:8px;padding:7px 12px;background:#2459d6;color:#fff;text-decoration:none;border-radius:6px;font-size:12px'>{compose_label}</a>"
+            if compose_url else ""
+        )
         details = "<br>".join(filter(None, [
             html.escape(" ".join(str(tag) for tag in hashtags)),
             html.escape(f"Scheduled: {schedule}"),
@@ -316,9 +342,9 @@ def send_campaign_ready_notification(
         ]))
         rows.append(
             f"<tr><td style='padding:10px;border-bottom:1px solid #e2e8f0;font-weight:700'>{html.escape(platform)}</td>"
-            f"<td style='padding:10px;border-bottom:1px solid #e2e8f0'>{html.escape(caption[:420])}<br><small>{details}</small></td></tr>"
+            f"<td style='padding:10px;border-bottom:1px solid #e2e8f0'>{html.escape(caption[:420])}<br><small>{details}</small>{action_link}</td></tr>"
         )
-        plain_rows.append(f"{platform}: {caption[:420]}\nHashtags: {' '.join(str(tag) for tag in hashtags)}\nScheduled: {schedule}\nLink: {redirect}")
+        plain_rows.append(f"{platform}: {caption[:420]}\nHashtags: {' '.join(str(tag) for tag in hashtags)}\nScheduled: {schedule}\nLink: {redirect}\nCompose: {compose_url}")
     msg = EmailMessage()
     msg["Subject"] = f"[Isolate] {product_name or 'Campaign'} is ready"
     msg["From"] = _env("SMTP_FROM")
