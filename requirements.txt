@@ -8,6 +8,9 @@ anthropic
 openai
 google-generativeai
 groq
+huggingface_hub
+pillow
+gradio_client
 
 # --- LangGraph / LangChain ---
 langgraph

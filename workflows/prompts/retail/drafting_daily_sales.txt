@@ -1,0 +1,11 @@
+Write a concise executive daily sales report.
+
+Sections:
+1. Executive summary
+2. Sales performance
+3. Top products
+4. Inventory risks
+5. Recommended actions
+
+Use clear business language and label estimates explicitly.
+Include a short note explaining that daily values are derived from rolling 7-day sales unless the source provides exact daily transactions.

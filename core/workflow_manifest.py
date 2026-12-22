@@ -47,6 +47,11 @@ _DEPRECATED_OR_DUPLICATE_KEYS: dict[str, dict] = {
         "canonical_key": None,
         "reason": "Scratch demo workflow deleted",
     },
+    "demo_booker": {
+        "action": "delete",
+        "canonical_key": None,
+        "reason": "Fake/demo booking workflow removed; use a real CRM and calendar integration",
+    },
     "meeting_intelligence": {
         "action": "consolidate",
         "canonical_key": "meeting_intelligence_followup",

@@ -176,6 +176,68 @@ async def product_api_deals(
     }
 
 
+async def retail_get_daily_sales(
+    category: Optional[str] = None,
+    limit: int = 30,
+) -> dict:
+    """Build a daily retail sales snapshot from 7-day and 30-day seed data."""
+    products = _load_seed("retail_products.json")
+    if category:
+        products = [p for p in products if p.get("category") == category]
+
+    rows = []
+    totals = {"units_7d": 0, "units_30d": 0, "revenue_7d": 0.0, "revenue_30d": 0.0, "cost_7d": 0.0}
+    for product in products[:limit]:
+        units_7d = int(product.get("sales_7d") or 0)
+        units_30d = int(product.get("sales_30d") or units_7d)
+        unit_price = float(product.get("unit_price") or 0)
+        unit_cost = float(product.get("unit_cost") or 0)
+        revenue_7d = units_7d * unit_price
+        revenue_30d = units_30d * unit_price
+        cost_7d = units_7d * unit_cost
+
+        totals["units_7d"] += units_7d
+        totals["units_30d"] += units_30d
+        totals["revenue_7d"] += revenue_7d
+        totals["revenue_30d"] += revenue_30d
+        totals["cost_7d"] += cost_7d
+        rows.append({
+            "sku": product.get("sku"),
+            "name": product.get("name"),
+            "brand": product.get("brand"),
+            "category": product.get("category"),
+            "units_sold_today": round(units_7d / 7, 2),
+            "units_sold_7d": units_7d,
+            "units_sold_30d": units_30d,
+            "daily_revenue_estimate": round(revenue_7d / 7, 2),
+            "revenue_7d": round(revenue_7d, 2),
+            "gross_profit_7d": round(revenue_7d - cost_7d, 2),
+            "unit_price": unit_price,
+            "unit_cost": unit_cost,
+            "current_stock": int(product.get("current_stock") or 0),
+            "days_of_supply": int(product.get("days_of_supply") or 0),
+            "risk_label": product.get("_risk_label") or "healthy",
+        })
+
+    gross_profit_7d = totals["revenue_7d"] - totals["cost_7d"]
+    return {
+        "report_basis": "estimated_daily_values_derived_from_rolling_7_day_sales",
+        "currency": "USD",
+        "daily_units_estimate": round(totals["units_7d"] / 7, 2),
+        "daily_revenue_estimate": round(totals["revenue_7d"] / 7, 2),
+        "daily_gross_profit_estimate": round(gross_profit_7d / 7, 2),
+        "units_7d": totals["units_7d"],
+        "revenue_7d": round(totals["revenue_7d"], 2),
+        "gross_profit_7d": round(gross_profit_7d, 2),
+        "units_30d": totals["units_30d"],
+        "revenue_30d": round(totals["revenue_30d"], 2),
+        "top_products": sorted(rows, key=lambda r: r["revenue_7d"], reverse=True)[:10],
+        "stock_risk_items": [r for r in rows if r["risk_label"] in ("stockout", "overstock")],
+        "product_count": len(rows),
+        "data_source": "local_dev_seed",
+    }
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Communication / CRM Mock Tools (universal — used by all workflows)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1298,6 +1360,7 @@ LOCAL_TOOL_FUNCTIONS: dict[str, Any] = {
     "get_activity_log": get_activity_log,
     "retail_get_inventory": retail_get_inventory,
     "retail_get_sales": retail_get_sales,
+    "retail_get_daily_sales": retail_get_daily_sales,
     "health_get_patients": health_get_patients,
     "health_get_appointments": health_get_appointments,
     "finance_get_expenses": finance_get_expenses,
@@ -1539,6 +1602,20 @@ LOCAL_TOOL_SCHEMAS: dict[str, dict] = {
                 "type": "object",
                 "properties": {
                     "product_id": {"type": "string"},
+                    "category": {"type": "string"},
+                    "limit": {"type": "integer", "default": 30},
+                },
+            },
+        },
+    },
+    "retail_get_daily_sales": {
+        "type": "function",
+        "function": {
+            "name": "retail_get_daily_sales",
+            "description": "Get a daily sales report snapshot with estimated daily units, revenue, gross profit, top products, and stock risks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
                     "category": {"type": "string"},
                     "limit": {"type": "integer", "default": 30},
                 },

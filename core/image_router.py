@@ -4,10 +4,11 @@ core/image_router.py
 Multi-Provider Intelligent Image Generation Router for SMBFlow.
 
 Supported Providers:
-  1. OpenAI DALL-E 3 (Highest commercial fidelity via OPENAI_API_KEY)
-  2. Google Gemini / Imagen (Official google-genai SDK via GEMINI_API_KEY)
-  3. Hugging Face Inference API (FLUX.1-schnell / SDXL via HUGGINGFACE_API_KEY or HF_TOKEN)
-  4. Pollinations AI (Flux / SDXL resilient fallback)
+  1. Hugging Face ComfyUI/Gradio Space (IMAGE_SPACE_URL)
+  2. Hugging Face open-weight Inference API models
+  3. OpenAI DALL-E 3
+  4. Google Gemini / Imagen
+  5. Pollinations AI
 
 Features:
   - Agent Security Firewall integration to reject prompt injection / malicious exploit generation
@@ -18,8 +19,10 @@ Features:
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
+import random
 import urllib.parse
 import urllib.request
 import uuid
@@ -28,6 +31,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 import structlog
 from core.security_firewall import AgentSecurityFirewall
+from core.redis_cache import cache
 
 log = structlog.get_logger()
 
@@ -46,6 +50,38 @@ class ImageRouter:
     ):
         self.default_model = default_model
         self.pollinations_model = pollinations_model
+
+    def _generation_cache_key(
+        self,
+        prompt: str,
+        visual_role: str,
+        aspect_ratio: str,
+        negative_prompt: str,
+    ) -> str:
+        digest = hashlib.sha256(
+            json.dumps(
+                {
+                    "prompt": prompt,
+                    "visual_role": visual_role,
+                    "aspect_ratio": aspect_ratio,
+                    "negative_prompt": negative_prompt,
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+        return f"image:generation:{digest}"
+
+    async def _cache_generated_result(
+        self,
+        cache_key: str,
+        result: Dict[str, Any],
+    ) -> None:
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return
+        if os.environ.get("IMAGE_CACHE_ENABLED", "true").lower() == "false":
+            return
+        ttl = max(300, int(os.environ.get("IMAGE_CACHE_TTL_SECONDS", "86400")))
+        await cache.set(cache_key, result, ttl=ttl)
 
     async def generate(
         self,
@@ -107,6 +143,37 @@ class ImageRouter:
             applied_tone = enhanced.get("tone", applied_tone)
             suggested_caption = enhanced.get("suggested_caption")
 
+        positive_prompt = self._build_professional_prompt(
+            positive_prompt=positive_prompt,
+            product_name=product_name,
+            visual_role=visual_role,
+            platform=platform,
+            aspect_ratio=aspect_ratio,
+        )
+
+        generation_cache_key = self._generation_cache_key(
+            prompt=positive_prompt,
+            visual_role=visual_role,
+            aspect_ratio=aspect_ratio,
+            negative_prompt=negative_prompt or "",
+        )
+        cache_enabled = (
+            "PYTEST_CURRENT_TEST" not in os.environ
+            and os.environ.get("IMAGE_CACHE_ENABLED", "true").lower() != "false"
+        )
+        cached_result = await cache.get(generation_cache_key) if cache_enabled else None
+        if cached_result and cached_result.get("status") == "generated":
+            log.info("Image generation served from cache", role=visual_role)
+            cached_result.update({
+                "enhanced_prompt": positive_prompt,
+                "negative_prompt": negative_prompt,
+                "style": applied_style,
+                "tone": applied_tone,
+                "suggested_caption": suggested_caption,
+                "cache_hit": True,
+            })
+            return cached_result
+
         log.info(
             "ImageRouter.generate starting",
             role=visual_role,
@@ -139,7 +206,82 @@ class ImageRouter:
 
         provider_errors = []
 
-        # ── 1. PROVIDER: OpenAI DALL-E 3 (skip fast if disabled or quota exhausted) ─
+        # ── 1. PROVIDER: Hugging Face ComfyUI/Gradio Space ──────────────────
+        image_space_url = os.environ.get("IMAGE_SPACE_URL", "").strip()
+        if image_space_url:
+            try:
+                for attempt in range(1, int(os.environ.get("IMAGE_SPACE_MAX_ATTEMPTS", "2")) + 1):
+                    space_res = await self._generate_huggingface_space(
+                        prompt=positive_prompt,
+                        visual_role=visual_role,
+                        aspect_ratio=aspect_ratio,
+                        product_name=product_name,
+                        negative_prompt=negative_prompt or "",
+                        space_url=image_space_url,
+                        width=img_width,
+                        height=img_height,
+                    )
+                    if space_res and space_res.get("status") == "generated":
+                        log.info("Image generation (Hugging Face Space) succeeded", role=visual_role, attempt=attempt)
+                        space_res.update({
+                            "enhanced_prompt": positive_prompt,
+                            "negative_prompt": negative_prompt,
+                            "style": applied_style,
+                            "tone": applied_tone,
+                            "suggested_caption": suggested_caption,
+                        })
+                        await self._cache_generated_result(generation_cache_key, space_res)
+                        return space_res
+                    provider_errors.append(
+                        f"HuggingFaceSpace attempt {attempt}: "
+                        f"{space_res.get('error') if space_res else 'empty response'}"
+                    )
+            except Exception as e:
+                provider_errors.append(f"HuggingFaceSpace Exception: {str(e)}")
+                log.warning("HuggingFace Space generation failed, cascading", error=str(e))
+
+        # ── 2. PROVIDER: Hugging Face open-weight models ─────────────────────
+        hf_token = os.environ.get("HUGGINGFACE_API_KEY") or os.environ.get("HF_TOKEN")
+        hf_models = [
+            os.environ.get("HF_IMAGE_FLUX_MODEL", "black-forest-labs/FLUX.1-schnell"),
+            os.environ.get("HF_IMAGE_Z_IMAGE_MODEL", "Tongyi-MAI/Z-Image-Turbo"),
+            os.environ.get("HF_IMAGE_SDXL_MODEL", "stabilityai/stable-diffusion-xl-base-1.0"),
+        ]
+        if hf_token:
+            for hf_model in dict.fromkeys(hf_models):
+                if not hf_model:
+                    continue
+                try:
+                    hf_res = await self._generate_huggingface(
+                        prompt=positive_prompt,
+                        visual_role=visual_role,
+                        aspect_ratio=aspect_ratio,
+                        product_name=product_name,
+                        api_key=hf_token,
+                        negative_prompt=negative_prompt or "",
+                        model_id=hf_model,
+                    )
+                    if hf_res and hf_res.get("status") == "generated":
+                        log.info("Image generation (Hugging Face) succeeded", role=visual_role, model=hf_model)
+                        hf_res.update({
+                            "enhanced_prompt": positive_prompt,
+                            "negative_prompt": negative_prompt,
+                            "style": applied_style,
+                            "tone": applied_tone,
+                            "suggested_caption": suggested_caption,
+                        })
+                        await self._cache_generated_result(generation_cache_key, hf_res)
+                        return hf_res
+                    provider_errors.append(f"HuggingFace/{hf_model}: {hf_res.get('error') if hf_res else 'empty response'}")
+                except Exception as e:
+                    provider_errors.append(f"HuggingFace/{hf_model} Exception: {str(e)}")
+                    log.warning(
+                        "HuggingFace image model failed, cascading to next model",
+                        model=hf_model,
+                        error=str(e),
+                    )
+
+        # ── 2. PROVIDER: OpenAI DALL-E 3 (skip fast if disabled or quota exhausted) ─
         openai_api_key = os.environ.get("OPENAI_API_KEY")
         if openai_api_key and os.environ.get("ENABLE_OPENAI_IMAGES", "false").lower() == "true":
             try:
@@ -159,13 +301,14 @@ class ImageRouter:
                         "tone": applied_tone,
                         "suggested_caption": suggested_caption,
                     })
+                    await self._cache_generated_result(generation_cache_key, dall_res)
                     return dall_res
                 provider_errors.append(f"OpenAI: {dall_res.get('error') if dall_res else 'empty response'}")
             except Exception as e:
                 provider_errors.append(f"OpenAI Exception: {str(e)}")
                 log.warning("OpenAI DALL-E generation failed, cascading to next provider", error=str(e))
 
-        # ── 2. PROVIDER: Google Gemini / Imagen ───────────────────────────────
+        # ── 3. PROVIDER: Google Gemini / Imagen ───────────────────────────────
         gemini_api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if gemini_api_key:
             try:
@@ -187,38 +330,12 @@ class ImageRouter:
                         "tone": applied_tone,
                         "suggested_caption": suggested_caption,
                     })
+                    await self._cache_generated_result(generation_cache_key, gem_res)
                     return gem_res
                 provider_errors.append(f"Gemini: {gem_res.get('error') if gem_res else 'empty response'}")
             except Exception as e:
                 provider_errors.append(f"Gemini Exception: {str(e)}")
                 log.warning("Gemini image generation failed, cascading to next provider", error=str(e))
-
-        # ── 3. PROVIDER: Hugging Face Inference API (FLUX.1-schnell / SDXL) ──
-        hf_token = os.environ.get("HUGGINGFACE_API_KEY") or os.environ.get("HF_TOKEN")
-        if hf_token:
-            try:
-                hf_res = await self._generate_huggingface(
-                    prompt=positive_prompt,
-                    visual_role=visual_role,
-                    aspect_ratio=aspect_ratio,
-                    product_name=product_name,
-                    api_key=hf_token,
-                    negative_prompt=negative_prompt or "",
-                )
-                if hf_res and hf_res.get("status") == "generated":
-                    log.info("Image generation (Hugging Face) succeeded", role=visual_role)
-                    hf_res.update({
-                        "enhanced_prompt": positive_prompt,
-                        "negative_prompt": negative_prompt,
-                        "style": applied_style,
-                        "tone": applied_tone,
-                        "suggested_caption": suggested_caption,
-                    })
-                    return hf_res
-                provider_errors.append(f"HuggingFace: {hf_res.get('error') if hf_res else 'empty response'}")
-            except Exception as e:
-                provider_errors.append(f"HuggingFace Exception: {str(e)}")
-                log.warning("HuggingFace image generation failed, cascading to next provider", error=str(e))
 
         # ── 4. PROVIDER: Pollinations AI (Flux / SDXL Resilient Fallback) ───────
         pollinations_api_key = os.environ.get("POLLINATIONS_API_KEY") or ""
@@ -246,6 +363,7 @@ class ImageRouter:
                     "tone": applied_tone,
                     "suggested_caption": suggested_caption,
                 })
+                await self._cache_generated_result(generation_cache_key, poll_res)
                 return poll_res
 
             poll_err = poll_res.get("error", "Pollinations generation failed") if poll_res else "Empty response"
@@ -327,6 +445,106 @@ class ImageRouter:
         except Exception as err:
             return {"status": "failed", "error": str(err)}
 
+    def _build_professional_prompt(
+        self,
+        positive_prompt: str,
+        product_name: str,
+        visual_role: str,
+        platform: str,
+        aspect_ratio: str,
+    ) -> str:
+        """Add commercial framing without replacing the campaign-specific prompt."""
+        base = " ".join((positive_prompt or "").split())
+        return (
+            f"{base}. "
+            f"Commercial campaign hero for {product_name}, visual role: {visual_role}. "
+            f"Composition tailored for {platform} in {aspect_ratio} format, "
+            "premium advertising art direction, intentional three-point lighting, "
+            "realistic materials, crisp product edges, tactile reflections, "
+            "shallow depth of field, subtle atmospheric separation, "
+            "high-end editorial marketing photography, exact product silhouette, "
+            "clean uncluttered background, no logos, no typography, no UI text, "
+            "no mock packaging, no invented buttons or labels"
+        )
+
+    async def _generate_huggingface_space(
+        self,
+        prompt: str,
+        visual_role: str,
+        aspect_ratio: str,
+        product_name: str,
+        negative_prompt: str,
+        space_url: str,
+        width: int,
+        height: int,
+    ) -> Dict[str, Any]:
+        """Generate an image through a deployed Hugging Face Gradio Space."""
+        try:
+            try:
+                from gradio_client import Client
+            except ImportError as import_err:
+                return {
+                    "status": "failed",
+                    "error": "gradio_client is not installed",
+                    "provider": "huggingface_space",
+                }
+
+            def sync_space_request() -> bytes:
+                hf_token = os.environ.get("HUGGINGFACE_API_KEY") or os.environ.get("HF_TOKEN")
+                client = Client(space_url, token=hf_token)
+                result = client.predict(
+                    prompt=f"Product marketing for '{product_name}'. {prompt}",
+                    negative_prompt=negative_prompt,
+                    width=max(256, int(width)),
+                    height=max(256, int(height)),
+                    api_name="/generate",
+                )
+                if isinstance(result, (list, tuple)):
+                    result = result[0]
+                if isinstance(result, dict):
+                    result = result.get("path") or result.get("url")
+                if not result:
+                    raise RuntimeError("Hugging Face Space returned no image")
+
+                if isinstance(result, str) and result.startswith(("http://", "https://", "data:image/")):
+                    if result.startswith("data:image/"):
+                        b64 = result.split(",", 1)[1]
+                        return base64.b64decode(b64)
+                    req = urllib.request.Request(result, headers={"User-Agent": "SMBFlow/1.0"})
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        return resp.read()
+
+                image_path = str(result)
+                with open(image_path, "rb") as image_file:
+                    return image_file.read()
+
+            loop = asyncio.get_running_loop()
+            img_bytes = await loop.run_in_executor(None, sync_space_request)
+            if not img_bytes or len(img_bytes) < 1000:
+                return {"status": "failed", "error": "Hugging Face Space returned invalid image bytes"}
+
+            storage_dir = Path("evidence/generated_assets")
+            storage_dir.mkdir(parents=True, exist_ok=True)
+            filename = f"vis_hf_space_{uuid.uuid4().hex[:8]}.png"
+            file_path = storage_dir / filename
+            file_path.write_bytes(img_bytes)
+
+            b64_img = base64.b64encode(img_bytes).decode("utf-8")
+            return {
+                "status": "generated",
+                "generated_asset_url": f"data:image/png;base64,{b64_img}",
+                "storage_path": str(file_path),
+                "generation_model": os.environ.get("HF_SPACE_MODEL", "Z-Image-Turbo"),
+                "provider": "huggingface_space",
+                "aspect_ratio": aspect_ratio,
+                "visual_role": visual_role,
+                "visual_prompt": prompt,
+                "cost_usd": 0.0,
+                "created_at": datetime.utcnow().isoformat(),
+            }
+        except Exception as err:
+            return {"status": "failed", "error": str(err), "provider": "huggingface_space"}
+
     async def _generate_huggingface(
         self,
         prompt: str,
@@ -335,18 +553,32 @@ class ImageRouter:
         product_name: str,
         api_key: str,
         negative_prompt: str = "",
+        model_id: str = "black-forest-labs/FLUX.1-schnell",
     ) -> Dict[str, Any]:
-        """Generate image using Hugging Face Serverless Inference API."""
+        """Generate one image using a Hugging Face Inference API model."""
         try:
-            model_id = "black-forest-labs/FLUX.1-schnell"
-            api_url = f"https://api-inference.huggingface.co/models/{model_id}"
-            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-            payload = json.dumps({"inputs": f"Product marketing for '{product_name}': {prompt}"}).encode("utf-8")
-
             def sync_hf_request() -> bytes:
-                req = urllib.request.Request(api_url, data=payload, headers=headers, method="POST")
-                with urllib.request.urlopen(req, timeout=50) as resp:
-                    return resp.read()
+                try:
+                    from huggingface_hub import InferenceClient
+                    from PIL import Image
+                except ImportError as import_err:
+                    raise RuntimeError(
+                        "Hugging Face image generation requires huggingface_hub and Pillow"
+                    ) from import_err
+
+                client = InferenceClient(provider="auto", api_key=api_key, timeout=30)
+                image = client.text_to_image(
+                    f"Product marketing for '{product_name}': {prompt}",
+                    model=model_id,
+                    negative_prompt=negative_prompt or None,
+                )
+                if not isinstance(image, Image.Image):
+                    raise RuntimeError("Hugging Face returned an invalid image payload")
+
+                from io import BytesIO
+                output = BytesIO()
+                image.save(output, format="PNG")
+                return output.getvalue()
 
             loop = asyncio.get_running_loop()
             img_bytes = await loop.run_in_executor(None, sync_hf_request)

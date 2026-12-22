@@ -77,9 +77,8 @@ All findings below are derived from direct inspection of the SMBFlow codebase. E
   * `UniversalWorkflowRunner.jsx` renders live execution pipelines, step timelines, and specialized views (`MeetingIntelligenceWorkspace`, `EmailInboxTriageView`, `ProductLaunchDeliverablesView`).
   * `EvidencePage.jsx` displays evidence artifacts from `GET /api/v1/evidence` and `/api/v1/evidence/{filename}/content`.
 * **Verified (`core/workflow_manifest.py`, `core/workflow_catalog_sync.py`, `workflows/dags/*.json`)**:
-  * `workflows/dags/` currently contains **56 JSON DAG files** (despite the docstring in `workflow_manifest.py` referencing 53).
+  * `workflows/dags/` contains production and custom DAG JSON files. Catalog synchronization reconciles orphaned database entries and excludes them if no matching DAG file exists.
   * `workflow_catalog_sync.py` classifies workflows as `scope = 'GLOBAL' | 'INDUSTRY'`, filters deprecated/duplicate keys (`demo_workflow`, `demo_meeting_summery`, `email_summerizor_demo`, `workflow_for_summerizing_the_emails`, `demo`, `demo_counsil_connect`), syncs into `workflow_catalog`, and provisions `PlanWorkflowEntitlement` entries.
-  * Discrepancy noted on disk: `workflows/dags/product_launch_sprint.json` currently contains an AI-synthesized 6-node onboarding DAG (`Customer Onboarding Workflow With Email`), while `workflow_manifest.py` and `api/routers/product_launch.py` implement the canonical Product Launch Campaign Sprint.
 
 ---
 

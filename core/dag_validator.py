@@ -39,6 +39,7 @@ KNOWN_AGENT_TYPES = {
     "summarizer_agent",
     "recommendation_agent",
     "comparison_agent",
+    "approval_gate",
     "hr_agent",
     "operations_agent",
 }
@@ -47,6 +48,10 @@ KNOWN_AGENT_TYPES = {
 BUILTIN_TOOL_NAMES = {
     "db_write_outcome",
     "db_update_pattern",
+    "tool_gmail",
+    "tool_slack",
+    "tool_calendar",
+    "tool_gmail",
     "product_api_usage",
     "product_api_nps",
     "product_api_deals",
@@ -54,6 +59,7 @@ BUILTIN_TOOL_NAMES = {
     "get_activity_log",
     "retail_get_inventory",
     "retail_get_sales",
+    "retail_get_daily_sales",
     "health_get_patients",
     "health_get_appointments",
     "finance_get_expenses",

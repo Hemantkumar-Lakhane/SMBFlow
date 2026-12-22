@@ -51,6 +51,7 @@ const CopilotPage         = React.lazy(() => import('./pages/client/CopilotPage'
 const EscalationsPage     = React.lazy(() => import('./pages/client/EscalationsPage'))
 const WorkflowsPage       = React.lazy(() => import('./pages/client/WorkflowsPage'))
 const WorkflowLibrary     = React.lazy(() => import('./pages/client/WorkflowLibrary'))
+const DailySalesReportPage = React.lazy(() => import('./pages/client/DailySalesReportPage'))
 const EventSocialCampaignPage = React.lazy(() => import('./pages/client/EventSocialCampaignPage'))
 const AIEngine            = React.lazy(() => import('./pages/client/AIEngine'))
 const AIEngineSettings    = React.lazy(() => import('./pages/client/AIEngineSettings'))
@@ -201,6 +202,7 @@ function AppRoutes() {
       <Route path="/workflows/email_summarizer"          element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/workflows/meeting_intelligence_followup" element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/workflows/meeting_intelligence"          element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
+      <Route path="/workflows/daily_sales_report"            element={<Wrap><DailySalesReportPage /></Wrap>} />
       <Route path="/workflows/run/:runId"                element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/workflows/run"                       element={<Wrap><UniversalWorkflowRunner /></Wrap>} />
       <Route path="/product-launch"                      element={<Wrap><UniversalWorkflowRunner /></Wrap>} />

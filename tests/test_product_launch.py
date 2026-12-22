@@ -802,6 +802,101 @@ async def test_image_router_gemini_success_no_fallback():
 
 
 @pytest.mark.asyncio
+async def test_image_router_huggingface_three_model_fallback():
+    """FLUX, Z-Image, and SDXL are attempted in order before other providers."""
+    from core.image_router import ImageRouter
+
+    router = ImageRouter()
+
+    flux_failure = {"status": "failed", "error": "FLUX unavailable"}
+    z_image_failure = {"status": "failed", "error": "Z-Image unavailable"}
+    sdxl_success = {
+        "status": "generated",
+        "generated_asset_url": "data:image/png;base64,sdxl_image_data",
+        "storage_path": "/path/to/sdxl.png",
+        "generation_model": "stabilityai/stable-diffusion-xl-base-1.0",
+        "provider": "huggingface",
+    }
+
+    env = {
+        "HUGGINGFACE_API_KEY": "test_hf_key",
+        "HF_IMAGE_FLUX_MODEL": "black-forest-labs/FLUX.1-schnell",
+        "HF_IMAGE_Z_IMAGE_MODEL": "Tongyi-MAI/Z-Image-Turbo",
+        "HF_IMAGE_SDXL_MODEL": "stabilityai/stable-diffusion-xl-base-1.0",
+    }
+
+    with patch.object(router, "_generate_huggingface", new_callable=AsyncMock) as mock_hf, \
+         patch.object(router, "_generate_gemini", new_callable=AsyncMock) as mock_gem, \
+         patch.object(router, "_generate_pollinations", new_callable=AsyncMock) as mock_poll, \
+         patch.dict("os.environ", env, clear=False):
+        mock_hf.side_effect = [flux_failure, z_image_failure, sdxl_success]
+
+        res = await router.generate(
+            prompt="Product hero graphic",
+            enhanced_prompt="Photorealistic product photography of product hero",
+            visual_role="Product Hero",
+            aspect_ratio="16:9",
+        )
+
+        assert res["status"] == "generated"
+        assert res["provider"] == "huggingface"
+        assert res["generation_model"] == "stabilityai/stable-diffusion-xl-base-1.0"
+        assert mock_hf.await_count == 3
+        assert [call.kwargs["model_id"] for call in mock_hf.await_args_list] == [
+            "black-forest-labs/FLUX.1-schnell",
+            "Tongyi-MAI/Z-Image-Turbo",
+            "stabilityai/stable-diffusion-xl-base-1.0",
+        ]
+        mock_gem.assert_not_called()
+        mock_poll.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_image_router_huggingface_models_then_pollinations():
+    """All three Hugging Face models failing falls through to Pollinations."""
+    from core.image_router import ImageRouter
+
+    router = ImageRouter()
+    hf_failure = {"status": "failed", "error": "Model unavailable"}
+    pollinations_success = {
+        "status": "generated",
+        "generated_asset_url": "data:image/png;base64,pollinations_image_data",
+        "storage_path": "/path/to/pollinations.png",
+        "generation_model": "flux",
+        "provider": "pollinations",
+    }
+
+    with patch.object(router, "_generate_huggingface", new_callable=AsyncMock) as mock_hf, \
+         patch.object(router, "_generate_gemini", new_callable=AsyncMock) as mock_gem, \
+         patch.object(router, "_generate_pollinations", new_callable=AsyncMock) as mock_poll, \
+         patch.dict(
+             "os.environ",
+             {
+                 "HUGGINGFACE_API_KEY": "test_hf_key",
+                 "GEMINI_API_KEY": "",
+                 "GOOGLE_API_KEY": "",
+                 "OPENAI_API_KEY": "",
+             },
+             clear=False,
+         ):
+        mock_hf.return_value = hf_failure
+        mock_poll.return_value = pollinations_success
+
+        res = await router.generate(
+            prompt="Product hero graphic",
+            enhanced_prompt="Clean product marketing visual",
+            visual_role="Product Hero",
+            aspect_ratio="16:9",
+        )
+
+        assert res["status"] == "generated"
+        assert res["provider"] == "pollinations"
+        assert mock_hf.await_count == 3
+        mock_gem.assert_not_called()
+        mock_poll.assert_called_once()
+
+
+@pytest.mark.asyncio
 async def test_image_router_gemini_quota_error_pollinations_fallback_success():
     """Verify that when Gemini returns 429 / quota error, Pollinations fallback is called ONCE and succeeds."""
     from core.image_router import ImageRouter

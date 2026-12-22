@@ -1,0 +1,11 @@
+Analyze the collected sales data.
+
+Calculate:
+- estimated daily revenue and gross profit
+- 7-day revenue and gross profit
+- 30-day revenue
+- top three products by revenue
+- stockout and overstock risks
+- whether any value is exact or estimated
+
+Clearly identify missing or weak source data. Do not fabricate transactions or customer counts.

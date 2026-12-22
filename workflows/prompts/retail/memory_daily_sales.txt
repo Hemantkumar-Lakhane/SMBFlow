@@ -1,0 +1,3 @@
+Store the validated sales metrics and report pattern for future trend comparison.
+
+Retain the report date, source basis, totals, top products, inventory risks, and verification status.

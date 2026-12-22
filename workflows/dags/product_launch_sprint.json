@@ -1,146 +1,96 @@
 {
   "_meta": {
-    "name": "Customer Onboarding Workflow With Email",
-    "description": "AI-synthesized multi-agent workflow for: Create a customer onboarding workflow with email verification, risk review and welcome email",
-    "category": "operations",
+    "workflow_id": "product_launch_sprint",
+    "name": "Product Launch",
+    "description": "Create a launch brief, market research, campaign strategy, visuals, channel copy, scheduling, and asset delivery.",
+    "category": "marketing",
     "industry": "general",
     "sla_hours": 4,
-    "estimated_duration_minutes": 2,
+    "estimated_duration_minutes": 20,
     "trigger": {
       "type": "manual",
-      "source": "visual_builder"
+      "source": "product_launch_runner"
     },
-    "trigger_types": [
-      "manual"
-    ],
-    "created_by": "admin@smbflow.com",
-    "created_at": "2026-10-18T15:17:03.450261",
-    "is_custom": true
+    "trigger_types": ["manual"]
   },
   "nodes": [
     {
-      "id": "node_trig_01",
-      "agent": "triggerNode",
-      "name": "Inbound Email Trigger (Customer Onboarding Workflow With Email)",
-      "subtitle": "Response Text",
-      "description": "Entrypoint for Customer Onboarding Workflow With Email",
-      "prompt_file": "",
-      "tools": [],
-      "timeout_seconds": 90,
-      "position": {
-        "x": 60,
-        "y": 180
-      },
-      "config": {}
-    },
-    {
-      "id": "node_res_01",
+      "id": "brief",
       "agent": "research_agent",
-      "name": "Compliance Data Gatherer",
-      "subtitle": "Response Text",
-      "description": "Extract all relevant entities, historical records, and context regarding Create a customer onboarding workflow with email verification, risk review and w.",
-      "prompt_file": "",
-      "tools": [
-        "tool_db_mutation"
-      ],
-      "timeout_seconds": 60,
-      "position": {
-        "x": 400,
-        "y": 312
-      },
-      "config": {}
+      "name": "Launch Brief",
+      "description": "Validate the product brief and prepare structured launch context.",
+      "prompt_file": "generic/prompt.txt",
+      "tools": [],
+      "timeout_seconds": 60
     },
     {
-      "id": "node_reason_01",
+      "id": "research",
+      "agent": "research_agent",
+      "name": "Market Research",
+      "description": "Analyze audience, positioning, competitors, and launch opportunities.",
+      "prompt_file": "generic/prompt.txt",
+      "tools": [],
+      "depends_on": ["brief"],
+      "timeout_seconds": 90
+    },
+    {
+      "id": "strategy",
       "agent": "reasoning_agent",
-      "name": "Compliance Logic & Risk Assessor",
-      "subtitle": "Response Text",
-      "description": "Analyze gathered context, evaluate decision policies, classify priority score, and check constraints.",
-      "prompt_file": "",
+      "name": "Campaign Strategy",
+      "description": "Build positioning, channel plan, calls to action, and campaign sequencing.",
+      "prompt_file": "generic/prompt.txt",
       "tools": [],
-      "timeout_seconds": 60,
-      "position": {
-        "x": 620,
-        "y": 180
-      },
-      "config": {}
+      "depends_on": ["research"],
+      "timeout_seconds": 90
     },
     {
-      "id": "node_gate_01",
-      "agent": "approval_gate",
-      "name": "SME Human Approval Gate",
-      "subtitle": "Response Text",
-      "description": "Pauses execution and alerts human operator if confidence < 0.85 or risk score is elevated.",
-      "prompt_file": "",
+      "id": "visuals",
+      "agent": "drafting_agent",
+      "name": "Visual Assets",
+      "description": "Generate or enhance product campaign images and promo videos.",
+      "prompt_file": "generic/prompt.txt",
       "tools": [],
-      "timeout_seconds": 60,
-      "position": {
-        "x": 900,
-        "y": 180
-      },
-      "config": {}
+      "depends_on": ["strategy"],
+      "timeout_seconds": 180
     },
     {
-      "id": "node_verify_01",
-      "agent": "verification_agent",
-      "name": "Deterministic Safety & Policy Guard",
-      "subtitle": "Response Text",
-      "description": "Enforce strict schema validation, tenant budget caps, and regulatory compliance rules.",
-      "prompt_file": "",
+      "id": "social_copy",
+      "agent": "drafting_agent",
+      "name": "Social Copy",
+      "description": "Create channel-specific copy for every selected distribution channel.",
+      "prompt_file": "generic/prompt.txt",
       "tools": [],
-      "timeout_seconds": 60,
-      "position": {
-        "x": 1180,
-        "y": 180
-      },
-      "config": {}
+      "depends_on": ["visuals"],
+      "timeout_seconds": 120
     },
     {
-      "id": "node_exec_01",
+      "id": "scheduling",
       "agent": "execution_agent",
-      "name": "Integration & Dispatch Executor",
-      "subtitle": "Response Text",
-      "description": "Execute finalized actions, dispatch notifications, and commit atomic state changes to external systems.",
-      "prompt_file": "",
-      "tools": [
-        "tool_http_webhook",
-        "tool_email_dispatch",
-        "tool_db_mutation"
-      ],
-      "timeout_seconds": 60,
-      "position": {
-        "x": 1460,
-        "y": 180
-      },
-      "config": {}
+      "name": "Scheduling",
+      "description": "Prepare calendar dates and channel schedules for human-approved dispatch.",
+      "prompt_file": "generic/prompt.txt",
+      "tools": ["tool_calendar"],
+      "depends_on": ["social_copy"],
+      "timeout_seconds": 90
+    },
+    {
+      "id": "asset_delivery",
+      "agent": "execution_agent",
+      "name": "Asset Delivery",
+      "description": "Send approved campaign copy, images, and generated videos by email.",
+      "prompt_file": "generic/prompt.txt",
+      "tools": ["tool_gmail"],
+      "depends_on": ["scheduling"],
+      "timeout_seconds": 120
     }
   ],
   "edges": [
-    {
-      "from": "node_trig_01",
-      "to": "node_res_01",
-      "condition": "1 item"
-    },
-    {
-      "from": "node_res_01",
-      "to": "node_reason_01",
-      "condition": "1 item"
-    },
-    {
-      "from": "node_reason_01",
-      "to": "node_gate_01",
-      "condition": "confidence >= 0.85"
-    },
-    {
-      "from": "node_gate_01",
-      "to": "node_verify_01",
-      "condition": "1 item"
-    },
-    {
-      "from": "node_verify_01",
-      "to": "node_exec_01",
-      "condition": "1 item"
-    }
+    {"from": "brief", "to": "research", "condition": null},
+    {"from": "research", "to": "strategy", "condition": null},
+    {"from": "strategy", "to": "visuals", "condition": null},
+    {"from": "visuals", "to": "social_copy", "condition": null},
+    {"from": "social_copy", "to": "scheduling", "condition": null},
+    {"from": "scheduling", "to": "asset_delivery", "condition": "approved"}
   ],
   "escalation_config": {
     "sla_hours": 4,

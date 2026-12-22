@@ -2,10 +2,10 @@
 
 const DISPLAY_NAME_MAP = {
   email_summarizer: 'Email Summarizer',
-  product_launch: 'Product Launch Sprint',
-  product_launch_sprint: 'Product Launch Sprint',
-  meeting_intelligence_followup: 'Meeting Intelligence & Follow-up',
-  meeting_intelligence: 'Meeting Intelligence & Follow-up',
+  product_launch: 'Product Launch',
+  product_launch_sprint: 'Product Launch',
+  meeting_intelligence_followup: 'Meeting Intelligence',
+  meeting_intelligence: 'Meeting Intelligence',
   account_signal_expansion: 'Account Signals',
   billing_agent: 'Billing Agent',
   case_brief_summarization: 'Case Summarizer',

@@ -1,0 +1,5 @@
+Only queue external delivery after verification passes.
+
+Persist the report as the workflow outcome.
+Prepare Gmail or Slack delivery payloads only for configured channels.
+Do not send externally until human approval is recorded.

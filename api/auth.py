@@ -208,6 +208,7 @@ class SignupRequest(BaseModel):
     industry: Optional[str] = "saas"
     website: Optional[str] = None
     company_size: Optional[str] = None
+    company_description: Optional[str] = None
 
 
 class TokenResponse(BaseModel):

@@ -26,6 +26,7 @@ import EmailInboxTriageView from '../../components/email/EmailInboxTriageView'
 import ProductLaunchDeliverablesView from '../../components/workflow/ProductLaunchDeliverablesView'
 import { omitEmbeddedImageData } from '../../utils/chatHistory'
 import { enqueueAndWaitForCampaignVideo } from '../../utils/campaignVideoJobs'
+import WorkflowLiveExecutionPanel from '../../components/workflow/WorkflowLiveExecutionPanel'
 
 // ── Visual Style Presets for Prompt Enhancer ──────────────────────────────────
 const VISUAL_STYLE_OPTIONS = [
@@ -483,7 +484,6 @@ const POPULAR_CHANNELS = [
   { id: 'X / Twitter', name: 'X / Twitter', tool: 'x' },
   { id: 'Instagram', name: 'Instagram', tool: 'instagram' },
   { id: 'YouTube', name: 'YouTube', tool: 'youtube' },
-  { id: 'Email Newsletter', name: 'Newsletter', tool: 'gmail' },
   { id: 'Slack', name: 'Slack', tool: 'slack' },
 ]
 
@@ -1723,7 +1723,7 @@ const WORKFLOW_REGISTRY = {
     title: 'Product Launch Sprint',
     displayTitle: 'Product Launch Sprint',
     category: 'Marketing',
-    description: 'Generates tailored LinkedIn, Twitter, Instagram, and Newsletter copy, triggers ImageRouter for campaign visuals, and schedules multi-channel posts.',
+    description: 'Generates tailored copy for selected social channels, triggers ImageRouter for campaign visuals, and schedules multi-channel posts.',
     apps: ['spec', 'gemini', 'claude', 'imagerouter', 'multichannel', 'calendar'],
     topBranchLabel: 'Social Queue',
     bottomBranchLabel: 'Launch Ops',
@@ -1735,10 +1735,11 @@ const WORKFLOW_REGISTRY = {
       calendarSchedule: true,
     },
     fields: [
-      { id: 'name', label: 'Product / Feature Name', prompt: 'What is the product or feature name you are launching?', placeholder: 'e.g. Nova Mobile Beta, Acme Engine', type: 'text', defaultValue: 'Isolate AI Orchestration Engine v2.0' },
-      { id: 'desc', label: 'Product Description & Target Audience', prompt: 'What is a short description of the product and who is your primary target audience?', placeholder: 'e.g. Fast workflow orchestrator for teams of 5-50', type: 'textarea', defaultValue: 'Enterprise multi-agent AI orchestration platform featuring autonomous DAG swarms, real-time Google Meet intelligence, and human-in-the-loop governance for growth teams.' },
+      { id: 'name', label: 'Product / Feature Name', prompt: 'What is the product or feature name you are launching?', placeholder: 'e.g. Nova Mobile Beta, Acme Engine', type: 'text', defaultValue: '' },
+      { id: 'desc', label: 'Product Description & Target Audience', prompt: 'What is a short description of the product and who is your primary target audience?', placeholder: 'e.g. Fast workflow orchestrator for teams of 5-50', type: 'textarea', defaultValue: '' },
       { id: 'date', label: 'Planned Launch Date', prompt: 'Select or specify your planned launch date:', placeholder: 'YYYY-MM-DD', type: 'date_picker', defaultValue: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] },
-      { id: 'channels', label: 'Distribution Channels', prompt: 'Select which publishing channels to generate copy and schedules for:', placeholder: 'Select channels...', type: 'channels_select', defaultValue: 'LinkedIn, Twitter (X), Instagram, Newsletter' },
+      { id: 'channels', label: 'Distribution Channels', prompt: 'Select which publishing channels to generate copy and schedules for:', placeholder: 'Select channels...', type: 'channels_select', defaultValue: '' },
+      { id: 'notification_email', label: 'Completion Email', prompt: 'Where should the completed campaign package be delivered?', placeholder: 'name@company.com', type: 'email', defaultValue: '' },
       { id: 'has_images', label: 'Product Images & Visual Assets', prompt: 'Do you have product photos/screenshots to upload, or should our platform generate visual assets with AI?', placeholder: 'Select image preference...', type: 'image_option', defaultValue: 'ai_generate' },
     ],
     nodes: [
@@ -1748,6 +1749,7 @@ const WORKFLOW_REGISTRY = {
       { id: 'n4', title: 'Visuals', subtitle: 'ImageRouter', fullTitle: 'Visual Assets & Creatives', tool: 'imagerouter', color: '#EC4899', x: 620, y: 70 },
       { id: 'n5a', title: 'Social Copy', subtitle: 'Multi-Channel', fullTitle: 'Social Broadcast & Outreach', tool: 'multichannel', color: '#0A66C2', x: 840, y: 15, branch: 'top' },
       { id: 'n5b', title: 'Scheduling', subtitle: 'Calendar Ops', fullTitle: 'Calendar & Dispatch Ops', tool: 'calendar', color: '#4285F4', x: 840, y: 125, branch: 'bottom' },
+      { id: 'n6', title: 'Asset Delivery', subtitle: 'Email Package', fullTitle: 'Email Images, Videos & Copy', tool: 'gmail', color: '#16A34A', x: 1060, y: 70 },
     ],
   },
   product_launch_sprint: {
@@ -1755,7 +1757,7 @@ const WORKFLOW_REGISTRY = {
     title: 'Product Launch Sprint',
     displayTitle: 'Product Launch Sprint',
     category: 'Marketing',
-    description: 'Generates tailored LinkedIn, Twitter, Instagram, and Newsletter copy, triggers ImageRouter for campaign visuals, and schedules multi-channel posts.',
+    description: 'Generates tailored copy for selected social channels, triggers ImageRouter for campaign visuals, and schedules multi-channel posts.',
     apps: ['spec', 'gemini', 'claude', 'imagerouter', 'multichannel', 'calendar'],
     topBranchLabel: 'Social Queue',
     bottomBranchLabel: 'Launch Ops',
@@ -1767,10 +1769,11 @@ const WORKFLOW_REGISTRY = {
       calendarSchedule: true,
     },
     fields: [
-      { id: 'name', label: 'Product / Feature Name', prompt: 'What is the product or feature name you are launching?', placeholder: 'e.g. Nova Mobile Beta, Acme Engine', type: 'text', defaultValue: 'Isolate AI Orchestration Engine v2.0' },
-      { id: 'desc', label: 'Product Description & Target Audience', prompt: 'What is a short description of the product and who is your primary target audience?', placeholder: 'e.g. Fast workflow orchestrator for teams of 5-50', type: 'textarea', defaultValue: 'Enterprise multi-agent AI orchestration platform featuring autonomous DAG swarms, real-time Google Meet intelligence, and human-in-the-loop governance for growth teams.' },
+      { id: 'name', label: 'Product / Feature Name', prompt: 'What is the product or feature name you are launching?', placeholder: 'e.g. Nova Mobile Beta, Acme Engine', type: 'text', defaultValue: '' },
+      { id: 'desc', label: 'Product Description & Target Audience', prompt: 'What is a short description of the product and who is your primary target audience?', placeholder: 'e.g. Fast workflow orchestrator for teams of 5-50', type: 'textarea', defaultValue: '' },
       { id: 'date', label: 'Planned Launch Date', prompt: 'Select or specify your planned launch date:', placeholder: 'YYYY-MM-DD', type: 'date_picker', defaultValue: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] },
-      { id: 'channels', label: 'Distribution Channels', prompt: 'Select which publishing channels to generate copy and schedules for:', placeholder: 'Select channels...', type: 'channels_select', defaultValue: 'LinkedIn, Twitter (X), Instagram, Newsletter' },
+      { id: 'channels', label: 'Distribution Channels', prompt: 'Select which publishing channels to generate copy and schedules for:', placeholder: 'Select channels...', type: 'channels_select', defaultValue: '' },
+      { id: 'notification_email', label: 'Completion Email', prompt: 'Where should the completed campaign package be delivered?', placeholder: 'name@company.com', type: 'email', defaultValue: '' },
       { id: 'has_images', label: 'Product Images & Visual Assets', prompt: 'Do you have product photos/screenshots to upload, or should our platform generate visual assets with AI?', placeholder: 'Select image preference...', type: 'image_option', defaultValue: 'ai_generate' },
     ],
     nodes: [
@@ -1780,6 +1783,7 @@ const WORKFLOW_REGISTRY = {
       { id: 'n4', title: 'Visuals', subtitle: 'ImageRouter', fullTitle: 'Visual Assets & Creatives', tool: 'imagerouter', color: '#EC4899', x: 620, y: 70 },
       { id: 'n5a', title: 'Social Copy', subtitle: 'Multi-Channel', fullTitle: 'Social Broadcast & Outreach', tool: 'multichannel', color: '#0A66C2', x: 840, y: 15, branch: 'top' },
       { id: 'n5b', title: 'Scheduling', subtitle: 'Calendar Ops', fullTitle: 'Calendar & Dispatch Ops', tool: 'calendar', color: '#4285F4', x: 840, y: 125, branch: 'bottom' },
+      { id: 'n6', title: 'Asset Delivery', subtitle: 'Email Package', fullTitle: 'Email Images, Videos & Copy', tool: 'gmail', color: '#16A34A', x: 1060, y: 70 },
     ],
   },
   invoice_processing: {
@@ -2313,6 +2317,7 @@ export default function UniversalWorkflowRunner() {
   const [loading, setLoading] = useState(false)
   const [synthesizing, setSynthesizing] = useState(false)
   const [executionResult, setExecutionResult] = useState(null)
+  const [liveVisuals, setLiveVisuals] = useState([])
   const [selectedPostTab, setSelectedPostTab] = useState(0)
   const [generatingVisualId, setGeneratingVisualId] = useState(null)
   const [schedulingCalendar, setSchedulingCalendar] = useState(false)
@@ -4387,6 +4392,7 @@ export default function UniversalWorkflowRunner() {
           launchDate: launchDate,
           platforms: channels,
           has_images: currentData.has_images || 'ai_generate',
+          notificationEmail: currentData.notification_email || user?.email || '',
           desiredCta: `Explore ${productName}`,
         }
       }
@@ -4456,6 +4462,8 @@ export default function UniversalWorkflowRunner() {
             status: v.status || 'pending_generation',
             generated_asset_url: v.generated_asset_url || null,
           }))
+          setLiveVisuals(coreVisuals)
+          setLiveVisuals(coreVisuals)
         }
       } catch (err) {
         console.error('API error during campaign synthesis:', err)
@@ -4488,6 +4496,7 @@ export default function UniversalWorkflowRunner() {
           coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId)
             ? { ...v, status: 'generating', error: null }
             : v)
+          setLiveVisuals(coreVisuals)
           setActivePrompt({
             content: `**Generating campaign image ${visualIndex + 1} of ${coreVisuals.length}**\n\n${visual.visual_role || visual.role || 'Campaign visual'} is rendering. We’ll update its card as soon as it’s ready.`,
             timestamp: getISTTime(new Date()),
@@ -4506,11 +4515,13 @@ export default function UniversalWorkflowRunner() {
               status: 'ready',
             }
             coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? updatedVisual : v)
+            setLiveVisuals(coreVisuals)
             campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p)
           } catch (imageError) {
             coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId)
               ? { ...v, status: 'failed', error: imageError.message || 'Image generation failed.' }
               : v)
+            setLiveVisuals(coreVisuals)
             campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, visual_status: 'failed' } : p)
           }
         }
@@ -5043,6 +5054,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           launchDate: launchDate,
           platforms: channels,
           has_images: currentData.has_images || 'ai_generate',
+          notificationEmail: currentData.notification_email || user?.email || '',
           desiredCta: 'Explore Isolate Launch',
         }
       }
@@ -5084,6 +5096,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           for (const [visualIndex, visual] of coreVisuals.entries()) {
             const visId = visual.visual_id || visual.id
             coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, status: 'generating', error: null } : v)
+            setLiveVisuals(coreVisuals)
             setActivePrompt({
               content: `**Generating campaign image ${visualIndex + 1} of ${coreVisuals.length}**\n\nIf the image provider is busy, that card will show a retry option.`,
               timestamp: getISTTime(new Date()),
@@ -5093,9 +5106,11 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
               const generated = imgRes?.visual
               if (!generated?.generated_asset_url) throw new Error(generated?.error || 'Image provider returned no image.')
               coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, ...generated, status: 'ready', generated_asset_url: generated.generated_asset_url } : v)
+              setLiveVisuals(coreVisuals)
               campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, generated_asset_url: generated.generated_asset_url, visual_status: 'ready', generated_video_id: null, generated_video_format: null, generated_videos: {}, video_status: null } : p)
             } catch (imageError) {
               coreVisuals = coreVisuals.map(v => (v.id === visId || v.visual_id === visId) ? { ...v, status: 'failed', error: imageError.message || 'Image generation failed.' } : v)
+              setLiveVisuals(coreVisuals)
               campaignPosts = campaignPosts.map(p => (p.visual_id === visId) ? { ...p, visual_status: 'failed' } : p)
             }
           }
@@ -5645,56 +5660,15 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       {/* ── Section 1.5: Live Running Pipeline Progress & Telemetry Monitor ─────── */}
       {synthesizing && (
         <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5 animate-in fade-in duration-300">
-          <div className="bg-white dark:bg-[#121826] border-2 border-emerald-500/50 dark:border-emerald-500/40 rounded-2xl p-5 shadow-xl shadow-emerald-500/10 relative overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-100 dark:bg-[#182234]">
-              <div
-                className="h-full bg-gradient-to-r from-blue-500 via-emerald-500 to-emerald-400 transition-all duration-500 ease-out shadow-[0_0_8px_rgba(16,185,129,0.8)]"
-                style={{
-                  width: `${Math.min(100, Math.max(15, Math.round(((pipelineNodes.filter(n => n.status === 'completed').length + 0.6) / pipelineNodes.length) * 100)))}%`
-                }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-slate-100 dark:border-[#1a2336] pt-1">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-xs">
-                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-500" />
-                </div>
-                <div>
-                  <h3 className="text-sm md:text-base font-bold text-stone-900 dark:text-white flex items-center gap-2">
-                    <span>Workflow Progress</span>
-                    <span className="text-[11px] text-slate-600 dark:text-slate-400 font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#182234] border border-slate-200 dark:border-[#233048]">
-                      Processing
-                    </span>
-                  </h3>
-                  <p className="text-xs text-stone-500 dark:text-slate-400">
-                    Running each step in sequence across your connected apps and AI assistants.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping inline-block" />
-                <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                  {Math.round(((pipelineNodes.filter(n => n.status === 'completed').length) / pipelineNodes.length) * 100)}% Complete
-                </span>
-              </div>
-            </div>
-
-            {/* Step-by-Step Horizontal Timeline */}
-            <div className="mb-3.5 bg-slate-50/60 dark:bg-[#0b0f17]/40 p-2 rounded-xl border border-slate-100 dark:border-[#1a2336]">
-              <WorkflowStepTimeline
-                steps={pipelineNodes}
-                selectedStepId={selectedNodeId}
-                onSelectStep={(node) => setSelectedNodeId(node.id)}
-              />
-            </div>
-
-            {/* Live active step log */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0b0f17] border border-slate-200 dark:border-[#233048] text-xs leading-relaxed shadow-2xs">
-              <MarkdownRenderer content={activePrompt.content} />
-            </div>
-          </div>
+          <WorkflowLiveExecutionPanel
+            pipelineNodes={pipelineNodes}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={(node) => setSelectedNodeId(node.id)}
+            activePrompt={activePrompt}
+            isProductLaunch={isProductLaunch}
+            liveVisuals={liveVisuals}
+            progress={Math.min(100, Math.max(15, Math.round(((pipelineNodes.filter(n => n.status === 'completed').length) / pipelineNodes.length) * 100)))}
+          />
         </div>
       )}
 
@@ -6414,6 +6388,8 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                   className={`p-3 rounded-xl border transition-all duration-300 ${
                     field.type === 'channels_select' || field.type === 'audio_upload' ? 'md:col-span-2' : ''
                   } ${
+                    field.type === 'textarea' ? 'md:col-span-2' : ''
+                  } ${
                     isAutoFilled
                       ? 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-400 ring-2 ring-blue-400/40 shadow-sm'
                       : isCurrentActive
@@ -6691,7 +6667,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                     </div>
                   ) : field.type === 'textarea' ? (
                     <textarea
-                      rows={2}
+                      rows={5}
                       value={typeof val === 'string' ? val : ''}
                       onChange={(e) => handleFormChange(field.id, e.target.value)}
                       placeholder={field.placeholder}
@@ -6699,7 +6675,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                     />
                   ) : (
                     <input
-                      type="text"
+                      type={field.type === 'email' ? 'email' : 'text'}
                       value={typeof val === 'string' ? val : ''}
                       onChange={(e) => handleFormChange(field.id, e.target.value)}
                       placeholder={field.placeholder}

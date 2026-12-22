@@ -38,9 +38,9 @@ const TECH_STACK_APPS = [
 const CANONICAL_WORKFLOWS = [
   {
     name: 'email_summarizer',
-    display_name: 'Email Inbox Triage & Summary',
+    display_name: 'Email Summarizer',
     title: 'Scan incoming emails, extract action items with Claude, and draft auto-replies',
-    category: 'AI & LLMs',
+    category: 'Productivity',
     description: 'Reads unread emails, summarizes threads with AI, categorizes priority, and prepares smart draft replies.',
     apps: ['gmail', 'claude'],
     creator: 'Core Automation',
@@ -53,7 +53,7 @@ const CANONICAL_WORKFLOWS = [
   },
   {
     name: 'product_launch_sprint',
-    display_name: 'Product Launch Sprint Campaign',
+    display_name: 'Product Launch',
     title: 'Extract brief documents, generate multi-platform copy, and create campaign visuals',
     category: 'Marketing',
     description: 'Generates tailored LinkedIn, Twitter, and Newsletter copy, triggers ImageRouter for campaign assets, and prepares scheduled posts.',
@@ -165,9 +165,9 @@ const CANONICAL_WORKFLOWS = [
   },
   {
     name: 'meeting_intelligence_followup',
-    display_name: 'Meeting Intelligence & Follow-up',
+    display_name: 'Meeting Intelligence',
     title: 'Transform messy meeting recordings into executive action items, CRM updates, and team tasks',
-    category: 'AI & LLMs',
+    category: 'Productivity',
     description: 'Autonomous multi-agent pipeline for audio transcription, diarization, action item extraction, calendar invite generation, and multi-channel follow-up sync.',
     apps: ['claude', 'gmail', 'calendar', 'slack'],
     creator: 'Executive AI Ops',
@@ -559,6 +559,20 @@ const AVAILABLE_WORKFLOW_KEYS = new Set([
   'email_summarizer',
   'meeting_intelligence_followup',
   'meeting_intelligence',
+  'daily_sales_report',
+])
+
+const DEPRECATED_WORKFLOW_KEYS = new Set([
+  'demo',
+  'demo_counsil_connect',
+  'demo_workflow',
+  'demo_meeting_summery',
+  'email_summerizor_demo',
+  'workflow_for_summerizing_the_emails',
+  'demo_booker',
+  'test_starter',
+  'test_starter_wf',
+  'test_starter_wf_v4',
 ])
 
 export default function WorkflowsPage() {
@@ -577,7 +591,7 @@ export default function WorkflowsPage() {
   const [targetWf, setTargetWf] = useState({ name: 'email_summarizer', displayName: 'Email Summarizer' })
   const [previewWorkflow, setPreviewWorkflow] = useState(null)
 
-  const categories = ['All', 'Featured', 'AI & LLMs', 'Marketing', 'Sales & CRM', 'Finance', 'Customer Support', 'DevOps & IT', 'Healthcare']
+  const categories = ['All', 'Featured', 'Marketing', 'Sales & CRM', 'Finance', 'Customer Support', 'Operations', 'Productivity', 'DevOps & IT', 'Healthcare']
 
   const load = useCallback(async () => {
     try {
@@ -606,9 +620,10 @@ export default function WorkflowsPage() {
     if (dbWorkflows && dbWorkflows.length > 0) {
       dbWorkflows.forEach(w => {
         const canonical = canonicalMap.get(w.name || w.key) || {}
+        const name = w.key || w.name
+        if (DEPRECATED_WORKFLOW_KEYS.has(name) || w.active === false || w.status === 'deleted') return
         const isGlobal = (w.scope || canonical.scope || 'GLOBAL') === 'GLOBAL'
         const isAssigned = isGlobal || Boolean(w.is_assigned)
-        const name = w.key || w.name
         map.set(name, {
           ...canonical,
           ...w,
@@ -626,7 +641,19 @@ export default function WorkflowsPage() {
             { name: 'Data Pipeline', type: 'action', tool: 'postgres' },
             { name: 'Notification', type: 'output', tool: 'slack' },
           ],
-          category: canonical.category || (w.category ? w.category.charAt(0).toUpperCase() + w.category.slice(1) : 'Operations'),
+          category: canonical.category || (
+            w.category === 'ai_llm' || w.category === 'AI & LLMs'
+              ? 'Productivity'
+              : w.category === 'sales'
+                ? 'Sales & CRM'
+                : w.category === 'devops'
+                  ? 'DevOps & IT'
+                  : w.category === 'customer_support'
+                    ? 'Customer Support'
+                    : w.category
+                      ? w.category.charAt(0).toUpperCase() + w.category.slice(1)
+                      : 'Operations'
+          ),
         })
       })
     } else {
@@ -960,7 +987,7 @@ export default function WorkflowsPage() {
 
                         {/* Title & Description */}
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-2 leading-snug">
-                          {wf.title || wf.display_name}
+                          {wf.display_name || wf.title}
                         </h3>
                         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
                           {wf.description}

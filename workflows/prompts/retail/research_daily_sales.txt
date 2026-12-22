@@ -1,0 +1,12 @@
+Collect the complete retail sales dataset for this report.
+
+Use retail_get_daily_sales and retail_get_inventory.
+Preserve source values and do not infer exact figures when only rolling or estimated data is available.
+Return:
+- report date and currency
+- daily estimate
+- 7-day totals
+- 30-day totals
+- top products
+- stock risks
+- data source

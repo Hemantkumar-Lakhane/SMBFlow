@@ -34,11 +34,31 @@ const TECH_STACK_APPS = [
 // ── Curated Template Catalog ──────────────────────────────────────────────────
 const CURATED_TEMPLATES = [
   {
+    id: 'daily_sales_report',
+    name: 'daily_sales_report',
+    display_name: 'Daily Sales Report',
+    title: 'Collect sales data, generate an executive report, and notify the team',
+    category: 'Sales & CRM',
+    category_group: 'featured',
+    scope: 'GLOBAL',
+    description: 'Runs from connected CRM, Stripe, Sheets, PostgreSQL, or demo data. Produces verified revenue and inventory insights, waits for approval, and supports email or Slack notification.',
+    apps: ['hubspot', 'sheet', 'postgres', 'slack', 'gmail'],
+    creator: { name: 'Revenue Ops', initials: 'RO' },
+    runs: 'On demand',
+    is_assigned: true,
+    nodes: [
+      { name: 'Collect Sales Data', type: 'trigger', tool: 'postgres' },
+      { name: 'Calculate Sales Insights', type: 'ai_llm', tool: 'claude' },
+      { name: 'Sales Report Approval', type: 'action', tool: 'webhook' },
+      { name: 'Email or Slack Notification', type: 'output', tool: 'gmail' },
+    ],
+  },
+  {
     id: 'email_summarizer',
     name: 'email_summarizer',
     display_name: 'Email Inbox Triage & Summary',
     title: 'Scan incoming emails, extract action items with Claude, and draft auto-replies',
-    category: 'AI & LLMs',
+    category: 'Productivity',
     category_group: 'featured',
     scope: 'GLOBAL',
     description: 'Reads unread emails, summarizes threads with AI, categorizes priority, and prepares smart draft replies.',
@@ -219,7 +239,7 @@ const CURATED_TEMPLATES = [
     name: 'meeting_intelligence_followup',
     display_name: 'Meeting Intelligence & Follow-up',
     title: 'Transform messy meeting recordings into executive action items, CRM updates, and team tasks',
-    category: 'AI & LLMs',
+    category: 'Productivity',
     category_group: 'featured',
     scope: 'GLOBAL',
     description: 'Autonomous multi-agent pipeline for audio transcription, diarization, action item extraction, calendar invite generation, and multi-channel follow-up sync.',
@@ -613,7 +633,7 @@ export default function WorkflowLibrary() {
 
   // Dynamic category chips: base set + "Custom" when custom workflows exist
   const categories = useMemo(() => {
-    const base = ['All', 'Featured', 'AI & LLMs', 'Sales & CRM', 'Marketing', 'DevOps & IT', 'Finance', 'Customer Support']
+    const base = ['All', 'Featured', 'Productivity', 'Sales & CRM', 'Marketing', 'DevOps & IT', 'Finance', 'Customer Support']
     return catalogItems.length > 0 ? [...base, 'Custom'] : base
   }, [catalogItems])
 
@@ -641,6 +661,10 @@ export default function WorkflowLibrary() {
   }, [allTemplates, selectedCategory, selectedApp, search])
 
   function handleRun(tpl) {
+    if (tpl.name === 'daily_sales_report') {
+      navigate('/workflows/daily_sales_report')
+      return
+    }
     if (tpl.name === 'event_social_campaign') {
       navigate('/workflows/event_social_campaign')
       return

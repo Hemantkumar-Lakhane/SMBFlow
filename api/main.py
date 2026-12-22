@@ -1445,6 +1445,7 @@ class ProvisionRequest(BaseModel):
     industry: Optional[str] = "saas"
     website: Optional[str] = None
     company_size: Optional[str] = None
+    company_description: Optional[str] = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1488,6 +1489,7 @@ async def signup(
             {
                 "website": body.website,
                 "company_size": body.company_size,
+                "company_description": body.company_description,
                 "requires_onboarding": False,
             },
         )
@@ -1543,6 +1545,8 @@ async def provision_user_workspace(
             cfg["website"] = body.website
         if body.company_size:
             cfg["company_size"] = body.company_size
+        if body.company_description:
+            cfg["company_description"] = body.company_description.strip()[:2000]
         cfg["requires_onboarding"] = False
         org.profile_config = cfg
         await db.commit()
@@ -1594,6 +1598,7 @@ async def provision_user_workspace(
         "industry": org.industry if org else (body.industry or "saas"),
         "website": (org.profile_config or {}).get("website") if org else body.website,
         "company_size": (org.profile_config or {}).get("company_size") if org else body.company_size,
+        "company_description": (org.profile_config or {}).get("company_description") if org else body.company_description,
         "requires_onboarding": False,
     }
 
@@ -1808,7 +1813,11 @@ async def get_my_organization(
         "industry":         "saas" if is_admin else org.industry,
         "website":          "https://isolate.network" if is_admin else profile.get("website"),
         "company_size":     "Platform Infrastructure" if is_admin else profile.get("company_size"),
-        "company_description": "" if is_admin else profile.get("company_description", ""),
+        "company_description": "" if is_admin else (
+            profile.get("company_description")
+            or (profile.get("company_profile") or {}).get("description")
+            or ""
+        ),
         "enabled_modules":  ["saas", "operations", "platform"] if is_admin else (org.enabled_modules or []),
         "active":           org.active,
         "created_at":       org.created_at.isoformat() if org.created_at else None,
@@ -2859,6 +2868,53 @@ async def trigger_workflow(
     sig = body.trigger_signal or body.signal_data or getattr(body, "trigger_payload", None) or {}
     if not isinstance(sig, dict):
         sig = {}
+
+    if body.workflow_name == "daily_sales_report":
+        sales_source = str(sig.get("sales_source") or "").strip()
+        allowed_sales_sources = {
+            "google_sheets",
+            "google_workspace",
+            "sheet",
+            "postgres",
+            "hubspot",
+            "stripe",
+        }
+        if sales_source not in allowed_sales_sources:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "error_code": "SALES_SOURCE_REQUIRED",
+                    "message": "Connect and select Google Sheets, PostgreSQL, HubSpot, or Stripe before running this report.",
+                },
+            )
+
+        if effective_tenant_id:
+            from sqlalchemy import select
+            from db.models.core import ToolConnection
+
+            try:
+                tenant_uuid = uuid.UUID(str(effective_tenant_id))
+            except Exception:
+                tenant_uuid = None
+            if tenant_uuid:
+                source_names = {sales_source}
+                if sales_source in ("google_sheets", "sheet"):
+                    source_names.update({"google_sheets", "google_workspace", "sheet"})
+                conn_stmt = select(ToolConnection).where(
+                    ToolConnection.organization_id == tenant_uuid,
+                    ToolConnection.tool_name.in_(source_names),
+                    ToolConnection.status.in_(["connected", "active"]),
+                )
+                source_connection = (await db.execute(conn_stmt)).scalars().first()
+                if not source_connection:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail={
+                            "error_code": "SALES_SOURCE_NOT_CONNECTED",
+                            "message": "The selected sales source is not connected or is unavailable.",
+                            "sales_source": sales_source,
+                        },
+                    )
 
     req_source = sig.get("source")
     if body.workflow_name == "email_summarizer":
@@ -5020,7 +5076,7 @@ async def list_tenant_workflows(
     is_admin = current_user.role in ("platform_admin", "super_admin")
     org_id = current_user.organization_id or current_user.tenant_id
 
-    cache_key = f"cache:catalog:assigned:{org_id or 'admin'}:{current_user.role}:{include_unassigned}"
+    cache_key = f"cache:catalog:assigned:v2:{org_id or 'admin'}:{current_user.role}:{include_unassigned}"
     cached = await redis_cache.get(cache_key)
     if cached is not None:
         return cached
@@ -5239,9 +5295,16 @@ async def list_tenant_workflows(
         "football_agent",
         "football_scouting",
     }
+    disk_workflow_keys = {
+        f.stem
+        for f in _Path("workflows/dags").glob("*.json")
+        if f.is_file()
+    }
 
     result = []
     for wf_cat in all_catalogs:
+        if wf_cat.key not in disk_workflow_keys:
+            continue
         wf_scope = getattr(wf_cat, "scope", "GLOBAL") or "GLOBAL"
         wf_industry = getattr(wf_cat, "industry", None)
         is_impl = wf_cat.key in IMPLEMENTED_WORKFLOW_KEYS
@@ -6982,7 +7045,7 @@ def _build_config_schema() -> dict:
                     {"key": "active_workflows", "label": "Enabled Workflows", "type": "multiselect",
                      "options": [
                          "saas_churn_prevention", "saas_pipeline_velocity",
-                         "retail_inventory_health", "healthcare_patient_engagement",
+                         "retail_inventory_health", "daily_sales_report", "healthcare_patient_engagement",
                          "finance_expense_monitoring",
                          "re_listing_health_monitor", "re_tenant_flight_risk",
                      ]},

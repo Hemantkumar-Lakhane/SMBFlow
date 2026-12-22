@@ -1,0 +1,95 @@
+{
+  "_meta": {
+    "workflow_id": "daily_sales_report",
+    "name": "Daily Sales Report",
+    "industry": "retail",
+    "version": "1.0.0",
+    "description": "Collect daily sales signals, calculate revenue and margin estimates, draft a verified report, and queue delivery.",
+    "trigger_types": ["scheduled", "manual"],
+    "schedule_cron": "0 9 * * *",
+    "estimated_duration_minutes": 3,
+    "default_tenant_config": "config/templates/retail.json"
+  },
+  "nodes": [
+    {
+      "id": "research",
+      "agent": "research_agent",
+      "name": "Collect Sales Data",
+      "description": "Fetch daily, 7-day, and 30-day retail sales signals",
+      "prompt_file": "retail/research_daily_sales.txt",
+      "tools": ["retail_get_daily_sales", "retail_get_inventory"],
+      "timeout_seconds": 90
+    },
+    {
+      "id": "reasoning",
+      "agent": "reasoning_agent",
+      "name": "Calculate Sales Insights",
+      "description": "Calculate totals, top products, margin indicators, and stock risks",
+      "prompt_file": "retail/reasoning_daily_sales.txt",
+      "depends_on": ["research"],
+      "tools": [],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "drafting",
+      "agent": "drafting_agent",
+      "name": "Draft Daily Report",
+      "description": "Create an executive-ready daily sales report",
+      "prompt_file": "retail/drafting_daily_sales.txt",
+      "depends_on": ["reasoning"],
+      "tools": [],
+      "timeout_seconds": 90
+    },
+    {
+      "id": "verification",
+      "agent": "verification_agent",
+      "name": "Verify Sales Report",
+      "description": "Verify calculations, label estimates clearly, and pause risky external delivery for approval",
+      "prompt_file": "retail/verification_daily_sales.txt",
+      "depends_on": ["drafting"],
+      "tools": [],
+      "timeout_seconds": 45
+    },
+    {
+      "id": "approval",
+      "agent": "approval_gate",
+      "name": "Sales Report Approval",
+      "description": "Pause before external email or Slack delivery; auto-persist the report but require human approval to dispatch.",
+      "depends_on": ["verification"],
+      "tools": [],
+      "timeout_seconds": 600
+    },
+    {
+      "id": "execution",
+      "agent": "execution_agent",
+      "name": "Queue Report Delivery",
+      "description": "Persist the approved report and queue email or Slack delivery",
+      "prompt_file": "retail/execution_daily_sales.txt",
+      "depends_on": ["approval"],
+      "tools": ["db_write_outcome", "tool_gmail", "tool_slack"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "memory",
+      "agent": "memory_agent",
+      "name": "Store Sales Pattern",
+      "description": "Store validated sales patterns for trend comparison",
+      "prompt_file": "retail/memory_daily_sales.txt",
+      "depends_on": ["execution"],
+      "tools": ["db_update_pattern"],
+      "timeout_seconds": 30
+    }
+  ],
+  "edges": [
+    {"from": "research", "to": "reasoning", "condition": null},
+    {"from": "reasoning", "to": "drafting", "condition": null},
+    {"from": "drafting", "to": "verification", "condition": null},
+    {"from": "verification", "to": "approval", "condition": "output.passed"},
+    {"from": "approval", "to": "execution", "condition": "approved"},
+    {"from": "execution", "to": "memory", "condition": null}
+  ],
+  "escalation_config": {
+    "sla_hours": 2,
+    "resume_after_decision": true
+  }
+}

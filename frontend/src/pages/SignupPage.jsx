@@ -96,6 +96,7 @@ export default function SignupPage() {
     website: '',
     workspace: '',
     companySize: '11-50',
+    companyDescription: '',
     industry: 'saas',
     customIndustry: '',
     fullName: user?.full_name || '',
@@ -160,6 +161,7 @@ export default function SignupPage() {
           workspace: f.workspace.trim() || data.company_name || inferCompanyNameFromWebsite(inputUrl),
           industry: data.industry || f.industry || 'saas',
           companySize: data.estimated_size || f.companySize || '11-50',
+          companyDescription: data.description || f.companyDescription || '',
         }))
       } else {
         const inferred = inferCompanyNameFromWebsite(inputUrl)
@@ -212,6 +214,7 @@ export default function SignupPage() {
           industry: resolvedIndustry,
           website: form.website.trim() || null,
           company_size: form.companySize || null,
+          company_description: form.companyDescription || null,
         }
         await provisionWorkspace(payload)
         navigate('/copilot', { replace: true })
@@ -253,6 +256,7 @@ export default function SignupPage() {
         industry: resolvedIndustry,
         website: form.website.trim() || null,
         company_size: form.companySize || null,
+        company_description: form.companyDescription || null,
       })
 
       const { access_token, user: signedUpUser } = res

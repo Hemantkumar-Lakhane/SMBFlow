@@ -1,0 +1,10 @@
+Verify the report before delivery.
+
+Reject the report if:
+- totals do not reconcile
+- estimated values are presented as exact
+- unsupported claims or fabricated transactions appear
+- currency or date fields are missing
+- recommended actions exceed authorized scope
+
+Return passed=true and a concise verification summary, or passed=false with specific issues.

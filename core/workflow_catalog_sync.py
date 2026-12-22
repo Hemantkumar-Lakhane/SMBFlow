@@ -62,13 +62,13 @@ _WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "re_tenant_flight_risk":               {"scope": "INDUSTRY", "industry": "real_estate"},
     # ── Retail ───────────────────────────────────────────────────────────────
     "retail_inventory_health":             {"scope": "INDUSTRY", "industry": "retail"},
+    "daily_sales_report":                   {"scope": "INDUSTRY", "industry": "retail"},
     # ── SaaS / Growth ────────────────────────────────────────────────────────
     "saas_churn_prevention":               {"scope": "INDUSTRY", "industry": "saas"},
     "saas_pipeline_velocity":              {"scope": "INDUSTRY", "industry": "saas"},
     "inbound_lead_to_demo":                {"scope": "INDUSTRY", "industry": "saas"},
     "lead_qualification_and_routing":      {"scope": "INDUSTRY", "industry": "saas"},
     "lead_qualifier":                      {"scope": "INDUSTRY", "industry": "saas"},
-    "demo_booker":                         {"scope": "INDUSTRY", "industry": "saas"},
     "account_based_campaign_coordinator":  {"scope": "INDUSTRY", "industry": "saas"},
     "campaign_orchestrator":               {"scope": "INDUSTRY", "industry": "saas"},
     "performance_engine":                  {"scope": "INDUSTRY", "industry": "saas"},
@@ -127,6 +127,11 @@ _DEPRECATED_OR_DUPLICATE_KEYS: dict[str, dict] = {
         "action": "delete",
         "canonical_key": None,
         "reason": "Scratch demo workflow deleted",
+    },
+    "demo_booker": {
+        "action": "delete",
+        "canonical_key": None,
+        "reason": "Fake/demo booking workflow removed; use a real CRM and calendar integration",
     },
 }
 
@@ -246,11 +251,6 @@ _CATALOG_OVERRIDES: dict[str, dict] = {
         "status": "active",
         "supported_modules": ["crm"],
     },
-    "demo_booker": {
-        "category": "sales",
-        "status": "active",
-        "supported_modules": ["crm"],
-    },
     "account_based_campaign_coordinator": {
         "category": "marketing",
         "status": "active",
@@ -358,6 +358,11 @@ _CATALOG_OVERRIDES: dict[str, dict] = {
     },
     "retail_inventory_health": {
         "category": "retail",
+        "status": "active",
+        "supported_modules": ["retail"],
+    },
+    "daily_sales_report": {
+        "category": "sales",
         "status": "active",
         "supported_modules": ["retail"],
     },
@@ -487,6 +492,8 @@ async def sync_workflow_catalog(db: AsyncSession) -> dict:
         log.warning("workflow_catalog_sync: DAGs directory not found", path=str(_DAGS_DIR))
         return {"inserted": 0, "skipped": 0, "errors": 0}
 
+    disk_keys = {dag_file.stem for dag_file in _DAGS_DIR.glob("*.json")}
+
     # Load existing keys
     existing_result = await db.execute(select(WorkflowCatalog.key))
     existing_keys: set[str] = {row[0] for row in existing_result.all()}
@@ -566,7 +573,32 @@ async def sync_workflow_catalog(db: AsyncSession) -> dict:
         except Exception:
             pass
 
-    # ── 2. Back-fill metadata, schemas, and capabilities on existing rows ─────
+    # ── 2. Reconcile catalog rows that have no real DAG file ────────────────
+    orphaned_reconciled = 0
+    try:
+        catalog_res = await db.execute(select(WorkflowCatalog))
+        for catalog_wf in catalog_res.scalars().all():
+            if catalog_wf.key in disk_keys:
+                continue
+            if catalog_wf.active or catalog_wf.status != "deleted":
+                catalog_wf.active = False
+                catalog_wf.status = "deleted"
+                curr_meta = dict(getattr(catalog_wf, "metadata_", {}) or {})
+                curr_meta["deleted_at"] = datetime.now(timezone.utc).isoformat()
+                curr_meta["deleted_reason"] = "No workflow DAG file exists; orphaned catalog/dead workflow removed"
+                catalog_wf.metadata_ = curr_meta
+                orphaned_reconciled += 1
+        if orphaned_reconciled > 0:
+            await db.commit()
+            log.info("workflow_catalog_sync: reconciled orphaned catalog workflows", count=orphaned_reconciled)
+    except Exception as orphan_err:
+        log.warning("workflow_catalog_sync: orphan reconciliation failed", error=str(orphan_err))
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+    # ── 3. Back-fill metadata, schemas, and capabilities on existing rows ─────
     backfilled = 0
     try:
         combined_keys = sorted(set(_CATALOG_OVERRIDES.keys()) | set(_WORKFLOW_APPLICABILITY.keys()))

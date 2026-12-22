@@ -116,7 +116,6 @@ class SaaSVerticalReportTemplate(BaseVerticalReportTemplate):
         "account_based_campaign_coordinator",
         "ai_account_manager",
         "weekly_founder_growth_brief",
-        "demo_booker",
     )
     section_specs = (
         _VerticalSectionSpec(

@@ -1,0 +1,8 @@
+torch
+diffusers>=0.36.0
+transformers>=4.56.0
+safetensors
+accelerate
+gradio
+spaces
+torchvision

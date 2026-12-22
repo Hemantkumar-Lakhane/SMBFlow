@@ -59,6 +59,7 @@ WORKFLOW_APPLICABILITY: dict[str, dict] = {
     # ── Retail ───────────────────────────────────────────────────────────────
     # organizations.industry = 'retail'
     "retail_inventory_health":             {"scope": "INDUSTRY", "industry": "retail"},
+    "daily_sales_report":                   {"scope": "INDUSTRY", "industry": "retail"},
 
     # ── SaaS / Growth ────────────────────────────────────────────────────────
     # organizations.industry = 'saas'
@@ -67,7 +68,6 @@ WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "inbound_lead_to_demo":                {"scope": "INDUSTRY", "industry": "saas"},
     "lead_qualification_and_routing":      {"scope": "INDUSTRY", "industry": "saas"},
     "lead_qualifier":                      {"scope": "INDUSTRY", "industry": "saas"},
-    "demo_booker":                         {"scope": "INDUSTRY", "industry": "saas"},
     "account_based_campaign_coordinator":  {"scope": "INDUSTRY", "industry": "saas"},
     "campaign_orchestrator":               {"scope": "INDUSTRY", "industry": "saas"},
     "performance_engine":                  {"scope": "INDUSTRY", "industry": "saas"},
