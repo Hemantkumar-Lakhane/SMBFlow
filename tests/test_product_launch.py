@@ -24,7 +24,8 @@ from api.routers.product_launch import (
     extract_brief_with_ai, save_product_launch_draft,
     load_product_launch_draft, create_product_launch_campaign,
     approve_product_launch_post, reject_product_launch_post,
-    update_product_launch_post, export_product_launch_campaign
+    update_product_launch_post, export_product_launch_campaign,
+    normalize_campaign_platforms,
 )
 from db.models.core import AgentRunRecord, ApprovalItem, AuditEvent, EvidenceRecord, ToolConnection, WorkflowInstance
 from core.state_manager import WorkflowStatus
@@ -270,6 +271,52 @@ async def test_create_campaign_validation(mock_db):
     assert exc_info.value.status_code == 400
 
 
+def test_normalize_campaign_platforms_youtube_only():
+    assert normalize_campaign_platforms(["YouTube"]) == ["YouTube"]
+    assert normalize_campaign_platforms("YouTube,LinkedIn") == ["YouTube", "LinkedIn"]
+    assert normalize_campaign_platforms("X / Twitter") == ["X"]
+    assert normalize_campaign_platforms([]) == []
+
+
+@pytest.mark.asyncio
+async def test_create_campaign_rejects_missing_channel(mock_db):
+    req = CreateCampaignRequest(brief_data={
+        "productName": "Nova Phone",
+        "shortDescription": "A compact productivity phone",
+        "platforms": [],
+    })
+    with pytest.raises(HTTPException) as exc_info:
+        await create_product_launch_campaign(req, db=mock_db, current_user=MOCK_USER)
+    assert exc_info.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_create_campaign_youtube_only_filters_posts(mock_db):
+    brief_data = {
+        "productName": "Nova Phone",
+        "shortDescription": "A compact productivity phone",
+        "desiredCta": "Watch the launch",
+        "platforms": ["YouTube"],
+        "launchDate": "2027-01-05",
+    }
+    llm_posts = json.dumps([
+        {"platform": "YouTube", "category": "LAUNCH ANNOUNCEMENT", "scheduledTime": "Jan 5 - 9:00 AM", "caption": "A clearer launch video for Nova Phone.", "hashtags": ["#NovaPhone"]},
+        {"platform": "LinkedIn", "category": "LAUNCH ANNOUNCEMENT", "scheduledTime": "Jan 5 - 9:00 AM", "caption": "This extra post must be removed.", "hashtags": []},
+    ])
+
+    with patch("api.routers.product_launch.LLMRouter") as mock_router_cls:
+        mock_router_inst = AsyncMock()
+        mock_router_inst.call.return_value = (llm_posts, MagicMock())
+        mock_router_cls.return_value = mock_router_inst
+
+        resp = await create_product_launch_campaign(
+            CreateCampaignRequest(brief_data=brief_data),
+            db=mock_db,
+            current_user=MOCK_USER,
+        )
+
+    assert resp["posts"]
+    assert {post["platform"] for post in resp["posts"]} == {"YouTube"}
 @pytest.mark.asyncio
 async def test_create_campaign_execution_and_hitl(mock_db):
     """Verify campaign creation creates WorkflowInstance in 'escalated' status, EvidenceRecord, AgentRunRecord & ApprovalItem records."""

@@ -417,6 +417,37 @@ class CreateVisualRequest(BaseModel):
     aspect_ratio: str = "16:9"
 
 
+SUPPORTED_CAMPAIGN_PLATFORMS = {
+    "linkedin": "LinkedIn",
+    "x": "X",
+    "twitter": "X",
+    "instagram": "Instagram",
+    "facebook": "Facebook",
+    "youtube": "YouTube",
+    "email newsletter": "Email Newsletter",
+    "newsletter": "Email Newsletter",
+    "email": "Email Newsletter",
+    "slack": "Slack",
+}
+
+
+def normalize_campaign_platforms(raw_platforms: Any) -> list[str]:
+    if isinstance(raw_platforms, str):
+        raw_platforms = [part.strip() for part in raw_platforms.split(",") if part.strip()]
+    if not isinstance(raw_platforms, list):
+        return []
+
+    normalized: list[str] = []
+    for platform in raw_platforms:
+        name = str(platform or "").strip()
+        key = name.lower().replace(" / twitter", "").replace("twitter", "x").strip()
+        key = key.replace("email newsletter", "newsletter")
+        canonical = SUPPORTED_CAMPAIGN_PLATFORMS.get(key)
+        if canonical and canonical not in normalized:
+            normalized.append(canonical)
+    return normalized
+
+
 @router.post("/create-campaign")
 async def create_product_launch_campaign(
     req: CreateCampaignRequest,
@@ -450,7 +481,9 @@ async def create_product_launch_campaign(
     res_tools = await db.execute(stmt_tools)
     connected_tools = {t.tool_name.lower(): t.status for t in res_tools.scalars().all()}
 
-    selected_platforms = brief.get("platforms") or ["LinkedIn", "X"]
+    selected_platforms = normalize_campaign_platforms(brief.get("platforms"))
+    if not selected_platforms:
+        raise HTTPException(status_code=422, detail="Select at least one distribution channel.")
 
     # Build WorkflowInstance in 'escalated' status (awaiting human decision/approval)
     from api import crud as _crud
@@ -586,7 +619,7 @@ Generate 3 distinct posts for EACH selected platform ({', '.join(selected_platfo
 Return ONLY JSON array format matching this schema:
 [
   {{
-    "platform": "LinkedIn | Instagram | X | Facebook",
+    "platform": "LinkedIn | Instagram | X | Facebook | YouTube | Email Newsletter",
     "category": "LAUNCH ANNOUNCEMENT | PRODUCT BENEFIT | FEATURE HIGHLIGHT",
     "content_role": "Launch | Problem | Product benefit | Feature | Educational | Founder perspective | Use case | Reminder | CTA",
     "visual_id": "vis-hero-1 | vis-workflow-1 | vis-problem-1 | vis-feature-1",
@@ -629,6 +662,15 @@ Return ONLY JSON array format matching this schema:
         cleaned_posts = cleaned_posts.strip()
 
         generated_posts_list = json.loads(cleaned_posts)
+        filtered_posts = []
+        for post in generated_posts_list:
+            post_platforms = normalize_campaign_platforms(post.get("platform"))
+            if not post_platforms:
+                continue
+            post["platform"] = post_platforms[0]
+            if post["platform"] in selected_platforms:
+                filtered_posts.append(post)
+        generated_posts_list = filtered_posts
         
         raw_tin = getattr(call_rec, 'prompt_tokens', None) if not isinstance(call_rec, dict) else call_rec.get('prompt_tokens')
         raw_tout = getattr(call_rec, 'completion_tokens', None) if not isinstance(call_rec, dict) else call_rec.get('completion_tokens')
@@ -680,12 +722,50 @@ Return ONLY JSON array format matching this schema:
                     "category": "LAUNCH ANNOUNCEMENT" if i == 0 else ("PRODUCT BENEFIT" if i == 1 else "FEATURE HIGHLIGHT"),
                     "content_role": role,
                     "visual_id": v_id,
-                    "scheduledTime": f"Oct {i+1} - 9:00 AM",
-                    "dateStr": f"Wed {i+1}",
-                    "timeStr": "9:00 AM",
+                    "scheduledTime": f"{launch_date_display} - {('9:00 AM' if i == 0 else '2:00 PM' if i == 1 else '11:00 AM')}",
+                    "dateStr": launch_date_display,
+                    "timeStr": "9:00 AM" if i == 0 else "2:00 PM" if i == 1 else "11:00 AM",
                     "caption": cap,
                     "hashtags": [f"#{product_name.replace(' ', '')}", "#SMBFlow"],
                     "actionLabel": cta
+                })
+
+    # Guarantee at least 3 complete, channel-specific posts even if an LLM
+    # provider returns an empty or malformed set. Never invent posts for an
+    # unselected platform.
+    if not generated_posts_list:
+        visual_assignment_cycle = ["vis-hero-1", "vis-workflow-1", "vis-feature-1"]
+        generated_posts_list = []
+        for platform_index, platform in enumerate(selected_platforms):
+            for post_index in range(3):
+                role = ("Launch", "Product benefit", "Feature")[post_index]
+                visual_id = visual_assignment_cycle[(platform_index + post_index) % 3]
+                if role == "Launch":
+                    caption = (
+                        f"{product_name} is launching for teams that need a clearer way to work. "
+                        f"{short_desc} {cta}"
+                    )
+                elif role == "Product benefit":
+                    caption = (
+                        f"Here is the practical value of {product_name}: "
+                        f"{brief.get('primaryBenefit') or short_desc}"
+                    )
+                else:
+                    caption = (
+                        f"A closer look at {product_name}: "
+                        f"{brief.get('keyFeatures') or 'the key workflow is designed to reduce manual coordination.'}"
+                    )
+                generated_posts_list.append({
+                    "platform": platform,
+                    "category": "LAUNCH ANNOUNCEMENT" if post_index == 0 else ("PRODUCT BENEFIT" if post_index == 1 else "FEATURE HIGHLIGHT"),
+                    "content_role": role,
+                    "visual_id": visual_id,
+                    "scheduledTime": f"{launch_date_display} - {('9:00 AM' if post_index == 0 else '2:00 PM' if post_index == 1 else '11:00 AM')}",
+                    "dateStr": launch_date_display,
+                    "timeStr": "9:00 AM" if post_index == 0 else "2:00 PM" if post_index == 1 else "11:00 AM",
+                    "caption": caption,
+                    "hashtags": [f"#{product_name.replace(' ', '')}", "#ProductLaunch"][:2],
+                    "actionLabel": cta,
                 })
 
     # Record AgentRunRecord for drafting_agent
