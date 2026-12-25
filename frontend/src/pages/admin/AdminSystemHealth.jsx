@@ -151,7 +151,7 @@ export default function AdminSystemHealth() {
               subtitle="Cache & real-time WebSocket event bus"
               icon={Layers}
               status={services.redis?.status}
-              extra={services.redis?.error}
+              extra={services.redis?.error || (services.redis?.provider ? `Provider: ${services.redis.provider}` : undefined)}
             />
             <ServiceCard
               title="Workflow Engine"

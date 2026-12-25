@@ -2544,10 +2544,13 @@ async def get_platform_health(
             if _ps and hasattr(_ps, "ping"):
                 is_alive = await asyncio.wait_for(_ps.ping(), timeout=2.5)
             if is_alive:
+                _redis_url = os.getenv("REDIS_URL", "")
+                _is_upstash = "upstash.io" in _redis_url or bool(os.getenv("UPSTASH_REDIS_REST_URL"))
                 services["redis"] = {
                     "status": "operational",
                     "label": "Redis / PubSub",
                     "mode": "topic_pubsub",
+                    "provider": "Upstash Redis (TLS)" if _is_upstash else "Redis",
                 }
             else:
                 services["redis"] = {
