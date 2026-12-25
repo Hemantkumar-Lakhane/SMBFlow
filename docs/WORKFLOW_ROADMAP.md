@@ -6,11 +6,11 @@ This roadmap separates workflows that exist as DAG files from workflows that hav
 
 The team reports testing these three workflows:
 
-| Workflow | Current status | Next quality step |
-| --- | --- | --- |
-| Product Launch Sprint | Tested | Add golden cases for incomplete briefs, conflicting dates, and approval-required publishing. |
-| Email Summarizer | Tested | Add cases for urgent mail, duplicate threads, and messages that must not trigger a reply. |
-| Meeting Intelligence | Tested | Add cases for uncertain speakers, conflicting action owners, and decisions without clear evidence. |
+| Workflow              | Current status | Next quality step                                                                                  |
+| --------------------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| Product Launch Sprint | Tested         | Add golden cases for incomplete briefs, conflicting dates, and approval-required publishing.       |
+| Email Summarizer      | Tested         | Add cases for urgent mail, duplicate threads, and messages that must not trigger a reply.          |
+| Meeting Intelligence  | Tested         | Add cases for uncertain speakers, conflicting action owners, and decisions without clear evidence. |
 
 ## Build the next portfolio
 

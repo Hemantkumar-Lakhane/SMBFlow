@@ -1,7 +1,7 @@
 """
 admin/control_panel.py
 ======================
-Rich terminal dashboard for real-time monitoring of OpsGrid.
+Rich terminal dashboard for real-time monitoring of Isolate.
 
 Shows:
   - Live workflow status and current node
@@ -59,7 +59,7 @@ STATUS_COLORS = {
 }
 
 
-class OpsGridDashboard:
+class IsolateDashboard:
     """
     Live terminal dashboard. Updates every N seconds showing:
     - Active workflow status
@@ -105,7 +105,7 @@ class OpsGridDashboard:
         total_cost = self._get_total_cost()
         return Panel(
             Text.from_markup(
-                f"[bold cyan]⚡ OpsGrid[/bold cyan]  [dim]Autonomous Multi-Agent Workflow Engine[/dim]"
+                f"[bold cyan]⚡ Isolate[/bold cyan]  [dim]Autonomous Multi-Agent Workflow Engine[/dim]"
                 f"    [{C_GREEN}]●[/{C_GREEN}] LIVE    "
                 f"[dim]{now}[/dim]    "
                 f"[yellow]Session Cost: ${total_cost:.4f}[/yellow]"
@@ -320,7 +320,7 @@ class OpsGridDashboard:
 
 @click.group()
 def cli():
-    """OpsGrid Admin Control Panel"""
+    """Isolate Admin Control Panel"""
     pass
 
 
@@ -333,13 +333,13 @@ def dashboard(config: str, llm_config: str):
     from core.state_manager import StateManager
 
     console.print(Panel.fit(
-        "[bold cyan]OpsGrid Admin Dashboard[/bold cyan]\n"
+        "[bold cyan]Isolate Admin Dashboard[/bold cyan]\n"
         "[dim]Initializing systems...[/dim]",
         border_style="cyan"
     ))
 
     llm_router = LLMRouter(config_path=llm_config)
-    dashboard = OpsGridDashboard(llm_router=llm_router)
+    dashboard = IsolateDashboard(llm_router=llm_router)
     layout = dashboard.build_layout()
 
     with Live(layout, console=console, refresh_per_second=0.5, screen=True) as live:
@@ -421,7 +421,7 @@ async def _run_workflow_with_dashboard(
         epi_manager=epi_manager,
     )
  
-    dash = OpsGridDashboard(llm_router=llm_router, state_manager=state_manager)
+    dash = IsolateDashboard(llm_router=llm_router, state_manager=state_manager)
     run_id = str(uuid.uuid4())[:8]
     dash.register_run(run_id, workflow_name, tenant_config.get("client_name", "unknown"))
  

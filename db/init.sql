@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════
--- OpsGrid PostgreSQL Schema v2.0
+-- Isolate PostgreSQL Schema v2.0
 -- Full multi-tenant auth, RAG, A2A, budget governance, key vault
 -- ═══════════════════════════════════════════════════════════════════════
 
@@ -312,13 +312,13 @@ INSERT INTO users (email, password_hash, full_name, role)
 VALUES (
     'admin@smbflow.com',
     '$2b$12$kJBJTdvgvGbM98YN.UCWauIkWDUOoKcxuXjtBCXzMH9QdpxB6P/.e',
-    'OpsGrid Admin',
+    'Isolate Admin',
     'super_admin'
 ) ON CONFLICT (email) DO NOTHING;
 
 
 -- ═══════════════════════════════════════════════════════════════════════
--- OpsGrid Migration 001 — Architectural Evolution
+-- Isolate Migration 001 — Architectural Evolution
 -- Run once against the existing schema produced by db/init.sql
 -- ═══════════════════════════════════════════════════════════════════════
 
@@ -374,7 +374,7 @@ ALTER TABLE budget_settings
 
 
 -- ═══════════════════════════════════════════════════════════════════════
--- OpsGrid Migration 002 — A2A Dynamic Tools + Human Correction RAG Type
+-- Isolate Migration 002 — A2A Dynamic Tools + Human Correction RAG Type
 -- Run once against the schema produced by db/init.sql + migration 001.
 -- ═══════════════════════════════════════════════════════════════════════
 
@@ -394,7 +394,7 @@ ALTER TABLE escalations ADD COLUMN IF NOT EXISTS signatures JSONB NOT NULL DEFAU
 
 
 -- ═══════════════════════════════════════════════════════════════════════
--- OpsGrid Migration 003 — Pattern Sandbox + Loop Count + Streaming EPI
+-- Isolate Migration 003 — Pattern Sandbox + Loop Count + Streaming EPI
 -- ═══════════════════════════════════════════════════════════════════════
  
 ALTER TABLE workflow_instances
@@ -440,7 +440,7 @@ CREATE INDEX IF NOT EXISTS idx_email_queue_run     ON email_queue(run_id);
 
 
 -- ═══════════════════════════════════════════════════════════════════════
--- OpsGrid Migration 004 — Performance, Normalization & Security
+-- Isolate Migration 004 — Performance, Normalization & Security
 -- Run: psql $DATABASE_URL -f db/migrations/004_improvements.sql
 -- ═══════════════════════════════════════════════════════════════════════
 

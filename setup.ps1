@@ -75,7 +75,7 @@ docker-compose up -d postgres redis
 Write-Host "Waiting for PostgreSQL to be healthy..."
 $retryCount = 0
 while ($retryCount -lt 15) {
-    $status = docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{end}}" opsgrid_postgres 2>$null
+    $status = docker inspect --format="{{if .State.Health}}{{.State.Health.Status}}{{end}}" isolate_postgres 2>$null
     if ($status -eq "healthy") { 
         Write-Host "PostgreSQL is healthy!" -ForegroundColor Green
         break 
@@ -85,7 +85,7 @@ while ($retryCount -lt 15) {
 }
 
 if ($status -ne "healthy") {
-    Write-Error "PostgreSQL failed to become healthy. Please check docker logs opsgrid_postgres."
+    Write-Error "PostgreSQL failed to become healthy. Please check docker logs isolate_postgres."
     exit 1
 }
 

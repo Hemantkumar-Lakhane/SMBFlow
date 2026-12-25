@@ -173,7 +173,7 @@ _PRIMARY_MANIFESTS: dict[str, dict] = {
             "type": "object",
             "required": ["product_name", "target_audience", "core_value_prop"],
             "properties": {
-                "product_name": {"type": "string", "title": "Product Name", "default": "OpsGrid AI Cloud"},
+                "product_name": {"type": "string", "title": "Product Name", "default": "Isolate AI Cloud"},
                 "target_audience": {"type": "string", "title": "Target Audience", "default": "SMB Operations Leaders & Tech Founders"},
                 "core_value_prop": {"type": "string", "title": "Core Value Proposition", "default": "Automates multi-agent operations and slashes coordination overhead by 80%."},
                 "campaign_goals": {"type": "string", "title": "Campaign Goals", "default": "Acquire 50 qualified trial signups in 30 days."},
@@ -181,7 +181,7 @@ _PRIMARY_MANIFESTS: dict[str, dict] = {
             }
         },
         "sample_inputs": {
-            "product_name": "OpsGrid Flow",
+            "product_name": "Isolate Flow",
             "target_audience": "Mid-market CTOs and Operations Directors",
             "core_value_prop": "Autonomous multi-agent workflow orchestration with deterministic safety gates.",
             "campaign_goals": "Drive 100 enterprise demo requests."

@@ -1144,7 +1144,7 @@ Run `python main.py list-workflows` to see available DAGs. Make sure you're runn
 FileNotFoundError: LLM config not found: config/templates/llm_config.json
 ```
 
-Make sure you're in the `opsgrid/` directory. Run `ls config/templates/` to verify the file exists.
+Make sure you're in the `isolate/` directory. Run `ls config/templates/` to verify the file exists.
 
 ### "All models failed"
 
@@ -1213,8 +1213,8 @@ Copy `.env.example` to `.env` and fill in these values:
 | `GROQ_API_KEY`   | Groq API key — enables fast/cheap research tier            | —                                                                           |
 | `GOOGLE_API_KEY` | Google AI Studio key — enables Gemini balanced tier        | —                                                                           |
 | `OPENAI_API_KEY` | OpenAI API key — enables GPT-4o as alternative heavy model | —                                                                           |
-| `DATABASE_URL`   | PostgreSQL connection string                                | `postgresql+asyncpg://opsgrid:opsgrid_dev_password@localhost:5432/opsgrid` |
-| `REDIS_URL`      | Redis connection string                                     | `redis://:opsgrid_redis_dev@localhost:6379/0`                              |
+| `DATABASE_URL`   | PostgreSQL connection string                                | `postgresql+asyncpg://isolate:isolate_dev_password@localhost:5432/isolate` |
+| `REDIS_URL`      | Redis connection string                                     | `redis://:isolate_redis_dev@localhost:6379/0`                              |
 
 ### Optional
 

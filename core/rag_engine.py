@@ -37,7 +37,7 @@ import concurrent.futures
 # ML work from the rest of the event loop.
 _ML_THREAD_POOL: concurrent.futures.ThreadPoolExecutor = concurrent.futures.ThreadPoolExecutor(
     max_workers=int(os.getenv("ML_THREAD_WORKERS", "2")),
-    thread_name_prefix="opsgrid_embed",
+    thread_name_prefix="isolate_embed",
 )
 TOOL_REGISTRY_ID = "00000000-0000-0000-0000-000000000000"
 # ─────────────────────────────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ async def _get_embedding(text: str) -> list[float]:
 
 class RAGEngine:
     """
-    Manages semantic memory storage and retrieval for OpsGrid workflows.
+    Manages semantic memory storage and retrieval for Isolate workflows.
 
     The "Lessons" Store:
       When MemoryAgent finishes → embed (situation + reasoning + outcome)
@@ -242,7 +242,7 @@ class RAGEngine:
     ) -> None:
         """
         Store a completed workflow run as a RAG 'Lesson'.
-        This is what makes OpsGrid learn from every run.
+        This is what makes Isolate learn from every run.
         """
         # Build rich content for embedding
         content = self._build_lesson_content(

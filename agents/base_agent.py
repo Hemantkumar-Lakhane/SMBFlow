@@ -1,7 +1,7 @@
 """
 agents/base_agent.py
 ====================
-Abstract base class for all OpsGrid agents.
+Abstract base class for all Isolate agents.
 Every agent: receives input → calls LLM → uses tools → returns structured output.
 Agents never call each other directly — all routing through the orchestrator.
 
@@ -290,7 +290,7 @@ class SafeDict(dict):
 
 class BaseAgent(ABC):
     """
-    Abstract base for all OpsGrid agents.
+    Abstract base for all Isolate agents.
 
     Subclasses must implement:
         - agent_type: str  (e.g. "research_agent")

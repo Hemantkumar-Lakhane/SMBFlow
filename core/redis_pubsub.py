@@ -3,11 +3,11 @@ core/redis_pubsub.py
 ====================
 Redis Pub/Sub with TOPIC-BASED ROUTING (fixes the God Channel bottleneck).
 
-Instead of every event going to one opsgrid:events channel and being filtered
+Instead of every event going to one isolate:events channel and being filtered
 in-process, we publish to:
-  - opsgrid:events:admin           → admin-level events (all tenants)
-  - opsgrid:events:tenant:{tid}   → tenant-scoped events
-  - opsgrid:events:run:{run_id}   → run-specific events (most granular)
+  - isolate:events:admin           → admin-level events (all tenants)
+  - isolate:events:tenant:{tid}   → tenant-scoped events
+  - isolate:events:run:{run_id}   → run-specific events (most granular)
 
 WebSocket connections subscribe only to the channels relevant to their role.
 In-process filtering is eliminated — the router does the work.
@@ -28,15 +28,15 @@ import structlog
 log = structlog.get_logger()
 
 # Admin events (no tenant context) broadcast to all workers
-ADMIN_CHANNEL = "opsgrid:events:admin"
+ADMIN_CHANNEL = "isolate:events:admin"
 
 
 def _tenant_channel(tenant_id: str) -> str:
-    return f"opsgrid:events:tenant:{tenant_id}"
+    return f"isolate:events:tenant:{tenant_id}"
 
 
 def _run_channel(run_id: str) -> str:
-    return f"opsgrid:events:run:{run_id}"
+    return f"isolate:events:run:{run_id}"
 
 
 # Events that should reach ALL connected clients (not tenant-scoped)

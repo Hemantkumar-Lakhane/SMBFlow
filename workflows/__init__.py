@@ -1,1 +1,1 @@
-# OpsGrid workflows package
+# Isolate workflows package

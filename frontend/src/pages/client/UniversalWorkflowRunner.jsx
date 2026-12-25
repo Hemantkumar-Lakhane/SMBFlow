@@ -2709,7 +2709,7 @@ export default function UniversalWorkflowRunner() {
     let mounted = true
     async function loadRouting() {
       try {
-        const storedUser = JSON.parse(localStorage.getItem('opsgrid_user') || '{}')
+        const storedUser = JSON.parse(localStorage.getItem('isolate_user') || '{}')
         if (storedUser?.role !== 'admin') return
         const d = await api.get('/admin/routing')
         if (mounted && d?.current_defaults && isProductLaunch) {

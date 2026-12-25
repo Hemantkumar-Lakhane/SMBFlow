@@ -28,7 +28,7 @@ import structlog
 log = structlog.get_logger()
 
 import os as _os
-_PROJECT_ROOT = Path(_os.getenv("OPSGRID_ROOT", Path(__file__).parent.parent))
+_PROJECT_ROOT = Path(_os.getenv("ISOLATE_ROOT", Path(__file__).parent.parent))
 DAGS_DIR = _PROJECT_ROOT / "workflows" / "dags"
 _PROMPTS_DIR = _PROJECT_ROOT / "workflows" / "prompts"  # used by auto_eval too
 

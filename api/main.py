@@ -1281,7 +1281,7 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
     # Without this, events from OTHER uvicorn workers never reach this connection.
     _tenant_sub_task = None
     if redis_pubsub.available and user_tenant:
-        tenant_ch = f"opsgrid:events:tenant:{user_tenant}"
+        tenant_ch = f"isolate:events:tenant:{user_tenant}"
         _tenant_sub_task = asyncio.create_task(
             _redis_channel_relay(session_id, tenant_ch)
         )

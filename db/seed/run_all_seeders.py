@@ -77,14 +77,14 @@ def check_status() -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="OpsGrid Seed Data Generator")
+    parser = argparse.ArgumentParser(description="Isolate Seed Data Generator")
     parser.add_argument("--industry", choices=["saas", "retail", "healthcare", "finance", "email"],
                         help="Generate data for specific industry or dataset only")
     parser.add_argument("--check", action="store_true", help="Check status without generating")
     args = parser.parse_args()
 
     print("\n" + "=" * 60)
-    print("OpsGrid Dev Seed Data Generator")
+    print("Isolate Dev Seed Data Generator")
     print("=" * 60)
 
     if args.check:

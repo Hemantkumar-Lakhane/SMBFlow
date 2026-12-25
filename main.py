@@ -1,7 +1,7 @@
 """
 main.py
 =======
-OpsGrid root entry point.
+Isolate root entry point.
 
 Usage:
     python main.py trigger saas_churn_prevention     # Manually trigger workflow
@@ -22,7 +22,7 @@ from pathlib import Path
 
 @click.group()
 def cli():
-    """⚡ OpsGrid — Autonomous Multi-Agent Workflow Engine"""
+    """⚡ Isolate — Autonomous Multi-Agent Workflow Engine"""
     pass
 
 
@@ -96,7 +96,7 @@ def dashboard(config: str, llm_config: str):
 def api(host: str, port: int, reload: bool):
     """🌐 Start the FastAPI server."""
     import uvicorn
-    click.echo(f"Starting OpsGrid API on {host}:{port}")
+    click.echo(f"Starting Isolate API on {host}:{port}")
     uvicorn_kwargs = {"host": host, "port": port, "reload": reload}
     if reload:
         # Watch only backend Python source directories so uvicorn never scans

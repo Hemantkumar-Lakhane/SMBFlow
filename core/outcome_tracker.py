@@ -7,7 +7,7 @@ After the ExecutionAgent fires actions, this module registers a "follow-up check
 scheduled N days later. On the follow-up date, it pulls the same account data,
 compares it to the baseline state, and stores the result (positive/negative) in RAG.
 
-This transforms OpsGrid from task-automation into a self-improving system:
+This transforms Isolate from task-automation into a self-improving system:
   - Positive: email sent → account recovered / deal closed / patient attended next appt
   - Negative: email sent → account churned anyway / deal lost / patient still disengaged
 

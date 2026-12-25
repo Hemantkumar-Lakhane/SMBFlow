@@ -209,7 +209,7 @@ async def _public_holidays(region: str, start: date, end: date) -> list[dict]:
         return []
     rows = []
     try:
-        async with httpx.AsyncClient(timeout=12, headers={"Accept": "application/json", "User-Agent": "OpsGrid-EventCampaign/1.0"}) as client:
+        async with httpx.AsyncClient(timeout=12, headers={"Accept": "application/json", "User-Agent": "Isolate-EventCampaign/1.0"}) as client:
             if is_india:
                 requested_state = normalized_region.replace("india", "").strip(" ,-")
                 state_filter = requested_state if requested_state and requested_state not in {"in", "bharat"} else None

@@ -36,7 +36,7 @@ log = structlog.get_logger()
 # Config
 # ─────────────────────────────────────────────────────────────────────────────
 
-SECRET_KEY = os.getenv("SECRET_KEY", "opsgrid-dev-secret-change-in-production")
+SECRET_KEY = os.getenv("SECRET_KEY", "isolate-dev-secret-change-in-production")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24h
 
@@ -88,7 +88,7 @@ def is_synthetic_email(email: Optional[str], user_id: Optional[str] = None) -> b
     if domain == "smbflow.com" and (_UUID_LIKE_RE.match(local) or local in _SYSTEM_ACTOR_IDS):
         return True
 
-    if local in _SYSTEM_ACTOR_IDS and domain in ("smbflow.com", "opsgrid.io"):
+    if local in _SYSTEM_ACTOR_IDS and domain in ("smbflow.com", "isolate.io"):
         return True
 
     return False

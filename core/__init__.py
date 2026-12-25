@@ -1,1 +1,1 @@
-# OpsGrid core package
+# Isolate core package

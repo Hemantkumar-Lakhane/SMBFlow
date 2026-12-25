@@ -145,7 +145,7 @@ class EPIManager:
             try:
                 with record(
                     str(artifact_path),
-                    goal=f"OpsGrid workflow: {workflow_name} for tenant {tenant_id}",
+                    goal=f"Isolate workflow: {workflow_name} for tenant {tenant_id}",
                 ) as epi_session:
                     try:
                         ctx = EPIWorkflowContext(

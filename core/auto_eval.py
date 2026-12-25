@@ -29,7 +29,7 @@ import structlog
 log = structlog.get_logger()
 
 import os as _os
-_PROJECT_ROOT = Path(_os.getenv("OPSGRID_ROOT", Path(__file__).parent.parent))
+_PROJECT_ROOT = Path(_os.getenv("ISOLATE_ROOT", Path(__file__).parent.parent))
 SUGGESTIONS_BASE_DIR = _PROJECT_ROOT / "suggestions"
 SUGGESTIONS_BASE_DIR.mkdir(parents=True, exist_ok=True)
 

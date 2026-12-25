@@ -4,7 +4,7 @@ const ThemeContext = createContext(null)
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('opsgrid_theme')
+    const saved = localStorage.getItem('isolate_theme')
     if (saved) return saved
     return 'light'
   })
@@ -18,7 +18,7 @@ export function ThemeProvider({ children }) {
       root.classList.remove('dark')
       root.classList.add('light')
     }
-    localStorage.setItem('opsgrid_theme', theme)
+    localStorage.setItem('isolate_theme', theme)
   }, [theme])
 
   const toggle = useCallback(() => {

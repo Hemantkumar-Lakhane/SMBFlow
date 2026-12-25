@@ -1,6 +1,4 @@
-# ═══════════════════════════════════════════════════════════════════════════════
-# OpsGrid - Clean Requirements (No Versions, No Duplicates)
-# ═══════════════════════════════════════════════════════════════════════════════
+# Isolate Backend Dependencies
 
 # --- Core AI / LLM ---
 litellm

@@ -30,7 +30,7 @@ log = structlog.get_logger()
 
 DATABASE_URL: str = os.getenv(
     "DATABASE_URL",
-    "postgresql+asyncpg://opsgrid:opsgrid_dev_password@127.0.0.1:5434/opsgrid",
+    "postgresql+asyncpg://isolate:isolate_dev_password@127.0.0.1:5434/isolate",
 )
 
 _connect_args: dict = {}

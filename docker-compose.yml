@@ -1,5 +1,5 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-# OpsGrid Infrastructure
+# Isolate Infrastructure
 # Run: docker-compose up -d
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -8,26 +8,26 @@ services:
   postgres:
     # CHANGE THIS LINE:
     image: pgvector/pgvector:pg16
-    container_name: opsgrid_postgres
+    container_name: isolate_postgres
     environment:
-      POSTGRES_DB: opsgrid
-      POSTGRES_USER: opsgrid
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opsgrid_dev_password}
+      POSTGRES_DB: isolate
+      POSTGRES_USER: isolate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-isolate_dev_password}
     ports:
       - "5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U opsgrid" ]
+      test: [ "CMD-SHELL", "pg_isready -U isolate" ]
       interval: 5s
       timeout: 5s
       retries: 5
 
   redis:
     image: redis:7-alpine
-    container_name: opsgrid_redis
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-opsgrid_redis_dev}
+    container_name: isolate_redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-isolate_redis_dev}
     ports:
       - "6380:6379"
     volumes:
@@ -42,20 +42,20 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: opsgrid_api
+    container_name: isolate_api
     environment:
       - WATCHFILES_FORCE_POLLING=true
-      - DATABASE_URL=postgresql+asyncpg://opsgrid:${POSTGRES_PASSWORD:-opsgrid_dev_password}@postgres:5432/opsgrid
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-opsgrid_redis_dev}@redis:6379/0
+      - DATABASE_URL=postgresql+asyncpg://isolate:${POSTGRES_PASSWORD:-isolate_dev_password}@postgres:5432/isolate
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-isolate_redis_dev}@redis:6379/0
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
       - SECRET_KEY=${SECRET_KEY:-dev_secret_key_change_in_production}
       - VAULT_ENCRYPTION_KEY=${VAULT_ENCRYPTION_KEY}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@opsgrid.io}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@isolate.io}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
-      - ADMIN_FULL_NAME=${ADMIN_FULL_NAME:-OpsGrid Admin}
+      - ADMIN_FULL_NAME=${ADMIN_FULL_NAME:-Isolate Admin}
       - SECRET_KEY=${SECRET_KEY:-dev_secret_key_change_in_production}
       # HF token — forwarded so sentence-transformers can authenticate
       - HF_TOKEN=${HUGGINGFACE_API_KEY}

@@ -1,7 +1,7 @@
 """
 agents/
 =======
-All 6 specialized OpsGrid agents. Each extends BaseAgent with specific
+All 6 specialized Isolate agents. Each extends BaseAgent with specific
 responsibilities. Prompts are loaded from workflow/prompts/ at runtime.
 """
 
@@ -1017,7 +1017,7 @@ class ExecutionAgent(BaseAgent):
 class MemoryAgent(BaseAgent):
     """
     Extracts patterns from completed workflow, updates the pattern store.
-    This is what makes OpsGrid learn from every run.
+    This is what makes Isolate learn from every run.
     """
 
     agent_type = "memory_agent"

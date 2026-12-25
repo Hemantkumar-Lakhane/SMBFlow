@@ -207,7 +207,7 @@ class GmailConnector(BaseConnector):
         self._client_secret = credentials.get("client_secret") or os.getenv("GOOGLE_CLIENT_SECRET")
         self._expires_at = float(credentials.get("expires_at", 0))
         self._sender_alias = (config or {}).get("sender_alias", "")
-        self._sender_name = (config or {}).get("sender_name", "OpsGrid")
+        self._sender_name = (config or {}).get("sender_name", "Isolate")
         self._queue_for_approval = (config or {}).get("queue_for_approval", True)
         self._on_token_refreshed = on_token_refreshed
         self._last_error = None
@@ -1139,7 +1139,7 @@ class SlackConnector(BaseConnector):
         channel: str,
         text: str,
         blocks: Optional[list] = None,
-        username: str = "OpsGrid",
+        username: str = "Isolate",
     ) -> dict:
         """Post a message to a Slack channel."""
         payload: dict[str, Any] = {
@@ -1177,7 +1177,7 @@ class SlackConnector(BaseConnector):
             names += f" +{count - 3} more"
 
         text = (
-            f"🚨 *OpsGrid Alert* — {workflow}\n"
+            f"🚨 *Isolate Alert* — {workflow}\n"
             f"*{count} account(s) flagged as critical risk*: {names}\n"
             f"CSM outreach queued for review."
         )

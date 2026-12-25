@@ -1,1 +1,1 @@
-# OpsGrid agents package
+# Isolate agents package

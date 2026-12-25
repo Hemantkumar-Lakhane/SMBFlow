@@ -1,1 +1,1 @@
-# OpsGrid admin package
+# Isolate admin package

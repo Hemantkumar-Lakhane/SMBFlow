@@ -57,7 +57,7 @@ npm run dev
      - **Email:** `demo@tenant.com` *(Replace with seeded tenant email)*
      - **Password:** `demo123`
      - **Redirect:** `/dashboard` (The SMB Owner Dashboard)
-   - **SMBFlow Admin (Super Admin / OpsGrid Team)**:
+   - **SMBFlow Admin (Super Admin / Isolate Team)**:
      - **Email:** `admin@smbflow.com` (seeded in `db/init.sql`)
      - **Password:** `admin123`
      - **Redirect:** `/admin` (The Platform God View - *To be implemented*)
