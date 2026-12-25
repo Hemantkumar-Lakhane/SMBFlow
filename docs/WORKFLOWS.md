@@ -1,7 +1,7 @@
-# SMBFlow Workflow Architecture & Runtime
+# Isolate Workflow Architecture & Runtime
 
 ## 1. Overview
-SMBFlow executes multi-step Directed Acyclic Graph (DAG) workflows to automate business operations (e.g. Lead Enrichment, Medical Tourism Operations, Product Launch Sprints, Meeting Intelligence & Email Follow-up).
+Isolate executes multi-step Directed Acyclic Graph (DAG) workflows to automate business operations (e.g. Lead Enrichment, Medical Tourism Operations, Product Launch Sprints, Meeting Intelligence & Email Follow-up).
 
 ---
 

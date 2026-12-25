@@ -1,4 +1,4 @@
-# SMBFlow — Development Guide
+# Isolate — Development Guide
 
 ## 1. Prerequisites
 - Python 3.10+

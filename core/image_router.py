@@ -108,7 +108,7 @@ class ImageRouter:
         product_name = brief.get("productName") or brief.get("product_name") or "SMBFlow Launch"
         platform = brief.get("platform") or (brief.get("platforms")[0] if isinstance(brief.get("platforms"), list) and brief.get("platforms") else "LinkedIn")
 
-        # ── 1. Security Firewall Gate ─────────────────────────────────────────
+        # 1. Security Firewall Gate
         AgentSecurityFirewall.assert_safe(f"{product_name} {visual_role} {prompt} {enhanced_prompt or ''}", agent_name="image_router")
 
         from core.prompt_enhancer import enhance_image_prompt, PLATFORM_SPECS, _get_platform_key
@@ -206,7 +206,7 @@ class ImageRouter:
 
         provider_errors = []
 
-        # ── 1. PROVIDER: Hugging Face ComfyUI/Gradio Space ──────────────────
+        # 1. PROVIDER: Hugging Face ComfyUI/Gradio Space
         image_space_url = os.environ.get("IMAGE_SPACE_URL", "").strip()
         if image_space_url:
             try:
@@ -240,7 +240,7 @@ class ImageRouter:
                 provider_errors.append(f"HuggingFaceSpace Exception: {str(e)}")
                 log.warning("HuggingFace Space generation failed, cascading", error=str(e))
 
-        # ── 2. PROVIDER: Hugging Face open-weight models ─────────────────────
+        # 2. PROVIDER: Hugging Face open-weight models
         hf_token = os.environ.get("HUGGINGFACE_API_KEY") or os.environ.get("HF_TOKEN")
         hf_models = [
             os.environ.get("HF_IMAGE_FLUX_MODEL", "black-forest-labs/FLUX.1-schnell"),
@@ -281,7 +281,7 @@ class ImageRouter:
                         error=str(e),
                     )
 
-        # ── 2. PROVIDER: OpenAI DALL-E 3 (skip fast if disabled or quota exhausted) ─
+        # 2. PROVIDER: OpenAI DALL-E 3 (skip fast if disabled or quota exhausted)
         openai_api_key = os.environ.get("OPENAI_API_KEY")
         if openai_api_key and os.environ.get("ENABLE_OPENAI_IMAGES", "false").lower() == "true":
             try:
@@ -308,7 +308,7 @@ class ImageRouter:
                 provider_errors.append(f"OpenAI Exception: {str(e)}")
                 log.warning("OpenAI DALL-E generation failed, cascading to next provider", error=str(e))
 
-        # ── 3. PROVIDER: Google Gemini / Imagen ───────────────────────────────
+        # 3. PROVIDER: Google Gemini / Imagen
         gemini_api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if gemini_api_key:
             try:
@@ -337,7 +337,7 @@ class ImageRouter:
                 provider_errors.append(f"Gemini Exception: {str(e)}")
                 log.warning("Gemini image generation failed, cascading to next provider", error=str(e))
 
-        # ── 4. PROVIDER: Pollinations AI (Flux / SDXL Resilient Fallback) ───────
+        # 4. PROVIDER: Pollinations AI (Flux / SDXL Resilient Fallback)
         pollinations_api_key = os.environ.get("POLLINATIONS_API_KEY") or ""
         try:
             poll_res = await self._generate_pollinations(

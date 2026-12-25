@@ -93,7 +93,7 @@ class ConsensusAgent(BaseAgent):
             "_rag_historical_context",
             "No historical context available yet.",
         )
-        # ── Pre-gate: check if orchestrator already bypassed us ───────────────
+        # Pre-gate: check if orchestrator already bypassed us
         # If accumulated_context already has our node_id (meaning orchestrator's
         # consensus gate injected the reasoning output), return immediately.
         node_id = node_data.get("id", "consensus")
@@ -109,7 +109,7 @@ class ConsensusAgent(BaseAgent):
                 duration_ms=0,
             )
 
-        # ── Run both sub-agents in parallel ──────────────────────────────
+        # Run both sub-agents in parallel
         try:
             auditor_result, strategist_result = await asyncio.gather(
                 self._run_auditor(cfg, research_data, rag_ctx, input),
@@ -122,11 +122,11 @@ class ConsensusAgent(BaseAgent):
                 error=str(e), duration_ms=int((time.time() - start) * 1000),
             )
 
-        # ── Calculate agreement score ─────────────────────────────────────
+        # Calculate agreement score
         agreement_score = self._calculate_agreement(auditor_result, strategist_result)
         agreed = agreement_score >= AGREEMENT_THRESHOLD
 
-        # ── Merge outputs ─────────────────────────────────────────────────
+        # Merge outputs
         merged = self._merge_outputs(auditor_result, strategist_result, agreed)
 
         # Boost confidence if agreed
@@ -189,9 +189,7 @@ class ConsensusAgent(BaseAgent):
             duration_ms=int((time.time() - start) * 1000),
         )
 
-    # ─────────────────────────────────────────────────────────────────────
     # Sub-agent runners
-    # ─────────────────────────────────────────────────────────────────────
 
     async def _run_auditor(
         self,
@@ -217,7 +215,7 @@ class ConsensusAgent(BaseAgent):
             "Assess from a RISK-AVERSE perspective. What are the risks? What could go wrong? "
             "What is the minimal safe action? Return ONLY valid JSON."
         )
-        #   # FIX: Auditor role is adversarial chain-of-thought → DeepSeek R1 is purpose-built
+        # # FIX: Auditor role is adversarial chain-of-thought → DeepSeek R1 is purpose-built
         # for this. Strategist stays on Sonnet (nuanced opportunity assessment).
         # Savings: ~$0.14/run (DeepSeek R1 $0.55/$2.19 vs Sonnet $3.00/$15.00)
         auditor_tier = self._llm._consensus_config.get("auditor_tier", "reasoning")
@@ -264,9 +262,7 @@ class ConsensusAgent(BaseAgent):
         parsed["_perspective"] = "strategist"
         return parsed
 
-    # ─────────────────────────────────────────────────────────────────────
     # Agreement scoring
-    # ─────────────────────────────────────────────────────────────────────
 
     def _calculate_agreement(self, auditor: dict, strategist: dict) -> float:
         """

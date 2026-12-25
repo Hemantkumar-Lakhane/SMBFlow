@@ -1,4 +1,4 @@
-# SMBFlow Security & Credential Vault Architecture
+# Isolate Security & Credential Vault Architecture
 
 ## 1. Zero Credential Exposure
 - Client secrets, access tokens, refresh tokens, and API keys are **NEVER** returned in frontend API responses.

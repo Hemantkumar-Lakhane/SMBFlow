@@ -46,9 +46,7 @@ from db.models.core import (
     WorkflowInstance,
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test Fixtures & Mock Session
-# ─────────────────────────────────────────────────────────────────────────────
 
 ORG_A = str(uuid.uuid4())
 ORG_B = str(uuid.uuid4())
@@ -180,9 +178,7 @@ class IngestionMockSession:
         return mock_result
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. Successful Automatic Ingestion
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_successful_automatic_ingestion():
@@ -248,9 +244,7 @@ async def test_successful_automatic_ingestion():
         assert wf_inst.current_node == "n1"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. Duplicate Webhook / Event Strong Idempotency
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_duplicate_webhook_event():
@@ -307,9 +301,7 @@ async def test_duplicate_webhook_event():
         assert len(session.ingestion_records) == 1
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. Retry After Failure
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_retry_after_failure():
@@ -369,9 +361,7 @@ async def test_retry_after_failure():
         assert mock_pipe.call_count == 1
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. No Downstream Duplication After Retry
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_no_downstream_duplication_after_retry():
@@ -417,9 +407,7 @@ async def test_no_downstream_duplication_after_retry():
     assert rec.instance_id == original_instance_id
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. Strict Tenant Isolation
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_tenant_isolation():
@@ -484,9 +472,7 @@ async def test_tenant_isolation():
     assert len(session.ingestion_records) == 2
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. Invalid / Missing Recording
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_invalid_or_missing_recording():
@@ -520,9 +506,7 @@ async def test_invalid_or_missing_recording():
     assert "audio recording" in rec.error_message.lower()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 7. Manual Capture Regression
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_manual_capture_regression():
@@ -565,9 +549,7 @@ async def test_manual_capture_regression():
     assert wf.context["conversation_capture"]["conversation_title"] == "Manual Board Meeting"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 8. Ingestion Simulator Regression (No meeting_recording.mp3 required)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_simulator_succeeds_without_meeting_recording_mp3():

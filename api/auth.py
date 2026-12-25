@@ -32,9 +32,7 @@ except ImportError:
 
 log = structlog.get_logger()
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Config
-# ─────────────────────────────────────────────────────────────────────────────
 
 SECRET_KEY = os.getenv("SECRET_KEY", "isolate-dev-secret-change-in-production")
 ALGORITHM = "HS256"
@@ -47,9 +45,7 @@ def get_supabase_jwt_secret() -> str:
 security = HTTPBearer()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Pydantic Models
-# ─────────────────────────────────────────────────────────────────────────────
 
 _EMAIL_FORMAT_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]{2,}$")
 _UUID_LIKE_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
@@ -217,7 +213,6 @@ class TokenResponse(BaseModel):
     user: dict
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Password helpers
 #
 # Uses the ``bcrypt`` library directly rather than passlib's CryptContext.
@@ -227,7 +222,6 @@ class TokenResponse(BaseModel):
 # directly preserves identical semantics: the same 2b/2a/2y hashes verify, the
 # same 72-byte truncation is applied, and the default work factor (12 rounds) is
 # unchanged. Existing stored hashes remain valid; no credential is weakened.
-# ─────────────────────────────────────────────────────────────────────────────
 
 # bcrypt operates on the first 72 bytes of the UTF-8 encoded password; longer
 # inputs are truncated (this matches passlib's prior behavior exactly).
@@ -252,9 +246,7 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Token helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
@@ -440,9 +432,7 @@ def decode_token(token: str) -> TokenData:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 1. Asymmetric Tokens (Supabase Auth ES256 / RS256)
-    # ─────────────────────────────────────────────────────────────────────────
     if alg in ASYMMETRIC_ALGORITHMS:
         payload = _verify_supabase_jwks(token, header)
         if payload:
@@ -516,9 +506,7 @@ def decode_token(token: str) -> TokenData:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 2. Symmetric Tokens (Local session HS256 / Supabase secret HS256)
-    # ─────────────────────────────────────────────────────────────────────────
     if alg in SYMMETRIC_ALGORITHMS:
         payload = None
         # Attempt 1: Verify using local SECRET_KEY
@@ -624,9 +612,7 @@ def decode_token(token: str) -> TokenData:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 3. Unsupported Algorithm
-    # ─────────────────────────────────────────────────────────────────────────
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail=f"Unsupported token signing algorithm: {alg}",
@@ -634,9 +620,7 @@ def decode_token(token: str) -> TokenData:
     )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # FastAPI Dependencies
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -697,10 +681,8 @@ def assert_tenant_access(current_user: TokenData, tenant_id: str) -> None:
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # In-memory user store (replace with DB queries in production)
 # Used alongside the DB — auth checks use this for fast lookups
-# ─────────────────────────────────────────────────────────────────────────────
 
 # This is populated by the API startup and updated on user creation
 _user_cache: dict[str, dict] = {}

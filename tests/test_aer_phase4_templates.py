@@ -109,7 +109,7 @@ def _make_report(
     )
 
 
-# ── 1. Default Registry Resolution & Fallback ────────────────────────────────
+# 1. Default Registry Resolution & Fallback
 
 
 def test_default_registry_resolves_flagship_vertical_and_generic_fallback():
@@ -145,7 +145,7 @@ def test_default_registry_resolves_flagship_vertical_and_generic_fallback():
     assert isinstance(registry.resolve("../../etc/passwd"), GenericReportTemplate)
 
 
-# ── 2. Meeting Intelligence Template ─────────────────────────────────────────
+# 2. Meeting Intelligence Template
 
 
 def test_meeting_intelligence_template_separates_commitments_without_fabrication():
@@ -204,7 +204,7 @@ def test_meeting_intelligence_template_separates_commitments_without_fabrication
     assert sections["followup_draft"].fields["approval_status"] == "pending"
 
 
-# ── 3. Product Launch Template ───────────────────────────────────────────────
+# 3. Product Launch Template
 
 
 def test_product_launch_template_distinguishes_pending_and_escalated_from_completed():
@@ -256,7 +256,7 @@ def test_product_launch_template_distinguishes_pending_and_escalated_from_comple
     assert sched.fields["pending_or_unresolved_count"] == 3  # X pending + visual pending_generation + approval escalated
 
 
-# ── 4. Email Summarizer Template ─────────────────────────────────────────────
+# 4. Email Summarizer Template
 
 
 def test_email_summarizer_template_renders_triage_without_secrets():
@@ -284,7 +284,7 @@ def test_email_summarizer_template_renders_triage_without_secrets():
     assert len(sections["drafted_replies"].items) == 1
 
 
-# ── 5. Football Agent OS Template ────────────────────────────────────────────
+# 5. Football Agent OS Template
 
 
 def test_football_agent_os_template_renders_available_data_only():
@@ -314,7 +314,7 @@ def test_football_agent_os_template_renders_available_data_only():
     assert "scouting_dossier_and_pitch" not in {s.id for s in minimal.sections}
 
 
-# ── 6. Legal Personal Injury Template ────────────────────────────────────────
+# 6. Legal Personal Injury Template
 
 
 def test_legal_personal_injury_preserves_zero_vs_missing_values():
@@ -346,7 +346,7 @@ def test_legal_personal_injury_preserves_zero_vs_missing_values():
     assert ledger.fields["recommended_demand_status"] == "unavailable"
 
 
-# ── 7. Industry Vertical Templates ───────────────────────────────────────────
+# 7. Industry Vertical Templates
 
 
 @pytest.mark.parametrize(
@@ -409,7 +409,7 @@ def test_industry_vertical_templates_handle_present_and_absent_fields(
         assert "not a substitute for licensed clinical judgment" in hc_sec.fields["compliance_notice"]
 
 
-# ── 8. End-to-End ReportService Persistence with Phase 4 Templates ───────────
+# 8. End-to-End ReportService Persistence with Phase 4 Templates
 
 
 @pytest.mark.asyncio

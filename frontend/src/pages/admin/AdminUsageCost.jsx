@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { EmptyState } from '../../components/ui'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 function fmtCost(v) {
   if (v === null || v === undefined) return 'No data'
   return `$${Number(v).toFixed(4)}`
@@ -26,7 +26,7 @@ function fmt(n) {
 
 const DAYS_OPTIONS = [7, 14, 30, 60, 90]
 
-// ── Summary card ──────────────────────────────────────────────────────────────
+// Summary card
 function MetricCard({ label, value, icon: Icon, accent = 'slate', note }) {
   const accents = {
     blue:   'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20',
@@ -49,7 +49,7 @@ function MetricCard({ label, value, icon: Icon, accent = 'slate', note }) {
   )
 }
 
-// ── Usage breakdown table ─────────────────────────────────────────────────────
+// Usage breakdown table
 function UsageTable({ rows, loading }) {
   const [search, setSearch] = useState('')
 
@@ -117,7 +117,7 @@ function UsageTable({ rows, loading }) {
   )
 }
 
-// ── Per-org usage drill-down ──────────────────────────────────────────────────
+// Per-org usage drill-down
 function OrgUsageTable({ orgs, days, api, navigate }) {
   const [orgUsage, setOrgUsage] = useState({})
   const [loading, setLoading]   = useState({})
@@ -242,7 +242,7 @@ function OrgUsageTable({ orgs, days, api, navigate }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminUsageCost() {
   const { api } = useAuth()
   const navigate = useNavigate()

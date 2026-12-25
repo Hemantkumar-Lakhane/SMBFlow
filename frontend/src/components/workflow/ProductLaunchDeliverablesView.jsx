@@ -328,7 +328,7 @@ export default function ProductLaunchDeliverablesView({
   const [swipeDirection, setSwipeDirection] = useState(null) // 'left' | 'right' | null
   const cardRef = useRef(null)
 
-  // ── Drag Handlers (Mouse & Touch) ──────────────────────────────────────────
+  // Drag Handlers (Mouse & Touch)
   const handleMouseDown = (e) => {
     if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea') || e.target.closest('.no-drag')) {
       return
@@ -430,7 +430,7 @@ export default function ProductLaunchDeliverablesView({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [filteredPosts.length, showScheduleModal, showReviseModal, showPreviewModal])
 
-  // ── Trigger Actions ────────────────────────────────────────────────────────
+  // Trigger Actions
   const triggerSwipeRight = () => {
     if (!activePost) return
     const p = (activePost.platform || '').toLowerCase()
@@ -459,7 +459,7 @@ export default function ProductLaunchDeliverablesView({
     setDragOffset({ x: 0, y: 0 })
   }
 
-  // ── Action Handlers ────────────────────────────────────────────────────────
+  // Action Handlers
   const handleConfirmSchedule = async () => {
     if (!activePost) return
     setDirectPosting(true)

@@ -11,7 +11,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Modal, Button, Input, Select, EmptyState, TabGroup } from '../../components/ui'
 import { formatISTDate } from '../../utils/helpers'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 function timeAgo(iso) {
   if (!iso) return '—'
   const diff = Date.now() - new Date(iso).getTime()
@@ -29,7 +29,7 @@ function StatusBadge({ active }) {
     : <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 rounded-full text-[11px] font-semibold"><XCircle size={11} />Suspended</span>
 }
 
-// ── Overview tab ──────────────────────────────────────────────────────────────
+// Overview tab
 function OverviewTab({ detail }) {
   const m = detail?.run_stats || {}
   const sub = detail?.subscription
@@ -65,7 +65,7 @@ function OverviewTab({ detail }) {
   )
 }
 
-// ── Users tab ─────────────────────────────────────────────────────────────────
+// Users tab
 function UsersTab({ users, orgId, api, onRefresh }) {
   const [showInvite, setShowInvite] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
@@ -153,7 +153,7 @@ function UsersTab({ users, orgId, api, onRefresh }) {
   )
 }
 
-// ── Workflows tab ─────────────────────────────────────────────────────────────
+// Workflows tab
 function WorkflowsTab({ assignments, catalog, orgId, api, onRefresh }) {
   const [showAssign, setShowAssign] = useState(false)
   const [selectedWf, setSelectedWf] = useState('')
@@ -239,7 +239,7 @@ function WorkflowsTab({ assignments, catalog, orgId, api, onRefresh }) {
   )
 }
 
-// ── Usage tab ─────────────────────────────────────────────────────────────────
+// Usage tab
 function UsageTab({ orgId, api }) {
   const [usage, setUsage] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -296,7 +296,7 @@ function UsageTab({ orgId, api }) {
   )
 }
 
-// ── Activity tab ──────────────────────────────────────────────────────────────
+// Activity tab
 function ActivityTab({ orgId, api }) {
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
@@ -328,7 +328,7 @@ function ActivityTab({ orgId, api }) {
   )
 }
 
-// ── Billing tab ───────────────────────────────────────────────────────────────
+// Billing tab
 function BillingTab({ orgId, api }) {
   const [sub, setSub]         = useState(null)
   const [invoices, setInvoices] = useState([])
@@ -435,7 +435,7 @@ function BillingTab({ orgId, api }) {
   )
 }
 
-// ── Connections tab ───────────────────────────────────────────────────────────
+// Connections tab
 function ConnectionsTab({ orgId, api }) {
   const [connections, setConnections] = useState([])
   const [loading, setLoading] = useState(true)
@@ -493,7 +493,7 @@ function ConnectionsTab({ orgId, api }) {
   )
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
+// Main component
 const TABS = [
   { value: 'overview',     label: 'Overview',     icon: Building2   },
   { value: 'users',        label: 'Users',        icon: Users       },

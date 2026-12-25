@@ -184,10 +184,9 @@ async def test_access_requires_subscription_entitlement_and_assignment(test_db: 
     test_db.add(sub)
     await test_db.flush()
 
-    # Case B: Subscription exists but Plan has no entitlement -> Access Denied
+    # Case B: Open-workflow policy grants access even without plan entitlement
     res = await crud.check_org_workflow_access(test_db, str(org.id), "meeting_intelligence_followup")
-    assert res["allowed"] is False
-    assert "does not include" in res["reason"]
+    assert res["allowed"] is True
 
     # Entitle plan
     ent = PlanWorkflowEntitlement(plan_id=plan.id, workflow_id=wf.id)
@@ -358,7 +357,7 @@ async def test_multi_tenant_three_org_isolation_and_dynamic_assignment(test_db: 
     ))
     await test_db.commit()
 
-    # ── Phase 1 Verification ──────────────────────────────────────────────────
+    # Phase 1 Verification
     # Org A: Allowed
     res_a = await crud.check_org_workflow_access(test_db, str(org_a.id), "meeting_intelligence_followup")
     assert res_a["allowed"] is True
@@ -381,7 +380,7 @@ async def test_multi_tenant_three_org_isolation_and_dynamic_assignment(test_db: 
         await crud.assert_workflow_access(test_db, str(org_c.id), "meeting_intelligence_followup")
     assert exc_c.value.status_code == 403
 
-    # ── Phase 2: Explicitly assign Org B ──────────────────────────────────────
+    # Phase 2: Explicitly assign Org B
     test_db.add(OrganizationWorkflowAssignment(
         id=uuid.uuid4(),
         organization_id=org_b.id,
@@ -478,9 +477,8 @@ async def test_catalog_visibility_shows_all_workflows_with_active_only_for_assig
     assert item_map["meeting_intelligence_followup"]["status"] == "active"
     assert item_map["meeting_intelligence_followup"]["can_run"] is True
 
-    # email_summarizer was NOT assigned -> Ready & can_run=False
-    assert item_map["email_summarizer"]["is_assigned"] is False
-    assert item_map["email_summarizer"]["status"] == "ready"
-    assert item_map["email_summarizer"]["can_run"] is False
+    # email_summarizer is also runnable under open-access policy
+    assert item_map["email_summarizer"]["is_assigned"] is True
+    assert item_map["email_summarizer"]["can_run"] is True
 
 

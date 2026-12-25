@@ -242,7 +242,7 @@ def _build_mock_workflow_instance(
     )
 
 
-# ── Test 1: Node 2 Completed -> Node 3 Central Memory Succeeds ─────────────────
+# Test 1: Node 2 Completed -> Node 3 Central Memory Succeeds
 
 @pytest.mark.asyncio
 async def test_central_memory_node3_success():
@@ -301,7 +301,7 @@ async def test_central_memory_node3_success():
     assert session.audit_events[0].action == "central_memory_indexed"
 
 
-# ── Test 2: Node 2 Missing / Incomplete -> Refuses to Index Memory ─────────────
+# Test 2: Node 2 Missing / Incomplete -> Refuses to Index Memory
 
 @pytest.mark.asyncio
 async def test_central_memory_refuses_when_node2_incomplete():
@@ -321,7 +321,7 @@ async def test_central_memory_refuses_when_node2_incomplete():
     assert len(session.conversations) == 0
 
 
-# ── Test 3: Idempotency (Same Run Processed Twice -> No Duplicates) ─────────────
+# Test 3: Idempotency (Same Run Processed Twice -> No Duplicates)
 
 @pytest.mark.asyncio
 async def test_central_memory_idempotency_prevents_duplicates():
@@ -352,7 +352,7 @@ async def test_central_memory_idempotency_prevents_duplicates():
     assert len(session.memory_items) == initial_item_count
 
 
-# ── Test 4: Second-Conversation Test (Same Contact in New Run) ──────────────────
+# Test 4: Second-Conversation Test (Same Contact in New Run)
 
 @pytest.mark.asyncio
 async def test_central_memory_second_conversation_appended_to_same_contact():
@@ -412,7 +412,7 @@ async def test_central_memory_second_conversation_appended_to_same_contact():
     assert "Pilot Implementation Review" in conv2.title
 
 
-# ── Test 5: Cross-Tenant Test (Same Name in Different Orgs) ────────────────────
+# Test 5: Cross-Tenant Test (Same Name in Different Orgs)
 
 @pytest.mark.asyncio
 async def test_central_memory_cross_tenant_isolation():
@@ -451,7 +451,7 @@ async def test_central_memory_cross_tenant_isolation():
     assert str(contact_b.organization_id) == ORG_B
 
 
-# ── Test 6: Unauthorized Organization Access Rejected ─────────────────────────
+# Test 6: Unauthorized Organization Access Rejected
 
 @pytest.mark.asyncio
 async def test_central_memory_unauthorized_access_rejected():
@@ -470,7 +470,7 @@ async def test_central_memory_unauthorized_access_rejected():
     assert "Access forbidden" in exc_info.value.detail
 
 
-# ── Test 7: Contact History Endpoint Scoped by Organization ───────────────────
+# Test 7: Contact History Endpoint Scoped by Organization
 
 @pytest.mark.asyncio
 async def test_contact_history_endpoint_and_cross_tenant_rejection():

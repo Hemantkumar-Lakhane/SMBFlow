@@ -1,9 +1,9 @@
-# SMBFlow Tool Connections & Integrations Architecture
+# Isolate Tool Connections & Integrations Architecture
 
 ## 1. Core Architecture Principles
 
 1. **Authentication vs. Tool Connections Separation**:
-   - **SMBFlow Authentication**: How a user logs into the platform (Email/Password, Supabase Auth).
+   - **Isolate Authentication**: How a user logs into the platform (Email/Password, Supabase Auth).
    - **Tool Connections**: Third-party service authorizations (Google Workspace, LinkedIn, Slack, HubSpot, Stripe) that workflows consume.
 2. **Persistent Provider Marketplace**:
    - The integration marketplace always renders all supported providers regardless of whether 0 or 10 tools are connected.
@@ -44,7 +44,7 @@
 sequenceDiagram
     autonumber
     actor User as User / Admin
-    participant UI as SMBFlow Frontend
+    participant UI as Isolate Frontend
     participant API as FastAPI Backend (/api/v1/connections)
     participant OAuth as OAuth Provider (Google / LinkedIn)
     participant Vault as MultiFernet Vault

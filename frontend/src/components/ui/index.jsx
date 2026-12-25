@@ -12,10 +12,10 @@ import {
 import { clsx } from 'clsx'
 import { STATUS_COLORS } from '../../utils/helpers'
 
-// ── Utility ───────────────────────────────────────────────────────────────────
+// Utility
 export function cn(...inputs) { return clsx(inputs) }
 
-// ── Spinner ───────────────────────────────────────────────────────────────────
+// Spinner
 const SPINNER_SIZES = { xs: 'w-3 h-3', sm: 'w-4 h-4', md: 'w-5 h-5', lg: 'w-8 h-8', xl: 'w-12 h-12' }
 
 export function Spinner({ size = 'md', className = '', color = 'text-primary-500' }) {
@@ -27,7 +27,7 @@ export function Spinner({ size = 'md', className = '', color = 'text-primary-500
   )
 }
 
-// ── Button ────────────────────────────────────────────────────────────────────
+// Button
 const BTN_BASE = 'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none'
 
 const BTN_VARIANTS = {
@@ -77,7 +77,7 @@ export const Button = forwardRef(function Button({
   )
 })
 
-// ── Card ──────────────────────────────────────────────────────────────────────
+// Card
 export function Card({
   children, className = '', title, subtitle, action, noPad = false,
   glass = false, glow = false, hover = false,
@@ -109,7 +109,7 @@ export function Card({
   )
 }
 
-// ── StatCard ──────────────────────────────────────────────────────────────────
+// StatCard
 export function StatCard({ icon: Icon, label, value, color = '', sub, trend, className = '' }) {
   return (
     <Card className={className} hover>
@@ -141,7 +141,7 @@ export function StatCard({ icon: Icon, label, value, color = '', sub, trend, cla
   )
 }
 
-// ── Badge ─────────────────────────────────────────────────────────────────────
+// Badge
 const BADGE_MAP = {
   running:          'bg-success/15 text-success border border-success/30',
   completed:        'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
@@ -175,7 +175,7 @@ export function Badge({ status, className = '', dot = true }) {
   )
 }
 
-// ── Input ─────────────────────────────────────────────────────────────────────
+// Input
 export function Input({ label, hint, error, className = '', required, type = 'text', icon: Icon, ...props }) {
   const [showPw, setShowPw] = useState(false)
   const isPw = type === 'password'
@@ -221,7 +221,7 @@ export function Input({ label, hint, error, className = '', required, type = 'te
   )
 }
 
-// ── Textarea ──────────────────────────────────────────────────────────────────
+// Textarea
 export function Textarea({ label, hint, error, rows = 4, className = '', ...props }) {
   return (
     <div className={className}>
@@ -237,7 +237,7 @@ export function Textarea({ label, hint, error, rows = 4, className = '', ...prop
   )
 }
 
-// ── Select ────────────────────────────────────────────────────────────────────
+// Select
 export function Select({ label, options = [], className = '', ...props }) {
   return (
     <div className={className}>
@@ -259,7 +259,7 @@ export function Select({ label, options = [], className = '', ...props }) {
   )
 }
 
-// ── Toggle ────────────────────────────────────────────────────────────────────
+// Toggle
 export function Toggle({ checked, onChange, label, description, disabled = false }) {
   return (
     <label className={cn('flex items-center justify-between gap-4', disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer')}>
@@ -287,7 +287,7 @@ export function Toggle({ checked, onChange, label, description, disabled = false
   )
 }
 
-// ── Modal ─────────────────────────────────────────────────────────────────────
+// Modal
 export function Modal({ open, onClose, title, children, width = 'max-w-lg', subtitle }) {
   useEffect(() => {
     if (!open) return
@@ -343,7 +343,7 @@ export function Modal({ open, onClose, title, children, width = 'max-w-lg', subt
   )
 }
 
-// ── Alert ─────────────────────────────────────────────────────────────────────
+// Alert
 const ALERT_STYLES = {
   info:    { cls: 'bg-primary-500/8 border-primary-500/25 text-primary-400', Icon: Info },
   success: { cls: 'bg-success/8 border-success/25 text-success',            Icon: CheckCircle2 },
@@ -371,7 +371,7 @@ export function Alert({ type = 'info', children, onClose, className = '' }) {
   )
 }
 
-// ── EmptyState ────────────────────────────────────────────────────────────────
+// EmptyState
 export function EmptyState({ icon: Icon, title, description, action }) {
   return (
     <div className="flex flex-col items-center justify-center py-14 text-center">
@@ -387,7 +387,7 @@ export function EmptyState({ icon: Icon, title, description, action }) {
   )
 }
 
-// ── CodeBlock ─────────────────────────────────────────────────────────────────
+// CodeBlock
 export function CodeBlock({ children, lang = 'json' }) {
   const [copied, setCopied] = useState(false)
   const copy = () => {
@@ -410,7 +410,7 @@ export function CodeBlock({ children, lang = 'json' }) {
   )
 }
 
-// ── TabGroup ──────────────────────────────────────────────────────────────────
+// TabGroup
 export function TabGroup({ tabs, value, onChange, className = '' }) {
   return (
     <div className={cn('flex bg-[rgb(var(--bg-base))] rounded-xl p-1 gap-1', className)}>
@@ -438,7 +438,7 @@ export function TabGroup({ tabs, value, onChange, className = '' }) {
   )
 }
 
-// ── LiveDot ───────────────────────────────────────────────────────────────────
+// LiveDot
 const DOT_COLORS = {
   green:  'bg-success',
   red:    'bg-danger',
@@ -459,7 +459,7 @@ export function LiveDot({ color = 'green', pulse = true, size = 'sm' }) {
   )
 }
 
-// ── Skeleton ──────────────────────────────────────────────────────────────────
+// Skeleton
 export function Skeleton({ className = '', height, width }) {
   return (
     <div
@@ -469,7 +469,7 @@ export function Skeleton({ className = '', height, width }) {
   )
 }
 
-// ── Tooltip-like hint ─────────────────────────────────────────────────────────
+// Tooltip-like hint
 export function Chip({ children, color = 'default', className = '' }) {
   const CHIP_COLORS = {
     default: 'bg-[rgb(var(--bg-hover))] text-[rgb(var(--text-secondary))] border-[rgb(var(--border))]',
@@ -485,7 +485,7 @@ export function Chip({ children, color = 'default', className = '' }) {
   )
 }
 
-// ── Section Header ────────────────────────────────────────────────────────────
+// Section Header
 export function SectionHeader({ title, description, action }) {
   return (
     <div className="flex items-start justify-between gap-4 mb-6">
@@ -498,7 +498,7 @@ export function SectionHeader({ title, description, action }) {
   )
 }
 
-// ── Progress Bar ──────────────────────────────────────────────────────────────
+// Progress Bar
 export function ProgressBar({ value = 0, max = 100, color = 'primary', label, showValue = false, className = '' }) {
   const pct = Math.min(100, Math.max(0, (value / max) * 100))
   const COLORS = {

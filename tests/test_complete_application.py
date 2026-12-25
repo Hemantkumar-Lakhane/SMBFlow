@@ -64,9 +64,7 @@ def transport():
     return httpx.ASGITransport(app=app)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. AUTHENTICATION & ACCESS CONTROL
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_auth_login_and_token_validation(transport):
@@ -104,9 +102,7 @@ async def test_auth_login_and_token_validation(transport):
         assert bad_resp.status_code == 401
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. PLATFORM ADMIN & HEALTH
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_platform_health_and_admin_ops(transport):
@@ -148,9 +144,7 @@ async def test_platform_health_and_admin_ops(transport):
         assert len(plans_resp.json()) > 0
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. WORKFLOW CATALOG & QA RELEASE CENTER
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_workflow_catalog_and_qa_center(transport):
@@ -202,9 +196,7 @@ async def test_workflow_catalog_and_qa_center(transport):
         assert isinstance(acc_resp.json(), list)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. OPERATIONAL RUNS TELEMETRY
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_operational_runs(transport):
@@ -223,9 +215,7 @@ async def test_operational_runs(transport):
         assert detail_resp.status_code == 404
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. CLIENT WORKSPACES & TOOLS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_client_workspaces_and_tools(transport):
@@ -244,9 +234,7 @@ async def test_client_workspaces_and_tools(transport):
         assert "workflow_name" in trig_info_resp.json()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. ESCALATIONS, NOTIFICATIONS & COPILOT
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_hitl_notifications_and_copilot(transport):

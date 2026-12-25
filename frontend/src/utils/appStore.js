@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 
-// ── Streaming / Live Output Store ─────────────────────────────────────────────
+// Streaming / Live Output Store
 // High-frequency WS data lives here to avoid re-rendering the whole tree
 export const useStreamingStore = create(
   subscribeWithSelector((set, get) => ({
@@ -53,7 +53,7 @@ export const useStreamingStore = create(
   }))
 )
 
-// ── Badge / Notification Store ─────────────────────────────────────────────────
+// Badge / Notification Store
 export const useBadgeStore = create((set) => ({
   escalations: 0,
   a2a:         0,
@@ -73,7 +73,7 @@ export const useBadgeStore = create((set) => ({
   totalActions: () => 0, // selector – computed outside
 }))
 
-// ── UI / Navigation Store ──────────────────────────────────────────────────────
+// UI / Navigation Store
 export const useUIStore = create((set) => ({
   mobileMenuOpen:    false,
   notificationPanel: false,
@@ -94,7 +94,7 @@ export const useUIStore = create((set) => ({
   })),
 }))
 
-// ── Workflow Builder Canvas Store ──────────────────────────────────────────────
+// Workflow Builder Canvas Store
 export const useBuilderStore = create((set) => ({
   selectedNode:  null,
   selectedEdge:  null,

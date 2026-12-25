@@ -42,9 +42,7 @@ from core.security_firewall import AgentSecurityFirewall, SecurityViolationError
 
 log = structlog.get_logger()
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Budget Governor — Tier Downgrade Maps
-# ─────────────────────────────────────────────────────────────────────────────
 
 # Maps optimization_level → {agent → forced_tier}
 # None means "use the default from llm_config.json"
@@ -185,9 +183,7 @@ class LLMRouter:
 
         log.info("LLMRouter initialized", models=list(self._task_models.keys()))
 
-    # ─────────────────────────────────────────────────────────────────────────
     # Budget Governor Control
-    # ─────────────────────────────────────────────────────────────────────────
 
     def set_budget_config(self, budget_settings: dict, tenant_id: str = "") -> None:
         """Called by orchestrator with tenant's budget_settings before each run."""
@@ -211,9 +207,7 @@ class LLMRouter:
     def set_workflow_logger(self, logger) -> None:
         """Attach a WorkflowSystemLogger for per-run feature tracking."""
         self._workflow_logger = logger
-    # ─────────────────────────────────────────────────────────────────────────
     # Main Call API
-    # ─────────────────────────────────────────────────────────────────────────
 
     async def call(
         self,
@@ -245,7 +239,7 @@ class LLMRouter:
         ):
             raise ValueError("INPUT_CONTEXT_MISSING: at least one non-empty user message is required")
 
-        # ── AI Agent Security Firewall Check ──────────────────────────────
+        # AI Agent Security Firewall Check
         AgentSecurityFirewall.assert_safe(lm_messages, agent_name=agent_name)
 
         # Fast mock mode check for testing/offline execution
@@ -254,7 +248,7 @@ class LLMRouter:
                 agent_name, lm_messages, tools, model, tier, int(time.time() * 1000), str(uuid.uuid4())
             )
 
-        # ── Cache check (Level >= 1) ──────────────────────────────────────
+        # Cache check (Level >= 1)
         if self._optimization_level >= 1 and self._redis and not tools:
             cache_key = self._build_cache_key(agent_name, lm_messages)
             cached = await self._get_cached_response(cache_key)
@@ -275,7 +269,7 @@ class LLMRouter:
                 )
                 return cached, fake_call
             
-        # ── Pre-flight token count (prevent 400 errors from oversized prompts) ──
+        # Pre-flight token count (prevent 400 errors from oversized prompts)
         if _TIKTOKEN_AVAILABLE:
             try:
                 enc = tiktoken.get_encoding("cl100k_base")
@@ -308,7 +302,7 @@ class LLMRouter:
             except Exception as e:
                 log.debug("Tiktoken pre-flight failed (non-fatal)", error=str(e))
 
-        # ── Try models in fallback chain ──────────────────────────────────
+        # Try models in fallback chain
         fallback_models = self._get_fallback_chain(model, tier)
         attempts: list[dict] = []
         for attempt, attempt_model in enumerate(fallback_models):
@@ -331,7 +325,7 @@ class LLMRouter:
                     kwargs["tools"] = tools
                     kwargs["tool_choice"] = "auto"
 
-                # ── Streaming path — only when callback provided and no tools ─
+                # Streaming path — only when callback provided and no tools
                 use_streaming = (streaming_callback is not None) and (not tools)
     
                 if use_streaming:
@@ -439,7 +433,7 @@ class LLMRouter:
                 if self._optimization_level >= 0:
                     lm_messages = self._inject_anthropic_cache_control(lm_messages, attempt_model)
     
-                # ── Non-streaming path (existing, unchanged) ──────────────────
+                # Non-streaming path (existing, unchanged)
                 response = await acompletion(**kwargs)
 
                 usage = response.usage
@@ -481,7 +475,7 @@ class LLMRouter:
     
                 text = response.choices[0].message.content or ""
 
-                # ── Handle structured tool calls (LiteLLM native format) ──────────
+                # Handle structured tool calls (LiteLLM native format)
                 # When a model uses native tool calling, results are in message.tool_calls
                 # NOT in message.content. This is the critical fix.
                 raw_tool_calls = getattr(response.choices[0].message, 'tool_calls', None)
@@ -510,13 +504,13 @@ class LLMRouter:
                         text = json.dumps({"tool_calls": tc_list, "content": text or ""})
                         log.debug("Structured tool calls extracted", count=len(tc_list),
                                 agent=agent_name, tools=[t["name"] for t in tc_list])
-                # ── END structured tool call handling ─────────────────────────────
+                # END structured tool call handling
 
                 # Cache the response if caching enabled
                 if self._optimization_level >= 1 and self._redis and not tools:
                     await self._set_cached_response(cache_key, text)
 
-                # ── Just-in-Time Accuracy: auto-retry with heavy if low confidence ──
+                # Just-in-Time Accuracy: auto-retry with heavy if low confidence
                 if (self._optimization_level >= 2
                         and self._budget_config.get("auto_retry_on_low_confidence", True)):
                     confidence = self._extract_confidence(text)
@@ -886,9 +880,7 @@ class LLMRouter:
         self._record_call(call)
         return content, call
 
-    # ─────────────────────────────────────────────────────────────────────────
     # Summarization Bridge (Level >= 2)
-    # ─────────────────────────────────────────────────────────────────────────
     
     async def _compress_tool_results(self, tool_results_text: str) -> str:
         """
@@ -933,7 +925,7 @@ class LLMRouter:
         err_str = str(error).lower()
         err_type = type(error).__name__
 
-        # ── Rate limit / quota ──────────────────────────────────────────────
+        # Rate limit / quota
         if any(kw in err_str for kw in ("rate limit", "ratelimit", "429", "quota", "too many requests", "tpm", "rpm")):
             return {
                 "error_type": "rate_limit",
@@ -941,7 +933,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Model not found / unavailable ───────────────────────────────────
+        # Model not found / unavailable
         if any(kw in err_str for kw in ("model not found", "model not available", "does not exist", "model_not_found", "not_found", "404")) or ("model" in err_str and "not found" in err_str):
             return {
                 "error_type": "model_unavailable",
@@ -949,7 +941,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Authentication / invalid key ────────────────────────────────────
+        # Authentication / invalid key
         if any(kw in err_str for kw in ("auth", "invalid key", "invalid api key", "unauthorized", "401", "api_key", "invalid_request_error")):
             return {
                 "error_type": "invalid_api_key",
@@ -957,7 +949,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Timeout ─────────────────────────────────────────────────────────
+        # Timeout
         if any(kw in err_str for kw in ("timeout", "timed out", "deadline exceeded", "context deadline")):
             return {
                 "error_type": "timeout",
@@ -965,7 +957,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Overloaded / 503 ────────────────────────────────────────────────
+        # Overloaded / 503
         if any(kw in err_str for kw in ("overloaded", "503", "service unavailable", "server is overloaded")):
             return {
                 "error_type": "provider_overloaded",
@@ -973,7 +965,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Content policy / safety ─────────────────────────────────────────
+        # Content policy / safety
         if any(kw in err_str for kw in ("content_policy", "safety", "blocked", "content filter", "nsfw")):
             return {
                 "error_type": "content_policy",
@@ -981,7 +973,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Context length ──────────────────────────────────────────────────
+        # Context length
         if any(kw in err_str for kw in ("context length", "context_length", "max_tokens", "token limit", "too long")):
             return {
                 "error_type": "context_length_exceeded",
@@ -989,7 +981,7 @@ class LLMRouter:
                 "provider": _extract_provider(err_str),
                 "safe_detail": str(error)[:300],
             }
-        # ── Generic LLM / provider error ────────────────────────────────────
+        # Generic LLM / provider error
         return {
             "error_type": "provider_error",
             "error_message": "LLM provider error",
@@ -1108,7 +1100,7 @@ class LLMRouter:
         )
         return result
 
-    # ── Map-Reduce internals ──────────────────────────────────────────────────
+    # Map-Reduce internals
 
     async def _map_reduce_summarize(
         self,
@@ -1125,7 +1117,7 @@ class LLMRouter:
         if len(text) <= TARGET_SIZE or depth >= max_depth:
             return await self._summarize_chunk(text, context_hint, is_final=(depth > 0))
 
-        # ── MAP: JSON-aware chunk splitting ──────────────────────────────────
+        # MAP: JSON-aware chunk splitting
         try:
             data = json.loads(text)
             chunks = self._chunk_json_data(data, max_chars_per_chunk=CHUNK_SIZE)
@@ -1155,7 +1147,7 @@ class LLMRouter:
 
         combined = "\n\n--- CHUNK BOUNDARY ---\n\n".join(summaries)
 
-        # ── REDUCE: recurse if still oversized ───────────────────────────────
+        # REDUCE: recurse if still oversized
         if len(combined) > TARGET_SIZE:
             log.debug("Map-Reduce REDUCE recursion", depth=depth + 1)
             return await self._map_reduce_summarize(
@@ -1362,9 +1354,7 @@ class LLMRouter:
             # Fallback: truncate from END (safer than start — summary is usually at the beginning)
             return reasoning_chain[:max_chars] + "... [truncated - beginning preserved]"
 
-    # ─────────────────────────────────────────────────────────────────────────
     # Stats + Reporting
-    # ─────────────────────────────────────────────────────────────────────────
 
     def get_live_stats(self) -> dict:
         total_in = sum((c.tokens_in or 0) for c in self._calls)
@@ -1430,9 +1420,7 @@ class LLMRouter:
         }
         return savings_map.get(level, savings_map[1])
 
-    # ─────────────────────────────────────────────────────────────────────────
     # Private Helpers
-    # ─────────────────────────────────────────────────────────────────────────
 
     def _resolve_model_with_budget(
         self,

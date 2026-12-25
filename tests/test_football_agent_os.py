@@ -31,9 +31,7 @@ def anyio_backend():
     return "asyncio"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. Matching Engine Unit Tests (Hard Blockers + Weighted Scoring)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_matching_eligible_candidate():
@@ -216,9 +214,7 @@ def test_component_scores_explainability():
         assert len(v["explanation"]) > 10
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. DAG & Configuration Static Validation Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_football_dag_validation():
     """The football_agent_os DAG must pass static analysis with ZERO errors."""
@@ -248,9 +244,7 @@ def test_football_config_template_valid():
     assert "football_agent_os" in cfg["active_workflows"]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. Verification & Prosecutor-Judge Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_placeholder_text_fails_verification_logic():
     """Drafts containing placeholder text like [Director Name] or [Fee] must fail verification."""
@@ -279,9 +273,7 @@ def test_hallucinated_metrics_fail_verification():
     assert len(mismatches) == 3
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. Human-in-the-Loop (HITL) Action Center Approval Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_execution_creates_approval_item_and_stops():
     """Execution must create an approval_items payload with review_type football_pitch_signoff and 0 external sends."""
@@ -328,9 +320,7 @@ def test_approval_acceptance_permits_configured_action_only():
     assert dispatched_actions == ["whatsapp_director_pitch"]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. Relationship Memory & Deduplication Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_duplicate_contacts_do_not_duplicate_relationships():
     """Deterministic contact resolution ensures existing contacts are reused rather than duplicated."""
@@ -352,9 +342,7 @@ def test_duplicate_contacts_do_not_duplicate_relationships():
     assert contact_id == "c_teddy_01"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. End-to-End Complete Scenario Simulation
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_end_to_end_football_opportunity_pipeline():

@@ -11,7 +11,7 @@ import { useAuth } from '../../contexts/AuthContext'
 const ENGINE_CARDS = [
   {
     id: 'llm',
-    icon: <img src="/robot.png" alt="Bot" className="w-6 h-6 object-contain" />,
+    icon: <img src="/assets/tools/robot.png" alt="Bot" className="w-6 h-6 object-contain" />,
     bg: 'bg-purple-50',
     title: 'LLM Agent',
     desc: 'Language model agents for reasoning, summarization, recommendation, and conversation.',

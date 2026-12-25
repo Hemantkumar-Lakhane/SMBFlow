@@ -11,7 +11,7 @@ import {
 import { fmtCost } from '../../utils/helpers'
 import { getDisplayName } from '../../utils/workflowDisplayNames'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 const INDUSTRY_LABELS = {
   saas:        'SaaS / Growth',
   healthcare:  'Healthcare',
@@ -39,7 +39,7 @@ function fmtTokens(n) {
   return n.toString()
 }
 
-// ── Stat card ─────────────────────────────────────────────────────────────────
+// Stat card
 function StatCard({ label, value, icon: Icon, accent = 'blue', note }) {
   const accents = {
     blue:   'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400',
@@ -61,7 +61,7 @@ function StatCard({ label, value, icon: Icon, accent = 'blue', note }) {
   )
 }
 
-// ── Workflow usage row ────────────────────────────────────────────────────────
+// Workflow usage row
 function WorkflowRow({ wf, rank }) {
   const [expanded, setExpanded] = useState(false)
   const hasDetails = wf.tokens_in > 0 || wf.tokens_out > 0
@@ -116,7 +116,7 @@ function WorkflowRow({ wf, rank }) {
   )
 }
 
-// ── Budget settings section (preserved from original) ─────────────────────────
+// Budget settings section (preserved from original)
 function BudgetSettings({ tenantId, api }) {
   const [settings, setSettings] = useState(null)
   const [loading,  setLoading]  = useState(true)
@@ -209,7 +209,7 @@ function BudgetSettings({ tenantId, api }) {
   )
 }
 
-// ── Main ──────────────────────────────────────────────────────────────────────
+// Main
 export default function BudgetPage() {
   const { user, api } = useAuth()
   const tenantId = user?.tenant_id

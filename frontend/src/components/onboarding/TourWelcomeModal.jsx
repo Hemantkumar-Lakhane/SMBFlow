@@ -82,7 +82,7 @@ export function TourWelcomeModal() {
                 </div>
 
                 <div className="w-16 h-16 rounded-2xl bg-[#faf8f5] dark:bg-[#182234] border border-[#e6dfd5] dark:border-amber-500/30 p-2.5 shadow-sm flex items-center justify-center mb-4">
-                  <img src="/robot.png" alt="Isolate Assistant" className="w-full h-full object-contain" />
+                  <img src="/assets/tools/robot.png" alt="Isolate Assistant" className="w-full h-full object-contain" />
                 </div>
 
                 <h2
@@ -122,7 +122,7 @@ export function TourWelcomeModal() {
               <div className="flex flex-col items-center text-center">
                 <div className="relative mb-4">
                   <div className="w-16 h-16 rounded-2xl bg-[#faf8f5] dark:bg-[#182234] border border-[#e6dfd5] dark:border-[#233048] p-2.5 shadow-sm flex items-center justify-center">
-                    <img src="/robot.png" alt="Isolate Assistant" className="w-full h-full object-contain" />
+                    <img src="/assets/tools/robot.png" alt="Isolate Assistant" className="w-full h-full object-contain" />
                   </div>
                   <span className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md border-2 border-white dark:border-[#121826]">
                     <CheckCircle2 className="w-4 h-4" />

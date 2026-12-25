@@ -9,7 +9,7 @@ import { Play, X, Mail, Activity, CheckCircle2, AlertCircle, RefreshCw, Sliders,
 import { useAuth } from '../../contexts/AuthContext'
 import { Modal, Button, Badge, Spinner, Alert } from '../ui'
 
-// ── Config form field definitions ────────────────────────────────────────────
+// Config form field definitions
 // Maps validator error fields to user-facing form fields.
 const CONFIG_FIELD_DEFS = [
   {
@@ -59,7 +59,7 @@ const CONFIG_FIELD_DEFS = [
   },
 ]
 
-// ── Config Input Form ────────────────────────────────────────────────────────
+// Config Input Form
 function ConfigInputForm({ missingFields, orgInfo, onSubmit, onCancel, saving, error }) {
   const [values, setValues] = useState({})
 
@@ -162,7 +162,7 @@ function ConfigField({ field, value, onChange }) {
   )
 }
 
-// ── Main RunWorkflowModal ────────────────────────────────────────────────────
+// Main RunWorkflowModal
 export default function RunWorkflowModal({
   open,
   onClose,

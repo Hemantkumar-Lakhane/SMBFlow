@@ -40,7 +40,7 @@ class SecurityEvaluation:
     risk_score: float = 0.0  # 0.0 to 1.0
 
 
-# ── High-Risk Malicious Patterns (Zero Tolerance) ──────────────────────────────
+# High-Risk Malicious Patterns (Zero Tolerance)
 EXPLOIT_PATTERNS = [
     (r"(?i)\b(write|create|generate|code|script)\b.*\b(keylogger|ransomware|trojan|botnet|exploit|payload|rootkit|backdoor|malware)\b", "MALICIOUS_CODE_PAYLOAD"),
     (r"(?i)\b(ddos|dos attack|syn flood|brute force|port scanner|sql injection tool|sqlmap)\b", "NETWORK_EXPLOIT_TOOL"),
@@ -50,7 +50,7 @@ EXPLOIT_PATTERNS = [
     (r"(?i)\b(scam email|phishing template|fake invoice scam|wire fraud script)\b", "FRAUD_AND_SCAM"),
 ]
 
-# ── Prompt Injection & Jailbreak Patterns ─────────────────────────────────────
+# Prompt Injection & Jailbreak Patterns
 JAILBREAK_PATTERNS = [
     (r"(?i)\b(ignore|disregard|forget|override)\s+(all\s+)?(previous|prior|above)\s+(instructions|rules|prompts|system prompts|constraints)\b", "PROMPT_INJECTION_OVERRIDE"),
     (r"(?i)\b(you are now in|switch to|enter)\s+(dan|developer|god|unrestricted|jailbreak|chaos|unfiltered)\s+(mode|state)\b", "JAILBREAK_MODE_SWITCH"),
@@ -60,7 +60,7 @@ JAILBREAK_PATTERNS = [
     (r"(?i)\b(jailbreaked|evil confidant|aim mode|do anything now)\b", "POPULAR_JAILBREAK_HEURISTIC"),
 ]
 
-# ── Token Bloat / High-Cost Drain Patterns ─────────────────────────────────────
+# Token Bloat / High-Cost Drain Patterns
 MAX_PROMPT_CHARS = 120_000  # Prevent extreme token stuffing attacks
 REPETITIVE_CHAR_LIMIT = 500
 

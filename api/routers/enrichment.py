@@ -33,7 +33,7 @@ log = structlog.get_logger("enrichment")
 router = APIRouter(prefix="/api/v1/enrichment", tags=["Company Enrichment"])
 
 
-# ── SCHEMAS ───────────────────────────────────────────────────────────────────
+# SCHEMAS
 
 class EnrichCompanyRequest(BaseModel):
     url: str = Field(..., description="Company website URL or domain (e.g. 'stripe.com' or 'https://supabase.com')")
@@ -54,7 +54,7 @@ class EnrichCompanyResponse(BaseModel):
     source: str = "web_metadata"
 
 
-# ── INDUSTRY TAXONOMY MAPPING ────────────────────────────────────────────────
+# INDUSTRY TAXONOMY MAPPING
 
 INDUSTRY_TAXONOMY = {
     "finance": {
@@ -129,7 +129,7 @@ INDUSTRY_TAXONOMY = {
 }
 
 
-# ── SSRF DEFENSE & DOMAIN VALIDATION ──────────────────────────────────────────
+# SSRF DEFENSE & DOMAIN VALIDATION
 
 def is_safe_public_url(url: str) -> Tuple[bool, Optional[str], Optional[str]]:
     """Validate that URL is safe, public, and not an internal network probe."""
@@ -172,7 +172,7 @@ def is_safe_public_url(url: str) -> Tuple[bool, Optional[str], Optional[str]]:
         return False, None, str(e)
 
 
-# ── CLEANERS & PARSERS ────────────────────────────────────────────────────────
+# CLEANERS & PARSERS
 
 def extract_clean_domain(url: str) -> str:
     """Extract clean domain name without protocols or subpaths."""
@@ -241,7 +241,7 @@ def estimate_company_size(text: str) -> str:
     return "11-50"
 
 
-# ── CORE EXTRACTION FUNCTION ──────────────────────────────────────────────────
+# CORE EXTRACTION FUNCTION
 
 async def extract_company_profile_from_url(raw_input_url: str) -> EnrichCompanyResponse:
     """Safely fetch and analyze company web profile with timeout and fallbacks."""
@@ -487,7 +487,7 @@ async def index_company_website(org_id: str, website_url: str) -> dict[str, Any]
         await db.close()
 
 
-# ── ROUTE HANDLERS ────────────────────────────────────────────────────────────
+# ROUTE HANDLERS
 
 @router.post("/company", response_model=EnrichCompanyResponse)
 async def enrich_company_details(req: EnrichCompanyRequest):

@@ -52,9 +52,7 @@ from db.models.core import (
 log = structlog.get_logger()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tenants
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def create_tenant(
     db: AsyncSession,
@@ -128,9 +126,7 @@ async def update_tenant_config(
     return await get_tenant(db, tenant_id)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Users
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_user_by_email(db: AsyncSession, email: str) -> Optional[User]:
     result = await db.execute(select(User).where(User.email == email))
@@ -210,12 +206,10 @@ async def update_user_password(db: AsyncSession, user_id: str, password_hash: st
     await db.commit()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Password Reset Tokens
 #
 # Security: callers store only a SHA-256 hash of the raw token. These helpers
 # never receive, return, or log the raw token — they operate on the hash.
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def create_password_reset_token(
     db: AsyncSession,
@@ -273,9 +267,7 @@ async def invalidate_user_reset_tokens(db: AsyncSession, user_id: str) -> None:
     await db.commit()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Workflow Instances
-# ─────────────────────────────────────────────────────────────────────────────
 
 _AUTONOMOUS_SOURCES = {"system", "webhook", "event_detector", "startup_demo", "scheduled", "cron"}
 _QA_SOURCES = {"qa", "qa_test", "admin_qa", "workflow_test", "test_run"}
@@ -926,9 +918,7 @@ def workflow_to_dict(inst: WorkflowInstance) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Escalations
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_escalation(db: AsyncSession, esc_id: str) -> Optional[Escalation]:
     result = await db.execute(select(Escalation).where(Escalation.id == esc_id))
@@ -968,9 +958,7 @@ def escalation_to_dict(e: Escalation) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # A2A Requests
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_a2a_request(db: AsyncSession, a2a_id: str) -> Optional[A2ARequest]:
     result = await db.execute(select(A2ARequest).where(A2ARequest.id == a2a_id))
@@ -1004,9 +992,7 @@ def a2a_to_dict(a: A2ARequest) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Credentials
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def create_credential(
     db: AsyncSession,
@@ -1052,9 +1038,7 @@ async def delete_credential(db: AsyncSession, cred_id: str) -> None:
     await db.commit()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Custom Tools
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def create_custom_tool(db: AsyncSession, data: dict) -> CustomTool:
     tool = CustomTool(id=uuid.uuid4(), **data)
@@ -1101,9 +1085,7 @@ def custom_tool_to_dict(t: CustomTool) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Budget Settings
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_budget_settings(db: AsyncSession, tenant_id: str) -> Optional[dict]:
     result = await db.execute(
@@ -1144,9 +1126,7 @@ async def upsert_budget_settings(db: AsyncSession, tenant_id: str, data: dict) -
     return await get_budget_settings(db, tenant_id)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # System Events
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def log_event(
     db: AsyncSession,
@@ -1187,9 +1167,7 @@ async def list_events(db: AsyncSession, limit: int = 100) -> list[dict]:
     ]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Analytics helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_fleet_analytics(db: AsyncSession) -> dict:
     result = await db.execute(
@@ -1219,9 +1197,7 @@ async def get_fleet_analytics(db: AsyncSession) -> dict:
         "by_tenant": by_tenant,
     }
     
-# ─────────────────────────────────────────────────────────────────────────────
 # Email Queue
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def list_email_queue(
     db: AsyncSession,
@@ -1279,9 +1255,7 @@ def email_queue_to_dict(item) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Pattern Memory (tenant-facing CRUD)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def list_patterns(
     db: AsyncSession,
@@ -1323,11 +1297,11 @@ async def get_dashboard_data(db: AsyncSession, tenant_id: str) -> dict:
     seven_days_ago = today - timedelta(days=6)
 
     # 1. Active Runs — count everything currently in-flight (non-terminal), not just
-    #    status=='running'. Runs are short-lived background tasks that finish in seconds,
-    #    so 'running' alone reads ~0 at any given 5s poll; work parked in escalated /
-    #    pending_a2a / paused is still active from the operator's view and must show up.
-    #    Include the enum-repr forms ('WorkflowStatus.*') defensively — some rows were
-    #    historically written as the repr rather than the value.
+    # status=='running'. Runs are short-lived background tasks that finish in seconds,
+    # so 'running' alone reads ~0 at any given 5s poll; work parked in escalated /
+    # pending_a2a / paused is still active from the operator's view and must show up.
+    # Include the enum-repr forms ('WorkflowStatus.*') defensively — some rows were
+    # historically written as the repr rather than the value.
     INFLIGHT_STATES = [
         'pending', 'running', 'paused', 'escalated', 'pending_a2a',
         'WorkflowStatus.PENDING', 'WorkflowStatus.RUNNING', 'WorkflowStatus.PAUSED',
@@ -1345,10 +1319,10 @@ async def get_dashboard_data(db: AsyncSession, tenant_id: str) -> dict:
     awaiting_count = (active_count or 0) - (running_count or 0)
 
     # 2. Pending Approvals — union of every human-action queue so this KPI matches the
-    #    Action Center exactly: Escalations, A2A permission requests, AND ApprovalItems
-    #    (the draft-approval queue the email/HITL workflows write to). ApprovalItem is
-    #    scoped by organization_id, which is the same physical column as
-    #    WorkflowInstance.tenant_id, so the same tenant_id value applies.
+    # Action Center exactly: Escalations, A2A permission requests, AND ApprovalItems
+    # (the draft-approval queue the email/HITL workflows write to). ApprovalItem is
+    # scoped by organization_id, which is the same physical column as
+    # WorkflowInstance.tenant_id, so the same tenant_id value applies.
     pending_esc_res = await db.execute(
         select(func.count(Escalation.id)).where(
             and_(Escalation.tenant_id == tenant_id, Escalation.status == 'pending')
@@ -1445,9 +1419,9 @@ async def get_dashboard_data(db: AsyncSession, tenant_id: str) -> dict:
         })
 
     # 5. Workflow Performance — rank by *total* runs across every status so the most-run
-    #    workflow appears first (previously ranked by completed+failed only, which hid
-    #    workflows whose runs are all still escalated/in-flight and pushed active ones down).
-    #    success_rate stays completion-quality among *finished* runs.
+    # workflow appears first (previously ranked by completed+failed only, which hid
+    # workflows whose runs are all still escalated/in-flight and pushed active ones down).
+    # success_rate stays completion-quality among *finished* runs.
     COMPLETED_STATES = ['completed', 'WorkflowStatus.COMPLETED']
     FAILED_STATES = ['failed', 'stopped', 'WorkflowStatus.FAILED', 'WorkflowStatus.STOPPED']
     perf_res = await db.execute(
@@ -1540,9 +1514,7 @@ async def get_dashboard_data(db: AsyncSession, tenant_id: str) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Organization & User Auto-Provisioning (Supabase Managed PostgreSQL)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def ensure_user_organization_provisioned(
     db: AsyncSession,
@@ -1693,9 +1665,7 @@ async def ensure_user_organization_provisioned(
     return org_user, org
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Organizations (new auth-layer table — distinct from legacy tenants table)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_organization_by_id(
     db: AsyncSession, org_id: str
@@ -1825,9 +1795,7 @@ async def resolve_tenant_config_bridge(
     return str(org.id), synthesized_config
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Workflow Definitions (organization-scoped, separate from filesystem DAGs)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def list_workflow_definitions(
     db: AsyncSession,
@@ -1892,9 +1860,7 @@ async def create_workflow_definition(
     return wf
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Approval Items & Processed Email Events (HITL & Idempotency)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def create_approval_item(
     db: AsyncSession,
@@ -2271,7 +2237,7 @@ from db.models.core import (
     ApprovalItem,
 )
 
-# ─── Workflow Catalog ─────────────────────────────────────────────────────────
+# Workflow Catalog
 
 async def list_workflow_catalog(
     db: AsyncSession,
@@ -2430,7 +2396,7 @@ def workflow_catalog_to_dict(w: WorkflowCatalog) -> dict:
         "input_schema":           meta.get("input_schema", {}),
         "output_schema":          meta.get("output_schema", {}),
         "execution_handler":      meta.get("execution_handler"),
-        # ── Industry applicability (Migration 004) ────────────────────────
+        # Industry applicability (Migration 004)
         "scope":                  getattr(w, "scope", "GLOBAL") or "GLOBAL",
         "industry":               getattr(w, "industry", None),
         "created_at":             w.created_at.isoformat() if w.created_at else None,
@@ -2438,7 +2404,7 @@ def workflow_catalog_to_dict(w: WorkflowCatalog) -> dict:
     }
 
 
-# ─── Billing Plans ────────────────────────────────────────────────────────────
+# Billing Plans
 
 async def list_billing_plans(db: AsyncSession, *, include_archived: bool = False) -> list[BillingPlan]:
     stmt = select(BillingPlan).order_by(BillingPlan.sort_order, BillingPlan.name)
@@ -2533,7 +2499,7 @@ def billing_plan_to_dict(p: BillingPlan) -> dict:
     }
 
 
-# ─── Plan Workflow Entitlements ───────────────────────────────────────────────
+# Plan Workflow Entitlements
 
 async def get_plan_entitlements(db: AsyncSession, plan_id: str) -> list[str]:
     """Return list of workflow_ids entitled to this plan."""
@@ -2566,7 +2532,7 @@ async def set_plan_entitlements(db: AsyncSession, plan_id: str, workflow_ids: li
     await db.commit()
 
 
-# ─── Organization Subscriptions ───────────────────────────────────────────────
+# Organization Subscriptions
 
 async def get_org_subscription(db: AsyncSession, organization_id: str) -> Optional[OrganizationSubscription]:
     try:
@@ -2707,7 +2673,7 @@ def org_subscription_to_dict(s: OrganizationSubscription, plan: Optional[Billing
     }
 
 
-# ─── Organization Workflow Assignments ────────────────────────────────────────
+# Organization Workflow Assignments
 
 async def get_org_workflow_assignments(db: AsyncSession, organization_id: str) -> list[OrganizationWorkflowAssignment]:
     try:
@@ -3015,7 +2981,7 @@ def workflow_assignment_to_dict(a: OrganizationWorkflowAssignment,
     }
 
 
-# ─── Industry auto-assignment ─────────────────────────────────────────────────
+# Industry auto-assignment
 
 # Maps org.industry → which workflow catalog categories that org should see.
 # "general" categories are visible to all industries.
@@ -3152,7 +3118,7 @@ async def auto_assign_industry_workflows(
     return assigned_count
 
 
-# ─── Usage Records ────────────────────────────────────────────────────────────
+# Usage Records
 
 async def record_usage(db: AsyncSession, organization_id: str, usage_type: str,
                         workflow_key: str = None, workflow_instance_id: str = None,
@@ -3427,7 +3393,7 @@ def usage_record_to_dict(r: UsageRecord) -> dict:
     }
 
 
-# ─── Invoices ─────────────────────────────────────────────────────────────────
+# Invoices
 
 async def list_invoices(db: AsyncSession, organization_id: str = None,
                          limit: int = 100) -> list[Invoice]:
@@ -3459,7 +3425,7 @@ def invoice_to_dict(inv: Invoice, org_name: str = None) -> dict:
     }
 
 
-# ─── Audit Events ─────────────────────────────────────────────────────────────
+# Audit Events
 
 async def create_audit_event(db: AsyncSession, actor_id: str, action: str,
                               entity_type: str, entity_id: str = None,
@@ -3512,7 +3478,7 @@ def audit_event_to_dict(e: AuditEvent) -> dict:
     }
 
 
-# ─── Platform Settings ────────────────────────────────────────────────────────
+# Platform Settings
 
 async def get_platform_setting(db: AsyncSession, key: str) -> Optional[Any]:
     result = await db.execute(select(PlatformSetting).where(PlatformSetting.key == key))
@@ -3541,7 +3507,7 @@ async def get_all_platform_settings(db: AsyncSession) -> dict:
     return {r.key: r.value for r in rows}
 
 
-# ─── Admin Dashboard Aggregates ───────────────────────────────────────────────
+# Admin Dashboard Aggregates
 
 async def get_admin_platform_metrics(db: AsyncSession, include_test_fixtures: bool = False) -> dict:
     """
@@ -3822,9 +3788,7 @@ async def list_organizations_with_details(db: AsyncSession, include_test_fixture
     return result
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Workflow QA, Test Runs, Defects & Release Approvals
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def create_workflow_test_run(db: AsyncSession, data: dict) -> WorkflowTestRun:
     """Persist a new QA test run record."""
@@ -4128,9 +4092,7 @@ async def get_qa_dashboard_metrics(db: AsyncSession) -> dict:
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Automated Execution Reporting (AER) — Phase 2 Data Access Helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 def resolve_verified_report_recipient(
     current_user: Any = None,

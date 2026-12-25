@@ -26,9 +26,7 @@ log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/workflows", tags=["Industry Workflows"])
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. FOOTBALL AGENT AI OPERATING SYSTEM
-# ─────────────────────────────────────────────────────────────────────────────
 
 class FootballAgentRequest(BaseModel):
     playerName: str = Field(..., description="Player full name, age, and current club")
@@ -169,9 +167,7 @@ Fits the high-tempo transition requirements of Tier 1 Asian & European leagues. 
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. LAWYER - PERSONAL INJURY WORKFLOWS & SETTLEMENT SUITE
-# ─────────────────────────────────────────────────────────────────────────────
 
 class LegalInjuryRequest(BaseModel):
     clientName: str = Field(..., description="Client name & incident date")
@@ -305,9 +301,7 @@ In light of clear liability and documented permanent impairment, Claimant formal
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. MEETING INTELLIGENCE & CALL RECORDING AUTOMATION (GMAIL + TRANSCRIPT)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class MeetingIntelligenceRequest(BaseModel):
     meetingTitle: str = Field(..., description="Title or subject of recorded meeting")

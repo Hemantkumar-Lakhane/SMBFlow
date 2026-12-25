@@ -113,7 +113,7 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
     # Industry must be initialized before any validation checks
     industry = config.get("industry", "").lower()
 
-    # ── 1. Template placeholder check ────────────────────────────────────
+    # 1. Template placeholder check
     placeholder_fields = _find_placeholder_fields(config)
     if placeholder_fields:
         # Split by placeholder type for a more actionable error message
@@ -139,7 +139,7 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
                 f"Store credentials via POST /api/v1/credentials and use the returned credential_id.",
             )
 
-    # ── 2. Required top-level fields ──────────────────────────────────────
+    # 2. Required top-level fields
     REQUIRED_FIELDS = {
         "client_name": "Company name",
         "industry": "Industry vertical",
@@ -151,7 +151,7 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
         if not config.get(key):
             result.add_error(key, f"Required field '{label}' ({key}) is missing or empty.")
 
-    # ── 3. Business rules validation ──────────────────────────────────────
+    # 3. Business rules validation
     br = config.get("business_rules") or {}
 
     confidence_threshold = br.get("confidence_threshold")
@@ -193,7 +193,7 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
         except (TypeError, ValueError):
             result.add_error("business_rules.escalation.sla_hours", "sla_hours must be a number")
 
-    # ── 4. Active workflows must have DAG files ───────────────────────────
+    # 4. Active workflows must have DAG files
     active_workflows = config.get("active_workflows", [])
     if not active_workflows:
         result.add_warning("active_workflows", "No active workflows configured. Nothing will run.")
@@ -208,14 +208,14 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
                     wf,
                 )
 
-    # ── 5. Tone profile completeness ─────────────────────────────────────
+    # 5. Tone profile completeness
     tone = config.get("tone_profile") or {}
     if not tone.get("brand_voice"):
         result.add_warning("tone_profile.brand_voice", "No brand_voice defined — Drafting Agent will use generic tone.")
     if not tone.get("sign_off_name"):
         result.add_warning("tone_profile.sign_off_name", "No sign_off_name — emails will have no sender name.")
 
-    # ── 6. Action library must be non-empty ──────────────────────────────
+    # 6. Action library must be non-empty
     action_lib = config.get("action_library") or {}
     if isinstance(action_lib, dict) and len(action_lib) == 0:
         result.add_error("action_library", "Action library is empty — Reasoning Agent cannot recommend any actions.")
@@ -269,7 +269,7 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
                 "so the correct workflows and prompts are selected.",
             )
 
-    # ── 8. Integration credential placeholder check ───────────────────────
+    # 8. Integration credential placeholder check
     integrations = config.get("integrations") or {}
     for int_name, int_conf in integrations.items():
         if not isinstance(int_conf, dict):
@@ -281,7 +281,7 @@ def validate_tenant_config(config: dict, strict: bool = False) -> ConfigValidati
                 "It will fall back to local dev tools.",
             )
 
-    # ── 9. Client ID must be a real UUID (not placeholder) ───────────────
+    # 9. Client ID must be a real UUID (not placeholder)
     client_id = config.get("client_id", "")
     if "REPLACE" in str(client_id).upper() or not client_id:
         result.add_warning(

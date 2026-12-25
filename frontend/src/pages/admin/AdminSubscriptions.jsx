@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { EmptyState, Modal, Button, Select } from '../../components/ui'
 
-// ── Status metadata ───────────────────────────────────────────────────────────
+// Status metadata
 const STATUS_META = {
   active:        { label: 'Active',         cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20', icon: CheckCircle2 },
   trialing:      { label: 'Trial',          cls: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20',       icon: Clock },
@@ -40,7 +40,7 @@ function trialDaysLeft(trial_ends_at) {
   return Math.max(0, Math.ceil(diff / 86400000))
 }
 
-// ── Trial countdown pill ──────────────────────────────────────────────────────
+// Trial countdown pill
 function TrialCountdown({ sub }) {
   if (sub.effective_status === 'trial_expired') {
     return <span className="text-xs font-semibold text-rose-500">Expired {fmt(sub.trial_ends_at)}</span>
@@ -54,7 +54,7 @@ function TrialCountdown({ sub }) {
   )
 }
 
-// ── Edit subscription modal ───────────────────────────────────────────────────
+// Edit subscription modal
 function EditSubModal({ open, onClose, api, sub, plans, onDone }) {
   const [form, setForm] = useState({
     status: '', billing_cycle: '', plan_id: '', notes: '',
@@ -204,7 +204,7 @@ function EditSubModal({ open, onClose, api, sub, plans, onDone }) {
   )
 }
 
-// ── Main ──────────────────────────────────────────────────────────────────────
+// Main
 export default function AdminSubscriptions() {
   const { api } = useAuth()
   const navigate = useNavigate()

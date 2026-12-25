@@ -132,7 +132,7 @@ export default function EmailInboxTriageView({
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // ── Filtered Email Computation (Instant In-Memory Cache) ───────────────────
+  // Filtered Email Computation (Instant In-Memory Cache)
   const filteredEmails = useMemo(() => {
     return emails.filter((email) => {
       // 1. Time horizon / dateRange filtering from in-memory cache
@@ -187,7 +187,7 @@ export default function EmailInboxTriageView({
     })
   }
 
-  // ── Action Handlers ────────────────────────────────────────────────────────
+  // Action Handlers
   const handleArchive = async (email) => {
     if (!email) return
     const prevEmails = [...emails]

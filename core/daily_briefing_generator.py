@@ -53,9 +53,7 @@ from db.models.core import (
 log = structlog.get_logger()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 def _today_str() -> str:
     return date.today().isoformat()   # "YYYY-MM-DD"
@@ -65,9 +63,7 @@ def _idempotency_key(org_uuid: uuid.UUID, briefing_date: str) -> str:
     return f"{org_uuid}:{briefing_date}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Data aggregation helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def _gather_pending_commitments(
     db: AsyncSession,
@@ -430,9 +426,7 @@ async def _gather_research_highlights(
     return result[:5]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # LLM summary generator
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def _generate_summary_text(
     briefing_date: str,
@@ -530,9 +524,7 @@ async def _generate_summary_text(
     return _deterministic()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Main generator
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def generate_daily_briefing(
     db: AsyncSession,
@@ -574,7 +566,7 @@ async def generate_daily_briefing(
 
     ikey = _idempotency_key(org_uuid, briefing_date)
 
-    # ── Idempotency: find existing row ────────────────────────────────────────
+    # Idempotency: find existing row
     stmt = select(DailyBriefing).where(DailyBriefing.idempotency_key == ikey)
     res = await db.execute(stmt)
     existing = res.scalars().first()
@@ -606,7 +598,7 @@ async def generate_daily_briefing(
     try:
         log.info("Generating daily briefing", org=str(org_uuid), date=briefing_date, by=generated_by)
 
-        # ── Gather all data in parallel-style sequential calls ────────────────
+        # Gather all data in parallel-style sequential calls
         meetings_today = await _gather_meetings_today(db, org_uuid, briefing_date)
         upcoming_meetings = await _gather_upcoming_meetings(db, org_uuid, briefing_date)
         pending_commitments = await _gather_pending_commitments(db, org_uuid)
@@ -615,7 +607,7 @@ async def generate_daily_briefing(
         suggested_followups = await _gather_suggested_followups(db, org_uuid)
         research_highlights = await _gather_research_highlights(db, org_uuid)
 
-        # ── Assemble structured priorities ────────────────────────────────────
+        # Assemble structured priorities
         priorities = _assemble_priorities(
             meetings_today=meetings_today,
             pending_commitments=pending_commitments,
@@ -624,7 +616,7 @@ async def generate_daily_briefing(
             upcoming_meetings=upcoming_meetings,
         )
 
-        # ── LLM summary ───────────────────────────────────────────────────────
+        # LLM summary
         summary_text = await _generate_summary_text(
             briefing_date=briefing_date,
             meetings_today=meetings_today,

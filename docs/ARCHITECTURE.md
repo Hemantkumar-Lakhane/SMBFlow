@@ -1,4 +1,4 @@
-# SMBFlow — Architecture Specification
+# Isolate — Architecture Specification
 
 ## 1. High-Level Stack
 - **Frontend**: React 18 + Vite + TanStack React Query + Supabase JS Client (`@supabase/supabase-js`).

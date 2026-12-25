@@ -54,10 +54,8 @@ async def _load_prompt(prompt_file: str) -> str:
     return ""   # Fallback — agent will use inline template
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. RESEARCH AGENT
 # Pulls all relevant data from connected sources. Tool-heavy. Fast model.
-# ─────────────────────────────────────────────────────────────────────────────
 
 class ResearchAgent(BaseAgent):
     """
@@ -202,10 +200,8 @@ class ResearchAgent(BaseAgent):
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. REASONING AGENT
 # Core analysis. Scores, ranks, recommends. Heavy model.
-# ─────────────────────────────────────────────────────────────────────────────
 
 class ReasoningAgent(BaseAgent):
     """
@@ -251,7 +247,7 @@ class ReasoningAgent(BaseAgent):
             }
         )
 
-        # ── Pull RAG & summarization context ─────────────────
+        # Pull RAG & summarization context
         rag_context = input.accumulated_context.get(
             "_rag_historical_context",
             "No historical context available yet — this is an early run."
@@ -259,7 +255,7 @@ class ReasoningAgent(BaseAgent):
         research_summary = input.accumulated_context.get("_research_summary", "")
         a2a_note = input.accumulated_context.get("_a2a_refinement_note", "")
 
-        # ── Build system prompt ───────────────────────────────
+        # Build system prompt
         try:
             system = safe_format_template(prompt_template,
                 tenant_name=cfg.get("client_name", "the company"),
@@ -286,7 +282,7 @@ class ReasoningAgent(BaseAgent):
             if "{rag_historical_context}" not in prompt_template:
                 system += f"\n\n{rag_context}"
  
-        # ── Build user message ────────────────────────────────
+        # Build user message
         research_output = input.accumulated_context.get("research", {})
  
         user_parts = []
@@ -373,10 +369,8 @@ class ReasoningAgent(BaseAgent):
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. DRAFTING AGENT
 # Writes all communications. Heavy model. Brand voice critical.
-# ─────────────────────────────────────────────────────────────────────────────
 
 class DraftingAgent(BaseAgent):
     """
@@ -417,7 +411,7 @@ class DraftingAgent(BaseAgent):
             )
 
         try:
-            # ── Two-phase drafting: tools first, writing second ──
+            # Two-phase drafting: tools first, writing second
             if available_tools:
                 phase1_user, phase2_instruction = self._build_two_phase_drafting_user(
                     reasoning_output, available_tools
@@ -583,10 +577,8 @@ class DraftingAgent(BaseAgent):
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. VERIFICATION AGENT
 # Rule checker. Fast/mini model. Deterministic checks.
-# ─────────────────────────────────────────────────────────────────────────────
 
 class HumanizerAgent(BaseAgent):
     """
@@ -709,7 +701,7 @@ class VerificationAgent(BaseAgent):
         available_tools = node_data.get("tools", [])
         prompt_file     = node_data.get("prompt_file", "")
  
-        # ── Build base system prompt ──────────────────────────────────────
+        # Build base system prompt
         base_system: Optional[str] = None
         if prompt_file:
             template = await _load_prompt(prompt_file)
@@ -747,7 +739,7 @@ class VerificationAgent(BaseAgent):
                 f'"issues": ["list all violations"] }}'
             )
  
-        # ── Context data to verify ────────────────────────────────────────
+        # Context data to verify
         drafting_output  = input.accumulated_context.get("drafting", {})
         research_output  = input.accumulated_context.get("research", {})
         reasoning_output = input.accumulated_context.get("reasoning", {})
@@ -765,9 +757,7 @@ class VerificationAgent(BaseAgent):
             f"{json.dumps(reasoning_output, indent=2, default=str)}"
         )
  
-        # ══════════════════════════════════════════════════════════════════
         # JUDGE PATTERN — Turn 1: Prosecutor
-        # ══════════════════════════════════════════════════════════════════
         prosecutor_system = (
             f"{base_system}\n\n"
             "=== YOU ARE NOW ACTING AS PROSECUTOR ===\n"
@@ -797,9 +787,7 @@ class VerificationAgent(BaseAgent):
         except Exception as e:
             log.warning("Prosecutor turn failed", error=str(e))
  
-        # ══════════════════════════════════════════════════════════════════
         # JUDGE PATTERN — Turn 2: Judge
-        # ══════════════════════════════════════════════════════════════════
         judge_user = self._build_judge_user(verification_user, faults)
  
         messages = [
@@ -888,10 +876,8 @@ class VerificationAgent(BaseAgent):
             "Return ONLY valid JSON with the full verification result."
         )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. EXECUTION AGENT
 # Fires actions. Deterministic. Fast/mini model.
-# ─────────────────────────────────────────────────────────────────────────────
 
 class ExecutionAgent(BaseAgent):
     """
@@ -958,7 +944,7 @@ class ExecutionAgent(BaseAgent):
             output_data = self._parse_json_output(text)
             costs = self._aggregate_costs(calls)
             
-            # ── Write approved drafts to email queue for human review ────────────
+            # Write approved drafts to email queue for human review
             queue_for_approval = (
                 cfg.get("integrations", {}).get("gmail", {}).get("queue_for_approval", True)
                 or cfg.get("integrations", {}).get("email", {}).get("queue_for_approval", True)
@@ -1009,10 +995,8 @@ class ExecutionAgent(BaseAgent):
             )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. MEMORY AGENT
 # Logs outcomes and updates pattern store. Mini model.
-# ─────────────────────────────────────────────────────────────────────────────
 
 class MemoryAgent(BaseAgent):
     """
@@ -1032,7 +1016,7 @@ class MemoryAgent(BaseAgent):
         reasoning_output = full_context.get("reasoning", {})
         verification_out = full_context.get("verification", {})
  
-        # ── Retrieved Lessons from RAG (source for Delta Analysis) ───────
+        # Retrieved Lessons from RAG (source for Delta Analysis)
         retrieved_lessons: str = full_context.get(
             "_rag_historical_context",
             "No historical context available yet — this is an early run.",
@@ -1207,10 +1191,8 @@ class MemoryAgent(BaseAgent):
             )
             
             
-# ─────────────────────────────────────────────────────────────────────────────
 # 7. DISCOVERY AGENT
 # Automated tool selection + execution when tools: ["auto"] in DAG node.
-# ─────────────────────────────────────────────────────────────────────────────
  
 class DiscoveryAgent(BaseAgent):
     """
@@ -1234,7 +1216,7 @@ class DiscoveryAgent(BaseAgent):
         trigger_signal = node_data.get("trigger_signal", input.accumulated_context.get("trigger_signal", {}))
         all_schemas: list[dict] = node_data.get("_all_tool_schemas", [])
  
-        # ── Step 1: Select relevant tools ────────────────────────────────
+        # Step 1: Select relevant tools
         available_tools = await self._select_tools(all_schemas, trigger_signal, input)
  
         if not available_tools:
@@ -1248,7 +1230,7 @@ class DiscoveryAgent(BaseAgent):
  
         log.info("DiscoveryAgent: tools selected", tools=available_tools)
  
-        # ── Step 2: Execute selected tools ───────────────────────────────
+        # Step 2: Execute selected tools
         cfg = input.tenant_config
         exec_system = (
             f"You are an autonomous data discovery agent for {cfg.get('client_name', 'the company')}, "
@@ -1313,7 +1295,7 @@ class DiscoveryAgent(BaseAgent):
 
         Slow path: fall back to the existing LLM-based ranking.
         """
-        # ── Fast path: orchestrator already did RAG pre-selection ───────────
+        # Fast path: orchestrator already did RAG pre-selection
         rag_preselected = input.node_specific_data.get("_rag_selected_tools", [])
         if rag_preselected:
             valid = [n for n in rag_preselected if n in self._tools._tools]
@@ -1339,7 +1321,7 @@ class DiscoveryAgent(BaseAgent):
             # No schemas injected — use all registered tools (up to 6)
             return list(self._tools._tools.keys())[:6]
         
-        # ── Slow path: LLM-based tool selection ──────────────────────────
+        # Slow path: LLM-based tool selection
         # Build compact catalogue string from available schemas
         catalogue_lines = []
         schema_name_map: dict[str, str] = {}  # name → type hint for de-alias
@@ -1413,9 +1395,7 @@ class DiscoveryAgent(BaseAgent):
         return fallback or list(self._tools._tools.keys())[:6]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 8 REUSABLE AGENT CAPABILITIES (AGENT REGISTRY)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class CustomerOutreachAgent(BaseAgent):
     """Customer Outreach Capability: Drafts external communication & outreach."""

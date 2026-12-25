@@ -28,9 +28,7 @@ import structlog
 log = structlog.get_logger()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Base Connector Interface
-# ─────────────────────────────────────────────────────────────────────────────
 
 class BaseConnector(ABC):
     """
@@ -93,9 +91,7 @@ class BaseConnector(ABC):
             await self._client.aclose()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # HubSpot CRM Connector
-# ─────────────────────────────────────────────────────────────────────────────
 
 class HubSpotConnector(BaseConnector):
     """
@@ -186,9 +182,7 @@ class HubSpotConnector(BaseConnector):
         return await self.authenticate()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Gmail Connector
-# ─────────────────────────────────────────────────────────────────────────────
 
 class GmailConnector(BaseConnector):
     """
@@ -622,9 +616,7 @@ class GmailConnector(BaseConnector):
         return await self.authenticate()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Google Workspace Connector (Calendar & Drive)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class GoogleWorkspaceConnector(BaseConnector):
     """
@@ -1080,9 +1072,7 @@ class GoogleWorkspaceConnector(BaseConnector):
         return await self.authenticate()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Slack Connector
-# ─────────────────────────────────────────────────────────────────────────────
 
 class SlackConnector(BaseConnector):
     """
@@ -1177,7 +1167,7 @@ class SlackConnector(BaseConnector):
             names += f" +{count - 3} more"
 
         text = (
-            f"🚨 *Isolate Alert* — {workflow}\n"
+            f" *Isolate Alert* — {workflow}\n"
             f"*{count} account(s) flagged as critical risk*: {names}\n"
             f"CSM outreach queued for review."
         )
@@ -1187,9 +1177,7 @@ class SlackConnector(BaseConnector):
         return await self.authenticate()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Stripe Connector
-# ─────────────────────────────────────────────────────────────────────────────
 
 class StripeConnector(BaseConnector):
     """
@@ -1239,9 +1227,7 @@ class StripeConnector(BaseConnector):
         return await self.authenticate()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Generic REST Connector (catch-all for custom APIs)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class GenericRESTConnector(BaseConnector):
     """

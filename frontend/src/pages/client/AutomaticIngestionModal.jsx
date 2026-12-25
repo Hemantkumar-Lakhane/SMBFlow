@@ -1,9 +1,7 @@
 // frontend/src/pages/client/AutomaticIngestionModal.jsx
-// ─────────────────────────────────────────────────────────────────────────────
 // Automatic Conversation Ingestion & Capture Modal
 // Displays webhook stream, capture sources matrix, idempotency tracking,
 // and retry controls for external recordings entering Node 1 → Node 5.
-// ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useState, useEffect } from 'react'
 import {

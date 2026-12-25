@@ -117,7 +117,7 @@ async def _seed_instance(
     return inst
 
 
-# ── 1. mark_workflow_finalized() status guards, tenant scope & concurrency ────
+# 1. mark_workflow_finalized() status guards, tenant scope & concurrency
 
 
 @pytest.mark.asyncio
@@ -200,7 +200,7 @@ async def test_mark_workflow_finalized_preserves_timestamp_and_is_concurrent_saf
         assert refreshed.finalized_at in (t1, t2, t3)
 
 
-# ── 2. Startup recovery boundary, active orchestrators & multi-worker leases ──
+# 2. Startup recovery boundary, active orchestrators & multi-worker leases
 
 
 @pytest.mark.asyncio
@@ -319,7 +319,7 @@ async def test_startup_recovery_skips_remote_running_when_migration_011_missing(
         await engine.dispose()
 
 
-# ── 3. Multi-batch crash finalization (>250 rows) & error isolation ──────────
+# 3. Multi-batch crash finalization (>250 rows) & error isolation
 
 
 @pytest.mark.asyncio
@@ -445,7 +445,7 @@ async def test_startup_crash_finalization_isolates_item_failure_without_infinite
             assert all(r.finalized_at is not None for r in final_rows)
 
 
-# ── 4. Meeting Intelligence pipeline failures at Nodes 3, 4, 5a vs Node 2 ────
+# 4. Meeting Intelligence pipeline failures at Nodes 3, 4, 5a vs Node 2
 
 
 async def _setup_mi_instance(db: AsyncSession, org: Organization, user_id: uuid.UUID) -> CoreWorkflowInstance:
@@ -634,7 +634,7 @@ async def test_meeting_intelligence_permanent_failure_nodes_3_4_5a(
             assert reps[0].recipient_email == "rep@mi-org.com"
 
 
-# ── 5. Atomic Lease Acquisition & Multi-Worker Ownership Tests ────────────────
+# 5. Atomic Lease Acquisition & Multi-Worker Ownership Tests
 
 
 @pytest.mark.asyncio

@@ -38,9 +38,7 @@ from db.models.core import (
 )
 from integrations.key_vault import encrypt_credentials
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test Fixtures & Mock Session
-# ─────────────────────────────────────────────────────────────────────────────
 
 ORG_A = str(uuid.uuid4())
 ORG_B = str(uuid.uuid4())
@@ -323,9 +321,7 @@ def _build_test_run(
     return session, inst_id, contact_id, conv_id
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 1: No Send Before Approval
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_no_send_before_approval():
@@ -366,9 +362,7 @@ async def test_no_send_before_approval():
         assert len(send_audits) == 0
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 2: Successful Approved Send
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_successful_approved_send():
@@ -432,9 +426,7 @@ async def test_successful_approved_send():
         assert sent_audits[0].metadata_["provider_message_id"] == "1893f4a2b91c8901"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 3: Missing Recipient Blocks Sending
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_missing_recipient_blocks_send():
@@ -493,9 +485,7 @@ async def test_missing_recipient_blocks_send():
         assert mock_send.call_count == 1
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 4: Disconnected Google Workspace
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_disconnected_google_workspace():
@@ -536,9 +526,7 @@ async def test_disconnected_google_workspace():
         assert len(sent_audits) == 0
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 5: Provider Failure Keeps Draft Retryable
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_provider_failure_keeps_draft_retryable():
@@ -588,9 +576,7 @@ async def test_provider_failure_keeps_draft_retryable():
         assert session.approval_items[draft_id].status == "sent"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 6: Double-Click / Retry Idempotency
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_double_click_retry_idempotency():
@@ -634,9 +620,7 @@ async def test_double_click_retry_idempotency():
         assert mock_send.call_count == 1
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 7: Sent-State Persistence & Rehydration
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_sent_state_persistence_and_rehydration():
@@ -676,9 +660,7 @@ async def test_sent_state_persistence_and_rehydration():
     assert "Follow-up Email Sent" in n5_node.note
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Test 8: Tenant Isolation Enforced
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_tenant_isolation_enforced():

@@ -287,17 +287,15 @@ class WorkflowOrchestrator:
         # verification FAIL, or a swallowed error). Used to compute an honest
         # completion_quality at the end of the run. Reset per run alongside _agent_run_log.
         self._degraded_nodes: list[dict] = []
-        #   # Cost tracker and system logger (set per-run in run_workflow)
+        # # Cost tracker and system logger (set per-run in run_workflow)
         self._cost_tracker = None
         self._sys_logger = None
         
-        #   # Import BudgetExceededError for circuit breaker
+        # # Import BudgetExceededError for circuit breaker
         from core.cost_tracker import BudgetExceededError
         self._BudgetExceededError = BudgetExceededError
 
-    # ─────────────────────────────────────────────────────────────────────
     # Public API
-    # ─────────────────────────────────────────────────────────────────────
 
     async def run_workflow(
         self,
@@ -312,7 +310,7 @@ class WorkflowOrchestrator:
         run_id = instance_id or str(uuid.uuid4())
 
         bs = budget_settings or tenant_config.get("budget_governor", {})
-        #   # ── Runtime config validation ─────────────────────────────────────────
+        # # ── Runtime config validation ─────────────────────────────────────────
         from core.config_validator import validate_tenant_config
         validation = validate_tenant_config(tenant_config, strict=False)
         if not validation.valid:
@@ -513,9 +511,7 @@ class WorkflowOrchestrator:
                 )
         except Exception as _ge:
             log.debug("GraphRAG update failed (non-fatal)", agent=agent_type, error=str(_ge))
-    # ─────────────────────────────────────────────────────────────────────
     # Core execution loop
-    # ─────────────────────────────────────────────────────────────────────
 
     async def _run_segment(
         self,
@@ -535,7 +531,7 @@ class WorkflowOrchestrator:
         self._pause_events[run_id].set()
 
         log.info("[WORKFLOW_SETUP_START]", run_id=run_id[:8], workflow=workflow_name)
-        # ── Index tool schemas for RAG-based DiscoveryAgent (versioned) ─────
+        # Index tool schemas for RAG-based DiscoveryAgent (versioned)
         # Only re-index when the registered tool set or the CustomTool DB table
         # has changed since the last index, saving embedding API calls.
         if self._rag:
@@ -610,7 +606,7 @@ class WorkflowOrchestrator:
                             agent_type=agent_type,
                         )
 
-                    # ── Stop check ────────────────────────────────────────
+                    # Stop check
                     if self._state.should_stop(run_id):
                         workflow_status = WorkflowStatus.STOPPED
                         outcome = {"stopped_by": "admin", "at_node": node_id}
@@ -618,13 +614,13 @@ class WorkflowOrchestrator:
                                               {"run_id": run_id, "at_node": node_id})
                         break
 
-                    # ── Pause check (asyncio.Event, no busy-wait) ─────────
+                    # Pause check (asyncio.Event, no busy-wait)
                     if not self._pause_events[run_id].is_set():
                         workflow_status = WorkflowStatus.PAUSED
                         await self._broadcast("workflow_paused",
                                               {"run_id": run_id, "at_node": node_id})
                         await self._pause_events[run_id].wait()
-                        # ── Budget circuit breaker (Phases 2) ─────────────────────────────────
+                        # Budget circuit breaker (Phases 2)
                         if hasattr(self, '_cost_tracker') and self._cost_tracker:
                             try:
                                 await self._cost_tracker.check_budget()
@@ -652,13 +648,13 @@ class WorkflowOrchestrator:
                         workflow_status = WorkflowStatus.RUNNING
                         await self._broadcast("workflow_resumed", {"run_id": run_id})
 
-                    # ── Edge condition ────────────────────────────────────
+                    # Edge condition
                     if not self._should_run_node(node_id, edges, accumulated_context):
                         accumulated_context[node_id] = {"skipped": True}
                         i += 1
                         continue
 
-                    # ── RAG injection for ReasoningAgent ──────────────────
+                    # RAG injection for ReasoningAgent
                     if agent_type == "reasoning_agent" and self._rag:
                         research_data = accumulated_context.get("research", {})
                         rag_ctx = await self._rag.get_historical_context_for_reasoning(
@@ -668,7 +664,7 @@ class WorkflowOrchestrator:
                         )
                         accumulated_context["_rag_historical_context"] = rag_ctx
 
-                    # ── GraphRAG structural context injection ──────────────
+                    # GraphRAG structural context injection
                     if agent_type == "reasoning_agent" and self._graph_rag:
                         try:
                             research_data = accumulated_context.get("research", {})
@@ -686,7 +682,7 @@ class WorkflowOrchestrator:
                         except Exception as _ge:
                             log.debug("GraphRAG context injection failed (non-fatal)", error=str(_ge))
 
-                    # ── Summarization Bridge (Map-Reduce aware) ───────────────
+                    # Summarization Bridge (Map-Reduce aware)
                     if agent_type == "reasoning_agent":
                         research_data = accumulated_context.get("research", {})
                         if research_data:
@@ -705,7 +701,7 @@ class WorkflowOrchestrator:
                                 )
                                 accumulated_context["_research_summary"] = summary
 
-                    # ── Context pruning ───────────────────────────────────
+                    # Context pruning
                     pruned = self._prune_context(node, accumulated_context)
                     if self._llm._optimization_level >= 2:
                         for k, v in list(pruned.items()):
@@ -714,7 +710,7 @@ class WorkflowOrchestrator:
                                     v["reasoning_chain"]
                                 )
 
-                    # ── DiscoveryAgent: RAG-powered tool selection ─────────────
+                    # DiscoveryAgent: RAG-powered tool selection
                     if agent_type == "discovery_agent" or "auto" in node.get("tools", []):
                         rag_tools: list[str] = []
                         if self._rag:
@@ -739,7 +735,7 @@ class WorkflowOrchestrator:
                                 list(self._tools._tools.keys())[:20]
                             )}
 
-                    # ── Inject A2A-requested tools (Feature 1: dynamic tool discovery) ─
+                    # Inject A2A-requested tools (Feature 1: dynamic tool discovery)
                     # When an A2A approval included new_tools, merge them into this node
                     # for the duration of this single re-run, then clear from context.
                     _a2a_new_tools = accumulated_context.get("_a2a_new_tools", [])
@@ -760,7 +756,7 @@ class WorkflowOrchestrator:
                         accumulated_context.pop("_a2a_target_node", None)
                         
                     if agent_type == "consensus_agent":
-                        # ── CONSENSUS PRE-GATE ─────────────────────────────────────────────────────────────
+                        # CONSENSUS PRE-GATE
                         # Only applies to consensus_agent nodes. If reasoning confidence >= 0.90,
                         # skip the double-Sonnet debate and use reasoning output directly.
                         reasoning_output = accumulated_context.get("reasoning", {})
@@ -801,7 +797,7 @@ class WorkflowOrchestrator:
                         else:
                             if hasattr(self, '_sys_logger') and self._sys_logger:
                                 self._sys_logger.mark_consensus_gate(passed=False, confidence=reasoning_confidence)
-                    # ── Adaptive max_tokens ───────────────────────────────────────────────
+                    # Adaptive max_tokens
                     _adaptive_max_tokens: Optional[int] = None
                     if agent_type == "research_agent" or agent_type == "discovery_agent":
                         _adaptive_max_tokens = 8192  # Provide max room for raw data extraction
@@ -873,7 +869,7 @@ class WorkflowOrchestrator:
                                     continue
                             except Exception as _tz_err:
                                 log.debug("Operating hours check failed (non-fatal)", error=str(_tz_err))
-                    # ── Phase 3: Strict Runtime Tool Isolation based on trigger_signal.source ─────
+                    # Phase 3: Strict Runtime Tool Isolation based on trigger_signal.source
                     req_source = (trigger_signal or {}).get("source") or accumulated_context.get("trigger_signal", {}).get("source")
                     if workflow_name == "email_summarizer" or node_id == "fetch_emails":
                         if req_source == "real_gmail":
@@ -884,7 +880,7 @@ class WorkflowOrchestrator:
                         elif req_source == "synthetic_demo":
                             node = {**node, "tools": ["email_get_synthetic_messages"]}
 
-                    # ── Build input & run agent ───────────────────────────────────────
+                    # Build input & run agent
                     agent_input = AgentInput(
                         workflow_instance_id=run_id,
                         tenant_id=tenant_id,
@@ -934,7 +930,7 @@ class WorkflowOrchestrator:
                             provider_attempts=getattr(e, "attempts", None),
                         )
 
-                    # ── Phase 3 & 9: Strict Real Gmail Failure Check (Zero Synthetic Fallback) ──────
+                    # Phase 3 & 9: Strict Real Gmail Failure Check (Zero Synthetic Fallback)
                     if (workflow_name == "email_summarizer" or node_id == "fetch_emails") and req_source == "real_gmail":
                         _is_synth = isinstance(output.output_data, dict) and output.output_data.get("data_origin") == "synthetic"
                         if not output.success or output.error or _is_synth:
@@ -942,7 +938,7 @@ class WorkflowOrchestrator:
                             log.error("GMAIL_SOURCE_UNAVAILABLE: Real Gmail execution failed", run=run_id[:8], error=err_msg)
                             raise RuntimeError(f"GMAIL_SOURCE_UNAVAILABLE: Real Gmail could not be accessed ({err_msg}). No synthetic data was used.")
                     
-                    # ── Parse-error self-healing: retry once with conciseness hint ──────
+                    # Parse-error self-healing: retry once with conciseness hint
                     # If the LLM hit max_tokens and output was truncated (even after
                     # recovery), we get parse_error=True OR _json_recovered=True.
                     # For _json_recovered we continue (partial data is usable).
@@ -1150,7 +1146,7 @@ class WorkflowOrchestrator:
                         except Exception as cb_e:
                             log.warning("agent_run_callback error", error=str(cb_e))
 
-                    # ── HITL Action Center Approval Items ───────────────────────
+                    # HITL Action Center Approval Items
                     if output.success and isinstance(output.output_data, dict):
                         appr_list = [] if node.get("suppress_approval_creation") else output.output_data.get("approval_items") or []
                         if isinstance(appr_list, dict):
@@ -1183,7 +1179,7 @@ class WorkflowOrchestrator:
 
                     accumulated_context[node_id] = output.output_data
 
-                    # ── GraphRAG knowledge graph update ────────────────────
+                    # GraphRAG knowledge graph update
                     if output.success and self._graph_rag:
                         await self._update_graph_rag(
                             agent_type=agent_type,
@@ -1194,7 +1190,7 @@ class WorkflowOrchestrator:
                         )
                     # Get max_a2a_attempts from DAG meta (default 3)
                     max_a2a = dag.get("_meta", {}).get("max_a2a_attempts", 3)   
-                    # ── A2A Protocol — event-driven, NO POLLING ──────────
+                    # A2A Protocol — event-driven, NO POLLING
                     a2a_req = output.output_data.get("a2a_request")
                     if a2a_req and isinstance(a2a_req, dict) and a2a_enabled:
                         # Check loop limit
@@ -1252,7 +1248,7 @@ class WorkflowOrchestrator:
                                     "at_node": node_id, "agent_runs": self._agent_run_log}
                             break  # Exit segment — API will resume on decision
 
-                    # ── Escalation — event-driven, NO POLLING ────────────
+                    # Escalation — event-driven, NO POLLING
                     if output.escalate and not node.get("suppress_approval_creation"):
                         esc_id = await self._create_escalation(
                             run_id=run_id, tenant_id=tenant_id, node_id=node_id,
@@ -1280,7 +1276,7 @@ class WorkflowOrchestrator:
                                    "agent_runs": self._agent_run_log}
                         break  # Exit segment — API will resume on decision
 
-                    # ── Failure check + Reflexion Self-Healing ─────────────────────────────
+                    # Failure check + Reflexion Self-Healing
                     if not output.success:
                         if output.error in ("AI_PROVIDER_UNAVAILABLE", "INPUT_CONTEXT_MISSING"):
                             workflow_status = WorkflowStatus.FAILED
@@ -1370,7 +1366,7 @@ class WorkflowOrchestrator:
 
                     i += 1
 
-                # ── Segment complete ───────────────────────────────────────
+                # Segment complete
                 if workflow_status == WorkflowStatus.RUNNING:
                     workflow_status = WorkflowStatus.COMPLETED
                     live = self._llm.get_live_stats()
@@ -1461,9 +1457,7 @@ class WorkflowOrchestrator:
             "llm_stats": self._llm.get_live_stats(),
         }
 
-    # ─────────────────────────────────────────────────────────────────────
     # Admin Controls
-    # ─────────────────────────────────────────────────────────────────────
 
     def signal_pause(self, run_id: str) -> None:
         if run_id in self._pause_events:
@@ -1480,9 +1474,7 @@ class WorkflowOrchestrator:
         if run_id in self._pause_events:
             self._pause_events[run_id].set()
 
-    # ─────────────────────────────────────────────────────────────────────
     # Private helpers
-    # ─────────────────────────────────────────────────────────────────────
 
     async def _needs_tool_reindex(self, tenant_id: str) -> bool:
         """
@@ -1732,11 +1724,9 @@ class WorkflowOrchestrator:
                 log.debug("WS broadcast failed", error=str(e))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Module-level transient stores (legacy compat — no longer primary source of truth)
 # These exist only for the escalation_callback bridge during the run.
 # The canonical state lives in PostgreSQL.
-# ─────────────────────────────────────────────────────────────────────────────
 
 _pending_escalations: dict[str, dict] = {}
 _pending_a2a_requests: dict[str, dict] = {}  # kept for any legacy compat references

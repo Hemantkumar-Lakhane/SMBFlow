@@ -72,9 +72,7 @@ class GraphRAGEngine:
             self._graphs[tenant_id] = nx.DiGraph()
         return self._graphs[tenant_id]
 
-    # ─────────────────────────────────────────────────────────────────────
     # Entity storage
-    # ─────────────────────────────────────────────────────────────────────
 
     async def add_account(
         self,
@@ -200,9 +198,7 @@ class GraphRAGEngine:
                 G.add_edge(pat_node, outcome_node, relation="applied_in",
                            weight=1.0, at=datetime.utcnow().isoformat())
 
-    # ─────────────────────────────────────────────────────────────────────
     # Similarity queries
-    # ─────────────────────────────────────────────────────────────────────
 
     async def find_similar_accounts(
         self,
@@ -343,9 +339,7 @@ class GraphRAGEngine:
         lines.append("=== END GRAPHRAG CONTEXT ===")
         return "\n".join(lines)
 
-    # ─────────────────────────────────────────────────────────────────────
     # Graph statistics
-    # ─────────────────────────────────────────────────────────────────────
 
     def get_graph_stats(self, tenant_id: str) -> dict:
         G = self._get_graph(tenant_id)
@@ -360,9 +354,7 @@ class GraphRAGEngine:
             "outcomes": sum(1 for _, d in G.nodes(data=True) if d.get("type") == "outcome"),
         }
 
-    # ─────────────────────────────────────────────────────────────────────
     # Private helpers
-    # ─────────────────────────────────────────────────────────────────────
 
     def _extract_account_features(self, account: dict) -> dict:
         """

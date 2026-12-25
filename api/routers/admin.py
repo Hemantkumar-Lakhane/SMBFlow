@@ -54,9 +54,7 @@ log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Shared helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 def _require_admin(current_user: TokenData = Depends(require_admin)) -> TokenData:
     return current_user
@@ -85,9 +83,7 @@ async def _audit(
         log.warning("Audit write failed", error=str(exc))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Request / response bodies
-# ─────────────────────────────────────────────────────────────────────────────
 
 class OrgCreateRequest(BaseModel):
     name:          str
@@ -196,7 +192,7 @@ class WorkflowCatalogCreateRequest(BaseModel):
     pricing_model:         str = "included"
     required_integrations: list[str] = Field(default_factory=list)
     supported_modules:     list[str] = Field(default_factory=list)
-    # ── Industry applicability (Migration 004) ────────────────────────────
+    # Industry applicability (Migration 004)
     scope:                 str = "GLOBAL"        # GLOBAL | INDUSTRY
     industry:              Optional[str] = None  # required when scope=INDUSTRY
 
@@ -211,7 +207,7 @@ class WorkflowCatalogUpdateRequest(BaseModel):
     required_integrations: Optional[list[str]] = None
     supported_modules:     Optional[list[str]] = None
     active:                Optional[bool]      = None
-    # ── Industry applicability (Migration 004) ────────────────────────────
+    # Industry applicability (Migration 004)
     scope:                 Optional[str]       = None  # GLOBAL | INDUSTRY
     industry:              Optional[str]       = None  # set/clear industry
 
@@ -256,9 +252,7 @@ class PlatformSettingsUpdateRequest(BaseModel):
     settings: dict[str, Any]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # OVERVIEW
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/overview")
 async def get_platform_overview(
@@ -271,9 +265,7 @@ async def get_platform_overview(
     return {"metrics": metrics, "recent_activity": activity}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # ORGANIZATIONS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/organizations")
 async def list_organizations(
@@ -340,8 +332,8 @@ async def create_organization(
     await db.refresh(org)
 
     # 4. Auto-assign industry-appropriate workflows from the catalog.
-    #    This runs BEFORE the explicit workflow_keys loop so that explicit
-    #    overrides from the admin form simply confirm/extend the auto-set.
+    # This runs BEFORE the explicit workflow_keys loop so that explicit
+    # overrides from the admin form simply confirm/extend the auto-set.
     plan_slug_used = plan.slug if plan else (body.plan_slug or "free")
     try:
         auto_count = await crud.auto_assign_industry_workflows(
@@ -460,9 +452,7 @@ async def activate_organization(
     return {"message": "Organization reactivated"}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # USERS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/users")
 async def list_users(
@@ -656,9 +646,7 @@ async def reactivate_user(
     return {"message": "User reactivated"}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # WORKFLOW CATALOG
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/workflows/catalog")
 async def list_catalog(
@@ -1038,9 +1026,7 @@ async def test_run_custom_workflow(
     final_result = {}
     is_real_provider_verified = False
 
-    # ─────────────────────────────────────────────────────────────────────────
     # A. Special Handler: Meeting Intelligence & Follow-up
-    # ─────────────────────────────────────────────────────────────────────────
     if cat_entry.key == "meeting_intelligence_followup" or "meeting" in cat_entry.key:
         meet_url = input_payload.get("meet_url") or input_payload.get("google_meet_url") or ""
         audio_file = input_payload.get("audio_file") or input_payload.get("file_path") or ""
@@ -1348,9 +1334,7 @@ async def test_run_custom_workflow(
                 "output_preview": "[SAFE PREVIEW] Staged follow-up email draft for human approval. No external email sent.",
             })
 
-    # ─────────────────────────────────────────────────────────────────────────
     # B. Special Handler: Email Summarizer
-    # ─────────────────────────────────────────────────────────────────────────
     elif cat_entry.key == "email_summarizer":
         if mode == "unit":
             steps = [
@@ -1468,9 +1452,7 @@ async def test_run_custom_workflow(
             })
             is_real_provider_verified = True
 
-    # ─────────────────────────────────────────────────────────────────────────
     # C. General DAG-based Workflows
-    # ─────────────────────────────────────────────────────────────────────────
     else:
         dags_dir = Path("workflows/dags")
         dag_path = dags_dir / f"{workflow_key}.json"
@@ -1653,9 +1635,7 @@ async def ai_generate_workflow(
         raise HTTPException(500, f"AI generation failed: {str(e)}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # WORKFLOW ASSIGNMENTS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/workflows/assignments")
 async def list_all_assignments(
@@ -2123,9 +2103,7 @@ async def fix_all_org_assignments(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # WORKFLOW RUNS  (platform monitoring — admin only)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/runs")
 async def list_runs(
@@ -2235,9 +2213,7 @@ async def get_run_detail(
         raise HTTPException(500, f"Error fetching run detail: {str(e)}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # PLANS & PRICING
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/plans")
 async def list_plans(
@@ -2306,9 +2282,7 @@ async def set_plan_entitlements(
     return {"message": "Entitlements updated", "workflow_ids": body.workflow_ids}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # SUBSCRIPTIONS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/subscriptions")
 async def list_subscriptions(
@@ -2384,9 +2358,7 @@ async def update_subscription(
     return crud.org_subscription_to_dict(updated, plan)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # USAGE & METERING
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/usage")
 async def get_platform_usage(
@@ -2423,9 +2395,7 @@ async def list_usage_records(
     return [crud.usage_record_to_dict(r) for r in records]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # INVOICES
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/invoices")
 async def list_invoices(
@@ -2442,9 +2412,7 @@ async def list_invoices(
     return [crud.invoice_to_dict(inv, orgs_map.get(str(inv.organization_id))) for inv in invoices]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # AUDIT LOG
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/audit")
 async def get_audit_log(
@@ -2467,9 +2435,7 @@ async def get_audit_log(
     return [crud.audit_event_to_dict(e) for e in events]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # EXCEPTIONS  (platform-level failures only — NOT SMB Owner approval queue)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/exceptions")
 async def list_exceptions(
@@ -2542,9 +2508,7 @@ async def list_exceptions(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # PLATFORM HEALTH
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/health")
 async def get_platform_health(
@@ -2668,9 +2632,7 @@ async def get_platform_health(
     return {"overall": overall, "services": services, "checked_at": datetime.utcnow().isoformat()}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # AI PROVIDERS & MODELS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/providers")
 async def get_providers(_: TokenData = Depends(_require_admin)):
@@ -2751,9 +2713,7 @@ async def get_routing(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # PLATFORM SETTINGS
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/settings")
 async def get_settings(

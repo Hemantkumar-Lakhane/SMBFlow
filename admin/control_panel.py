@@ -77,9 +77,7 @@ class IsolateDashboard:
         self._command_log: list[str] = []
         self._refresh_rate = int(os.getenv("ADMIN_REFRESH_RATE", "2"))
 
-    # ─────────────────────────────────────────────────────────────────────
     # Main display
-    # ─────────────────────────────────────────────────────────────────────
 
     def build_layout(self) -> Layout:
         """Build the full dashboard layout."""
@@ -105,7 +103,7 @@ class IsolateDashboard:
         total_cost = self._get_total_cost()
         return Panel(
             Text.from_markup(
-                f"[bold cyan]⚡ Isolate[/bold cyan]  [dim]Autonomous Multi-Agent Workflow Engine[/dim]"
+                f"[bold cyan] Isolate[/bold cyan]  [dim]Autonomous Multi-Agent Workflow Engine[/dim]"
                 f"    [{C_GREEN}]●[/{C_GREEN}] LIVE    "
                 f"[dim]{now}[/dim]    "
                 f"[yellow]Session Cost: ${total_cost:.4f}[/yellow]"
@@ -156,7 +154,7 @@ class IsolateDashboard:
     def render_token_table(self) -> Panel:
         """Real-time token and cost breakdown per agent."""
         table = Table(
-            title="⚡ LLM Token Usage & Cost (Live)",
+            title=" LLM Token Usage & Cost (Live)",
             box=box.SIMPLE_HEAD,
             expand=True,
             title_style=C_BOLD,
@@ -259,9 +257,7 @@ class IsolateDashboard:
         )
         layout["footer"].update(self.render_footer())
 
-    # ─────────────────────────────────────────────────────────────────────
     # Admin commands (used by CLI)
-    # ─────────────────────────────────────────────────────────────────────
 
     def register_run(self, run_id: str, workflow: str, tenant: str) -> None:
         self._active_runs[run_id] = {
@@ -285,9 +281,7 @@ class IsolateDashboard:
         ts = datetime.now().strftime("%H:%M:%S")
         self._command_log.append(f"[{ts}] {cmd}")
 
-    # ─────────────────────────────────────────────────────────────────────
     # Private helpers
-    # ─────────────────────────────────────────────────────────────────────
 
     def _get_llm_stats(self) -> dict:
         if self._llm:
@@ -314,9 +308,7 @@ class IsolateDashboard:
         return f"{elapsed // 60}m {elapsed % 60}s"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # CLI entry point
-# ─────────────────────────────────────────────────────────────────────────────
 
 @click.group()
 def cli():
@@ -363,12 +355,12 @@ def trigger(workflow_name: str, config: str, llm_config: str, signal: str):
     Manually trigger a workflow. This is the MANUAL SIGNAL.
 
     Example:
-        python main.py trigger saas_churn_prevention --config config/templates/saas.json
+        python main.py trigger email_summarizer --config config/templates/saas.json
     """
     import asyncio
 
     console.print(Panel.fit(
-        f"[bold green]⚡ Triggering Workflow[/bold green]\n"
+        f"[bold green] Triggering Workflow[/bold green]\n"
         f"[cyan]Workflow:[/cyan] {workflow_name}\n"
         f"[cyan]Config:[/cyan] {config}",
         border_style="green"
@@ -440,13 +432,13 @@ async def _run_workflow_with_dashboard(
  
             status = result.get("status", "unknown")
             dash.complete_run(run_id, str(status))
-            dash.log_command(f"✓ Completed: {status}")
+            dash.log_command(f" Completed: {status}")
             dash.update_layout(layout)
             await asyncio.sleep(3)  # ← FIXED: was time.sleep(3)
  
         except Exception as e:
             dash.complete_run(run_id, "failed")
-            dash.log_command(f"✗ Failed: {str(e)[:60]}")
+            dash.log_command(f" Failed: {str(e)[:60]}")
             dash.update_layout(layout)
             await asyncio.sleep(3)  # ← FIXED: was time.sleep(3)
  
@@ -455,7 +447,7 @@ async def _run_workflow_with_dashboard(
     console.print("\n")
     console.print(Panel(
         Text.from_markup(
-            f"[bold green]✓ Workflow Complete[/bold green]: {workflow_name}\n\n"
+            f"[bold green] Workflow Complete[/bold green]: {workflow_name}\n\n"
             f"[cyan]Total Tokens In:[/cyan]  {stats['total_tokens_in']:,}\n"
             f"[cyan]Total Tokens Out:[/cyan] {stats['total_tokens_out']:,}\n"
             f"[yellow]Total Cost:[/yellow]       ${stats['total_cost_usd']:.6f}\n"

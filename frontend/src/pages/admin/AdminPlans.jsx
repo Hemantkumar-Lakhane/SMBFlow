@@ -13,7 +13,7 @@ const STATUS_COLORS = {
   hidden:   'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
 }
 
-// ── Plan form modal ───────────────────────────────────────────────────────────
+// Plan form modal
 function PlanModal({ open, onClose, api, existing, catalog, onDone }) {
   const isEdit = !!existing
   const blank = {
@@ -239,7 +239,7 @@ function PlanModal({ open, onClose, api, existing, catalog, onDone }) {
   )
 }
 
-// ── Plan card ─────────────────────────────────────────────────────────────────
+// Plan card
 function PlanCard({ plan, catalog = [], onEdit }) {
   const [expanded, setExpanded] = useState(false)
   const price = plan.monthly_price_usd
@@ -372,7 +372,7 @@ function PlanCard({ plan, catalog = [], onEdit }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminPlans() {
   const { api }      = useAuth()
   const [plans, setPlans]       = useState([])

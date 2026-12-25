@@ -33,7 +33,7 @@ import {
 } from '../../components/ui'
 import { AGENT_ICONS, AGENT_LABELS, AGENT_DESCRIPTIONS } from '../../utils/helpers'
 
-// ── PALETTE DEFINITIONS ────────────────────────────────────────────────────────
+// PALETTE DEFINITIONS
 const PALETTE_CATEGORIES = [
   { id: 'all',      label: 'All Items' },
   { id: 'triggers', label: '⚡ Triggers' },
@@ -282,7 +282,7 @@ const PALETTE_ITEMS = [
   },
 ]
 
-// ── NODE REQUIRED FIELDS CATALOGUE ─────────────────────────────────────────────
+// NODE REQUIRED FIELDS CATALOGUE
 // Maps agentType → array of required configuration descriptors.
 // Each entry: { key, label, placeholder, type: 'text'|'textarea' }
 // These fields live in node.data.config (separate namespace from existing node data).
@@ -357,7 +357,7 @@ const EDGE_CONDITIONS = [
 const INDUSTRIES = ['saas', 'retail', 'healthcare', 'finance', 'logistics', 'cpg', 'real_estate', 'general']
 const CATEGORIES = ['operations', 'marketing', 'sales', 'support', 'finance', 'compliance', 'productivity']
 
-// ── Brand Vector Logos for Stripe and HubSpot ─────────────────────────────────
+// Brand Vector Logos for Stripe and HubSpot
 function StripeIcon({ className = "w-4 h-4" }) {
   return (
     <svg viewBox="0 0 32 32" className={className} fill="none" aria-label="Stripe">
@@ -376,7 +376,7 @@ function HubSpotIcon({ className = "w-4 h-4" }) {
   )
 }
 
-// ── Comprehensive n8n-Style Node Visual & Icon Resolver ───────────────────────
+// Comprehensive n8n-Style Node Visual & Icon Resolver
 // Maps any node data (type, name, tools, trigger) to its authentic visual representation.
 // Eliminates the generic ChatGPT default icon across all workflow builder nodes.
 function resolveNodeVisual(data = {}) {
@@ -680,7 +680,7 @@ function resolveNodeVisual(data = {}) {
   }
 }
 
-// ── NodeDisplayIcon Component ──────────────────────────────────────────────────
+// NodeDisplayIcon Component
 // Renders the resolved icon (image, vector SVG, code block, or Lucide icon)
 function NodeDisplayIcon({ data, type, provider, className = "w-4 h-4", fallback = null }) {
   const nodeData = data || { agentType: type, provider }
@@ -717,7 +717,7 @@ function ProviderOrToolLogo(props) {
   return <NodeDisplayIcon {...props} />
 }
 
-// ── N8N TRIGGER NODE ──────────────────────────────────────────────────────────
+// N8N TRIGGER NODE
 function N8nTriggerNode({ data, selected }) {
   const isCompleted = data.status === 'completed' || data.executionStatus === 'completed'
   const isRunning   = data.status === 'running'   || data.executionStatus === 'running'
@@ -791,7 +791,7 @@ function N8nTriggerNode({ data, selected }) {
   )
 }
 
-// ── N8N AGENT NODE (with Tools Port) ──────────────────────────────────────────
+// N8N AGENT NODE (with Tools Port)
 function N8nAgentNode({ data, selected }) {
   const isCompleted = data.status === 'completed' || data.executionStatus === 'completed'
   const isRunning   = data.status === 'running'   || data.executionStatus === 'running'
@@ -899,7 +899,7 @@ function N8nAgentNode({ data, selected }) {
   )
 }
 
-// ── N8N TOOL NODE ────────────────────────────────────────────────────────────
+// N8N TOOL NODE
 function N8nToolNode({ data, selected }) {
   const isCompleted = data.status === 'completed' || data.executionStatus === 'completed'
   const isRunning   = data.status === 'running'   || data.executionStatus === 'running'
@@ -986,7 +986,7 @@ function N8nToolNode({ data, selected }) {
   )
 }
 
-// ── N8N LOGIC NODE (Condition / Filter & Approval Gate) ────────────────────────
+// N8N LOGIC NODE (Condition / Filter & Approval Gate)
 function N8nLogicNode({ data, selected }) {
   const isCompleted = data.status === 'completed' || data.executionStatus === 'completed'
   const isRunning   = data.status === 'running'   || data.executionStatus === 'running'
@@ -1059,7 +1059,7 @@ function N8nLogicNode({ data, selected }) {
   )
 }
 
-// ── N8N CODE / TRANSFORM NODE ──────────────────────────────────────────────────
+// N8N CODE / TRANSFORM NODE
 function N8nCodeNode({ data, selected }) {
   const isCompleted = data.status === 'completed' || data.executionStatus === 'completed'
   const isRunning   = data.status === 'running'   || data.executionStatus === 'running'
@@ -1127,7 +1127,7 @@ function N8nCodeNode({ data, selected }) {
   )
 }
 
-// ── N8N STICKY SECTION / GROUP BOX NODE ────────────────────────────────────────
+// N8N STICKY SECTION / GROUP BOX NODE
 function N8nGroupNode({ data }) {
   const [collapsed, setCollapsed] = useState(false)
 
@@ -1153,7 +1153,7 @@ function N8nGroupNode({ data }) {
   )
 }
 
-// ── N8N CONDITION EDGE WITH ITEM BADGES ────────────────────────────────────────
+// N8N CONDITION EDGE WITH ITEM BADGES
 function N8nConditionEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, style, selected }) {
   // Use React Flow's getBezierPath for proper smooth curves
   const [edgePath, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
@@ -1308,7 +1308,7 @@ function flowToDag(nodes, edges, meta) {
   }
 }
 
-// ── FLOATING N8N CANVAS TOOLBAR ────────────────────────────────────────────────
+// FLOATING N8N CANVAS TOOLBAR
 function N8nCanvasToolbar({ onOpenPalette, onZoomIn, onZoomOut, onFitView, onToggleMiniMap, showMiniMap, onOpenAICopilot, zenMode, onToggleZenMode }) {
   return (
     <div className="absolute right-4 top-16 z-20 flex flex-col items-center bg-white/95 dark:bg-[#131b2a]/95 border border-slate-200 dark:border-[#233048] rounded-2xl p-1.5 shadow-xl backdrop-blur-md space-y-1">
@@ -1390,7 +1390,7 @@ function N8nCanvasToolbar({ onOpenPalette, onZoomIn, onZoomOut, onFitView, onTog
   )
 }
 
-// ── N8N DRAG & DROP PALETTE DRAWER ─────────────────────────────────────────────
+// N8N DRAG & DROP PALETTE DRAWER
 function N8nPaletteDrawer({ open, onClose, onDragStart, onAddItem }) {
   const [activeTab, setActiveTab] = useState('all')
   const [search, setSearch]       = useState('')
@@ -1483,7 +1483,7 @@ function N8nPaletteDrawer({ open, onClose, onDragStart, onAddItem }) {
   )
 }
 
-// ── NODE CONFIGURATION INSPECTOR ───────────────────────────────────────────────
+// NODE CONFIGURATION INSPECTOR
 function NodeInspector({ node, onSave, onDelete, onDuplicate, onClose, allTools, promptFiles }) {
   const [data, setData] = useState({ ...node.data })
   const set    = (k, v) => setData(p => ({ ...p, [k]: v }))
@@ -1650,7 +1650,7 @@ function NodeInspector({ node, onSave, onDelete, onDuplicate, onClose, allTools,
   )
 }
 
-// ── MAIN N8N STYLE CANVAS ──────────────────────────────────────────────────────
+// MAIN N8N STYLE CANVAS
 function FlowCanvas({
   workflowName,
   dag,
@@ -1786,7 +1786,7 @@ function FlowCanvas({
     setTimeout(() => setEditingNode(newNode), 0)
   }
 
-  // ── Inline Canvas AI Copilot ────────────────────────────────────────────────
+  // Inline Canvas AI Copilot
   // Calls the same POST /admin/workflows/ai-generate endpoint used by the modal.
   // The response shape differs from dagToFlow's expected format, so a thin
   // adapter normalises nodes (data.agentType → agent) and edges (source/target → from/to)
@@ -1816,7 +1816,7 @@ function FlowCanvas({
         industry: 'general',
       })
 
-      // ── Adapt ai-generate response → dagToFlow input format ──────────────
+      // Adapt ai-generate response → dagToFlow input format
       // The backend returns nodes with shape { id, type, position, data: { name, agentType, ... } }
       // dagToFlow expects                    { id, agent, name, tools, description, position, ... }
       // The backend returns edges with shape { source, target, condition }
@@ -1884,7 +1884,7 @@ function FlowCanvas({
     setDirty(false)
   }
 
-  // ── Duplicate a node ────────────────────────────────────────────────────────
+  // Duplicate a node
   // Creates a new node with a unique ID, copied data, offset 40px down-right.
   const handleDuplicateNode = useCallback((node) => {
     const newId = `${node.id}_copy_${Date.now().toString(36)}`
@@ -1907,7 +1907,7 @@ function FlowCanvas({
     setDirty(true)
   }, [setNodes, setDirty])
 
-  // ── Keyboard shortcuts ───────────────────────────────────────────────────────
+  // Keyboard shortcuts
   // Backspace → delete selected node (supplement React Flow's Delete key)
   // Escape    → clear selection & close inspector
   // Ctrl/Cmd+S → save DAG
@@ -1950,12 +1950,12 @@ function FlowCanvas({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [handleSave, setNodes, setEdges, setDirty])
 
-  // ── Test Workflow — calls the real backend sandbox endpoint ─────────────────
+  // Test Workflow — calls the real backend sandbox endpoint
   // Pre-flight: validate all executable nodes before hitting the backend.
   const handleTestWorkflow = async () => {
     if (!workflowName) return
 
-    // ── Pre-flight node validation ────────────────────────────────────────────
+    // Pre-flight node validation
     // Skip group_section (visual only). Collect nodes with missing required config.
     const executableNodes = nodes.filter(n => n.type !== 'groupNode')
     const invalidNodes = executableNodes
@@ -1975,7 +1975,7 @@ function FlowCanvas({
       })
       return
     }
-    // ── End pre-flight ────────────────────────────────────────────────────────
+    // End pre-flight
 
     setTestingWorkflow(true)
     setNodeErrorToast(null)
@@ -2403,7 +2403,7 @@ function FlowCanvas({
   )
 }
 
-// ── TEST RUN DRAWER WITH REAL INPUTS & GOOGLE MEET TRANSCRIPT ──────────────────
+// TEST RUN DRAWER WITH REAL INPUTS & GOOGLE MEET TRANSCRIPT
 function TestRunDrawer({ open, onClose, workflowKey, api }) {
   const [running, setRunning] = useState(false)
   const [result, setResult]   = useState(null)
@@ -2791,7 +2791,7 @@ function TestRunDrawer({ open, onClose, workflowKey, api }) {
   )
 }
 
-// ── ASSIGN WORKFLOW TO ORGS & PLANS MODAL ──────────────────────────────────────
+// ASSIGN WORKFLOW TO ORGS & PLANS MODAL
 function AssignWorkflowModal({ open, onClose, workflowKey, workflowName, api, onDone }) {
   const [orgs, setOrgs]       = useState([])
   const [plans, setPlans]     = useState([])
@@ -2951,7 +2951,7 @@ function AssignWorkflowModal({ open, onClose, workflowKey, workflowName, api, on
   )
 }
 
-// ── AI WORKFLOW COPILOT MODAL ──────────────────────────────────────────────────
+// AI WORKFLOW COPILOT MODAL
 function AICopilotModal({ open, onClose, api, onWorkflowGenerated }) {
   const [prompt, setPrompt]         = useState('')
   const [industry, setIndustry]     = useState('general')
@@ -3105,7 +3105,7 @@ function AICopilotModal({ open, onClose, api, onWorkflowGenerated }) {
   )
 }
 
-// ── MAIN WORKFLOW BUILDER PAGE ─────────────────────────────────────────────────
+// MAIN WORKFLOW BUILDER PAGE
 export default function WorkflowBuilder() {
   const navigate          = useNavigate()
   const [searchParams]    = useSearchParams()

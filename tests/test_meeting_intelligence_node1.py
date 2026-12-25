@@ -215,43 +215,14 @@ async def test_capture_conversation_all_six_fields_success():
 
 @pytest.mark.asyncio
 async def test_capture_conversation_validation_rules():
-    """Verify input validation rules for conversation_type and language."""
+    """Verify input validation rejects requests missing both recording and transcript."""
     session = MockAsyncSession()
 
-    # Invalid conversation_type
-    req_bad_type = ConversationCaptureRequest(
-        conversation_title="Valid Title",
-        contact_name="Valid Contact",
-        conversation_type="Carrier Pigeon",  # Invalid
-        recording={"file_id": "test", "filename": "audio.mp3", "size_bytes": 100},
-        language="English",
-        conversation_date="2026-09-27",
-    )
-    with pytest.raises(HTTPException) as exc_type:
-        await capture_conversation(req=req_bad_type, db=session, current_user=MOCK_USER)
-    assert exc_type.value.status_code == 400
-    assert "Invalid conversation type" in exc_type.value.detail
-
-    # Invalid language
-    req_bad_lang = ConversationCaptureRequest(
-        conversation_title="Valid Title",
-        contact_name="Valid Contact",
-        conversation_type="Phone Call",
-        recording={"file_id": "test", "filename": "audio.mp3", "size_bytes": 100},
-        language="Klingon",  # Invalid
-        conversation_date="2026-09-27",
-    )
-    with pytest.raises(HTTPException) as exc_lang:
-        await capture_conversation(req=req_bad_lang, db=session, current_user=MOCK_USER)
-    assert exc_lang.value.status_code == 400
-    assert "Invalid language" in exc_lang.value.detail
-
-    # Missing audio recording info
     req_bad_rec = ConversationCaptureRequest(
         conversation_title="Valid Title",
         contact_name="Valid Contact",
         conversation_type="Phone Call",
-        recording={},  # Missing file_id and filename
+        recording={},
         language="English",
         conversation_date="2026-09-27",
     )

@@ -87,9 +87,7 @@ class _RedactWebSocketTokenFilter(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_RedactWebSocketTokenFilter())
 
-# ─────────────────────────────────────────────────────────────────────────────
 # In-memory (ONLY transient, process-local state)
-# ─────────────────────────────────────────────────────────────────────────────
 from db.models.core import utcnow
 
 _ws_connections: dict[str, tuple] = {}
@@ -150,9 +148,7 @@ def _cutoff_for_dialect(cutoff_utc: datetime, dialect_name: str) -> datetime:
     return normalized.replace(tzinfo=None)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # App lifespan
-# ─────────────────────────────────────────────────────────────────────────────
 
 # (No changes to lifespan section)
 
@@ -1230,9 +1226,7 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
     return response
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # WebSocket
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def broadcast_event(event_type: str, data: dict) -> None:
     """Broadcast event via Redis (multi-worker) or in-process fallback."""
@@ -1341,9 +1335,7 @@ async def _redis_channel_relay(session_id: str, channel: str) -> None:
         log.debug("Tenant channel relay error", channel=channel, error=str(e))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Pydantic schemas
-# ─────────────────────────────────────────────────────────────────────────────
 
 class TenantCreate(BaseModel):
     name: str
@@ -1448,9 +1440,7 @@ class ProvisionRequest(BaseModel):
     company_description: Optional[str] = None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Auth
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.post("/api/v1/auth/login", response_model=TokenResponse, tags=["Auth"])
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
@@ -1763,9 +1753,7 @@ async def update_user_profile(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Organizations — canonical org-scoped endpoints (Phase 0)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class OrgConfigUpdate(BaseModel):
     """Partial update to organizations.profile_config."""
@@ -1904,19 +1892,17 @@ async def update_my_organization_profile(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Password Reset  (secure, single-use, expiring — see api/mailer.py)
 #
 # Security invariants enforced here:
-#   • forgot-password returns an IDENTICAL generic response for known/unknown
-#     emails (no account-existence disclosure).
-#   • Only a SHA-256 hash of the token is persisted; the raw token is never
-#     logged or stored — it lives only in the emailed link (or, in an explicitly
-#     enabled non-production dev environment with email unconfigured, the
-#     dev_reset_url field of the response).
-#   • Tokens expire (PASSWORD_RESET_TOKEN_TTL_MINUTES) and are single-use.
-#   • Best-effort per-email + per-IP rate limiting when Redis is available.
-# ─────────────────────────────────────────────────────────────────────────────
+# • forgot-password returns an IDENTICAL generic response for known/unknown
+# emails (no account-existence disclosure).
+# • Only a SHA-256 hash of the token is persisted; the raw token is never
+# logged or stored — it lives only in the emailed link (or, in an explicitly
+# enabled non-production dev environment with email unconfigured, the
+# dev_reset_url field of the response).
+# • Tokens expire (PASSWORD_RESET_TOKEN_TTL_MINUTES) and are single-use.
+# • Best-effort per-email + per-IP rate limiting when Redis is available.
 
 MIN_PASSWORD_LENGTH = 8
 _RESET_TTL_MINUTES = int(os.getenv("PASSWORD_RESET_TOKEN_TTL_MINUTES", "30"))
@@ -2262,9 +2248,7 @@ async def check_connector_health(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Admin
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/admin/god-view", tags=["Admin"])
 async def get_god_view(
@@ -2336,9 +2320,7 @@ async def get_system_events(
     return await crud.list_events(db, limit=limit)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Users & Admin Management
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.post("/api/v1/admin/users/invite", tags=["Admin"])
 async def invite_platform_admin_or_user(
@@ -2434,6 +2416,7 @@ async def list_admin_users(
     if current_user.role not in ("platform_admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Platform Admin access required")
 
+    from db.models.core import Organization, OrganizationUser
     res_ou = await db.execute(select(OrganizationUser).order_by(OrganizationUser.created_at.desc()))
     ous = res_ou.scalars().all()
 
@@ -2511,9 +2494,7 @@ async def deactivate_user(
 
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tenants
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/tenants", tags=["Tenants"])
 async def list_tenants(
@@ -2734,12 +2715,10 @@ async def get_evidence_file_content(
 
     raise HTTPException(status_code=404, detail="Evidence file not found")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Workflows
 # NOTE: /workflows/trigger and /workflows/estimate-cost MUST be registered
 # before /workflows/{run_id}/... routes so FastAPI does not swallow static
 # path segments as run_id values.
-# ─────────────────────────────────────────────────────────────────────────────
 
 
 
@@ -2800,7 +2779,7 @@ async def trigger_workflow(
     # Load tenant config via bridge — handles both legacy tenants table and new organizations table.
     _resolved_tid, tenant_config = await crud.resolve_tenant_config_bridge(db, effective_tenant_id) if effective_tenant_id else (effective_tenant_id, {})
 
-    # ── Workflow entitlement enforcement (server-side — frontend is NOT the boundary) ──
+    # Workflow entitlement enforcement (server-side — frontend is NOT the boundary)
     # Only enforce when the org has a subscription record (new-model orgs).
     # Legacy tenants without subscriptions are permitted through unchanged.
     if effective_tenant_id and current_user.role not in ("platform_admin", "super_admin"):
@@ -3005,9 +2984,6 @@ async def trigger_workflow(
         "workflow_triggered",
         {"run_id": run_id, "workflow": body.workflow_name, "tenant_id": effective_tenant_id},
     )
-    if not real_gmail_connected:
-        # Never present the checked-in fixture as an available inbox.
-        available_messages_count = 0
 
     return {
         "run_id": run_id,
@@ -3174,7 +3150,7 @@ async def get_workflow_trigger_info(
     completed_runs = [i for i in wf_runs if i.status in ("completed", "WorkflowStatus.COMPLETED")]
     last_run = wf_runs[0] if wf_runs else None
 
-    # ── Config validation — surface missing fields before the user triggers ──
+    # Config validation — surface missing fields before the user triggers
     config_validation = None
     if org_id:
         _resolved_tid, tenant_config = await crud.resolve_tenant_config_bridge(db, org_id)
@@ -4159,9 +4135,7 @@ async def get_tenant_workflow_stats(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Escalations
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/escalations", tags=["Escalations"])
 async def list_escalations(
@@ -4328,9 +4302,7 @@ async def decide_escalation(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # A2A
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/a2a/requests", tags=["A2A"])
 async def list_a2a_requests(
@@ -4394,9 +4366,7 @@ async def decide_a2a(
     return {"message": f"A2A request {decision}", "a2a_id": a2a_id}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Credentials
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/credentials/schema/{tool_name}", tags=["Credentials"])
 async def get_cred_schema(tool_name: str):
@@ -4447,11 +4417,9 @@ async def delete_credential(
     return {"message": "Credential deleted"}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Custom Tools
 # NOTE: /tools/local and /tools/available MUST be registered before
 # /tools/{tool_id} so FastAPI does not swallow "local"/"available" as a tool_id.
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/tools/local", tags=["Tools"])
 async def list_local_tools(current_user: TokenData = Depends(require_any_auth)):
@@ -4614,9 +4582,7 @@ async def test_custom_tool(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Tool test failed: {str(e)}")
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Budget
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/tenants/{tenant_id}/budget", tags=["Budget"])
 async def get_budget_settings(
@@ -4663,9 +4629,7 @@ async def update_budget_settings(
     return {"message": "Budget settings updated", "settings": settings}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Analytics
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/dashboard/{tenant_id}", tags=["Analytics"])
 async def get_dashboard(
@@ -4772,9 +4736,7 @@ async def check_pending_outcomes(
     }
     
     
-# ─────────────────────────────────────────────────────────────────────────────
 # Email Queue (Draft Review & Send)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class EmailQueueUpdate(BaseModel):
     subject: Optional[str] = None
@@ -4861,9 +4823,7 @@ async def reject_email_draft(
     })
     return {"message": "Draft rejected", "item_id": item_id}
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Evidence, Config, DAG, Prompts, Tools — filesystem-based (unchanged logic)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/evidence", tags=["Evidence"])
 async def list_evidence(
@@ -4941,7 +4901,7 @@ async def list_evidence(
 
 
 @app.get("/api/v1/config/models", tags=["Config"])
-async def get_available_models():
+async def get_available_models(current_user: TokenData = Depends(require_any_auth)):
     try:
         async with aiofiles.open("config/templates/llm_config.json") as f:
             return json.loads(await f.read())
@@ -4968,7 +4928,10 @@ async def get_workflow_dag(workflow_name: str):
 
 
 @app.get("/api/v1/config/workflows", tags=["Config"])
-async def list_workflow_dags(db: AsyncSession = Depends(get_db)):
+async def list_workflow_dags(
+    current_user: TokenData = Depends(require_any_auth),
+    db: AsyncSession = Depends(get_db),
+):
     from sqlalchemy import select, func
     from core.state_manager import WorkflowInstance
     from core.workflow_catalog_sync import _DEPRECATED_OR_DUPLICATE_KEYS
@@ -5046,12 +5009,10 @@ async def list_workflow_dags(db: AsyncSession = Depends(get_db)):
     return workflows
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tenant-scoped workflow listing (assignment-enforced)
 # GET /api/v1/workflows  — returns ONLY workflows assigned to the authenticated org.
 # This is the secure alternative to /config/workflows for SMB Owner clients.
 # Admins receive the full catalog without assignment filtering.
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.get("/api/v1/catalog/assigned", tags=["Workflows"])
 async def list_tenant_workflows(
@@ -5123,7 +5084,7 @@ async def list_tenant_workflows(
         return result
 
     # Non-admin: enforce assignments + industry applicability
-    # ── Step 1: Resolve org_id ────────────────────────────────────────────────
+    # Step 1: Resolve org_id
     # The Supabase JWT doesn't embed organization_id. We get it from the DB
     # lookup in deps/auth.py. If it's still None here, the user's
     # organization_users row may not exist yet — provision it now.
@@ -5162,7 +5123,7 @@ async def list_tenant_workflows(
 
     org_industry = (org.industry or "saas").lower().strip()
 
-    # ── Resolve visible categories for this org's industry ───────────────────
+    # Resolve visible categories for this org's industry
     # This mirrors exactly what the admin catalog shows when filtered by category.
     # finance org → sees "finance" + universal categories (productivity, compliance, operations)
     # healthcare org → sees "healthcare" + universal categories
@@ -5174,7 +5135,7 @@ async def list_tenant_workflows(
     sub_res = await db.execute(_sel(_Sub).where(_Sub.organization_id == oid))
     sub = sub_res.scalar_one_or_none()
 
-    # ── Subscription guard ────────────────────────────────────────────────────
+    # Subscription guard
     # If there is no subscription row yet (race between provision + catalog fetch),
     # attempt a one-time auto-assign+subscribe recovery then re-check.
     if not sub:
@@ -5199,7 +5160,7 @@ async def list_tenant_workflows(
     if effective_status not in ("active", "trialing"):
         return []
 
-    # ── Assignment query ──────────────────────────────────────────────────────
+    # Assignment query
     # Returns all active workflow catalog entries assigned to this organization.
     # For a finance org, auto_assign_industry_workflows will have assigned all "finance"
     # category workflows. Explicit admin assignments are also included.
@@ -5215,7 +5176,7 @@ async def list_tenant_workflows(
     )
     rows = assigns_res.all()
 
-    # ── If there are no assignments yet, trigger auto-assign now ─────────────
+    # If there are no assignments yet, trigger auto-assign now
     # This handles the window between provision completing and the next request.
     if not rows:
         try:
@@ -5247,7 +5208,7 @@ async def list_tenant_workflows(
         except Exception as _lazy_err:
             log.warning("catalog/assigned lazy auto-assign failed", error=str(_lazy_err), org_id=str(oid))
 
-    # ── Plan entitlement check ────────────────────────────────────────────────
+    # Plan entitlement check
     # If no entitlements are seeded for this plan yet (fresh DB / pre-migration),
     # skip the entitlement gate entirely — an empty whitelist must never mean
     # "block everything". The real guard is the assignment row itself.
@@ -5273,7 +5234,7 @@ async def list_tenant_workflows(
     except Exception:
         pass
 
-    # ── Tenant workflow catalog resolution ──────────────────────────────────────
+    # Tenant workflow catalog resolution
     # Returns all workflows applicable to this tenant's industry + universal GLOBAL workflows.
     # ONLY workflows with an active OrganizationWorkflowAssignment have status="active" & is_assigned=True.
     all_cats_res = await db.execute(_sel(_WCat).where(_WCat.active.is_(True)))
@@ -5366,7 +5327,7 @@ async def check_workflow_access_endpoint(
 
     org_id = current_user.organization_id or current_user.tenant_id
 
-    # ── Open Access Mode (Assignment Check Silent) ─────────────────────────────
+    # Open Access Mode (Assignment Check Silent)
     # Allows all organizations to launch any workflow without requesting approval
     return {
         "allowed": True,
@@ -5900,7 +5861,7 @@ async def receive_webhook(
     wf = None
     signal_data = payload
     
-    # ── Check dynamic webhook configurations first ────────────────────────
+    # Check dynamic webhook configurations first
     webhook_configs = cfg.get("webhook_configurations", {})
     for webhook_name, wh_conf in webhook_configs.items():
         trigger_conditions = wh_conf.get("trigger_conditions", {})
@@ -5920,7 +5881,7 @@ async def receive_webhook(
                 )
                 break
     
-    # ── Fallback to hardcoded legacy routing ─────────────────────────────
+    # Fallback to hardcoded legacy routing
     if not wf:
         if payload.get("type") == "invoice.payment_failed":
             wf = "saas_churn_prevention"
@@ -6092,7 +6053,7 @@ async def promote_pattern_admin(
     return {"message": f"Pattern '{pattern_key}' promoted to active", "tenant_id": tenant_id}
 
 
-# ── Tenant-facing pattern management ──────────────────────────────────────────
+# Tenant-facing pattern management
 
 @app.get("/api/v1/tenants/{tenant_id}/patterns", tags=["Tenants"])
 async def list_tenant_patterns(
@@ -6149,9 +6110,7 @@ async def demote_pattern_tenant(
         raise HTTPException(status_code=404, detail="Active pattern not found")
     return {"message": f"Pattern '{pattern_key}' moved back to pending review", "tenant_id": tenant_id}
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Auto-Eval (Prompt Improvement Suggestions)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @app.post("/api/v1/admin/auto-eval/run", tags=["Admin"])
 async def run_auto_eval(
@@ -6223,9 +6182,7 @@ async def dismiss_auto_eval_suggestion(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))  
     
-# ─────────────────────────────────────────────────────────────────────────────
 # Background execution (creates own DB sessions)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def _load_stored_credentials_for_workflow(db: AsyncSession, tenant_config: dict) -> dict:
     """
@@ -6506,7 +6463,7 @@ async def _execute_workflow_background(
                     db, run_id, final_status,
                     outcome=result.get("outcome"),
                 )
-                # ── Reconcile full LLM cost (includes HyDE, tool_result_compressor, etc.) ──────────
+                # Reconcile full LLM cost (includes HyDE, tool_result_compressor, etc.)
                 try:
                     full_stats = llm_router.get_live_stats()
                     inst_check = await crud.get_workflow_instance(db, run_id)
@@ -6529,7 +6486,7 @@ async def _execute_workflow_background(
                     log.debug("Cost reconciliation failed (non-fatal)", error=str(_cost_e))
                 await _write_evidence_summary(run_id, workflow_name, tenant_config, result)
 
-            # ── Write usage record for billing/metering (Atomic & Consistent across all statuses) ──
+            # Write usage record for billing/metering (Atomic & Consistent across all statuses)
             org_id: Optional[str] = None
             try:
                 inst_final = await crud.get_workflow_instance(db, run_id)
@@ -7005,9 +6962,7 @@ async def _store_human_correction_rag(
             )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Config schema helper
-# ─────────────────────────────────────────────────────────────────────────────
 
 def _build_config_schema() -> dict:
     return {

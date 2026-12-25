@@ -11,7 +11,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { Modal, Button, Input, Select, EmptyState } from '../../components/ui'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 function roleBadge(role) {
   if (!role) return 'bg-slate-100 dark:bg-slate-800 text-slate-500'
   if (role.includes('platform_admin') || role.includes('super_admin'))
@@ -29,7 +29,7 @@ function roleLabel(role) {
   return role
 }
 
-// ── Invite modal ──────────────────────────────────────────────────────────────
+// Invite modal
 function InviteModal({ open, onClose, api, orgs, onDone }) {
   const [form, setForm] = useState({ email: '', full_name: '', role: 'org_user', organization_id: '' })
   const [loading, setLoading] = useState(false)
@@ -103,7 +103,7 @@ function InviteModal({ open, onClose, api, orgs, onDone }) {
   )
 }
 
-// ── Row actions ───────────────────────────────────────────────────────────────
+// Row actions
 function UserRowActions({ user, api, orgs, onRefresh }) {
   const [open, setOpen] = useState(false)
   const [changeRoleOpen, setChangeRoleOpen] = useState(false)
@@ -217,7 +217,7 @@ function UserRowActions({ user, api, orgs, onRefresh }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function UsersPage() {
   const { api } = useAuth()
   const [users, setUsers] = useState([])

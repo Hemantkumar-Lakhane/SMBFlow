@@ -35,7 +35,7 @@ class VisualBriefBuilder:
     ) -> Dict[str, Any]:
         brief = product_brief or {}
 
-        # ── 1. SOURCE PRIORITY 1: APPROVED USER INPUT ─────────────────────────
+        # 1. SOURCE PRIORITY 1: APPROVED USER INPUT
         product_name = (
             brief.get("productName")
             or brief.get("product_name")
@@ -70,7 +70,7 @@ class VisualBriefBuilder:
         if features: source_fields.append("keyFeatures")
         if benefits: source_fields.append("topBenefit1")
 
-        # ── 2. SOURCE PRIORITY 2: EXTRACTED DOCUMENT FACTS ───────────────────
+        # 2. SOURCE PRIORITY 2: EXTRACTED DOCUMENT FACTS
         doc_text = brief.get("document_text") or ""
         doc_facts = []
         if doc_text:
@@ -78,7 +78,7 @@ class VisualBriefBuilder:
             doc_lines = [line.strip() for line in doc_text.splitlines() if line.strip() and len(line.strip()) > 10]
             doc_facts = doc_lines[:3]
 
-        # ── 3. SOURCE PRIORITY 3: VISUAL DIRECTION ───────────────────────────
+        # 3. SOURCE PRIORITY 3: VISUAL DIRECTION
         direction = (visual_prompt or "").strip()
 
         # Visual Role Intelligence

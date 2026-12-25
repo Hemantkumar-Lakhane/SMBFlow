@@ -30,7 +30,7 @@ log = structlog.get_logger()
  
 import concurrent.futures
 
-# ── Dedicated thread pool for ML inference ───────────────────────────────────
+# Dedicated thread pool for ML inference
 # Using the default asyncio pool (run_in_executor(None, ...)) causes CPU-heavy
 # sentence-transformer inference to compete with I/O tasks (DB, network) and
 # starve background orchestration tasks. A size-limited dedicated pool isolates
@@ -40,9 +40,7 @@ _ML_THREAD_POOL: concurrent.futures.ThreadPoolExecutor = concurrent.futures.Thre
     thread_name_prefix="isolate_embed",
 )
 TOOL_REGISTRY_ID = "00000000-0000-0000-0000-000000000000"
-# ─────────────────────────────────────────────────────────────────────────────
 # Embedding Configuration
-# ─────────────────────────────────────────────────────────────────────────────
  
 _LOCAL_MODEL_NAME = os.getenv("LOCAL_EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 _PREFER_LOCAL = os.getenv("PREFER_LOCAL_EMBEDDINGS", "true").lower() != "false"
@@ -117,7 +115,7 @@ async def _get_embedding(text: str) -> list[float]:
       2. OpenAI API (requires OPENAI_API_KEY and PREFER_LOCAL_EMBEDDINGS=false)
       3. Deterministic hash fallback (not semantic — development only)
     """
-    # ── 1. Local sentence-transformers ────────────────────────────────────
+    # 1. Local sentence-transformers
     if _PREFER_LOCAL:
         encoder = _load_local_encoder()
         if encoder is not None:
@@ -135,7 +133,7 @@ async def _get_embedding(text: str) -> list[float]:
             except Exception as e:
                 log.warning("Local embedding inference failed", error=str(e))
  
-    # ── 2. OpenAI (cloud) ─────────────────────────────────────────────────
+    # 2. OpenAI (cloud)
     if bool(os.getenv("OPENAI_API_KEY")):
         try:
             from openai import AsyncOpenAI
@@ -148,7 +146,7 @@ async def _get_embedding(text: str) -> list[float]:
         except Exception as e:
             log.warning("OpenAI embedding failed, using hash fallback", error=str(e))
  
-    # ── 3. Hash fallback — deterministic but NOT semantic ─────────────────
+    # 3. Hash fallback — deterministic but NOT semantic
     # Hash-based fallback removed — it produced semantically meaningless vectors
     # that caused cosine similarity to return garbage context to the Reasoning agent.
     # If both local and OpenAI embeddings fail, return empty list so callers
@@ -159,9 +157,7 @@ async def _get_embedding(text: str) -> list[float]:
     )
     return []
 
-# ─────────────────────────────────────────────────────────────────────────────
 # RAG Engine
-# ─────────────────────────────────────────────────────────────────────────────
 
 class RAGEngine:
     """
@@ -225,9 +221,7 @@ class RAGEngine:
             metadata=metadata or {},
         )
         return True
-    # ─────────────────────────────────────────────────────────────────────
     # Storage
-    # ─────────────────────────────────────────────────────────────────────
 
     async def store_workflow_outcome(
         self,
@@ -454,9 +448,7 @@ class RAGEngine:
             original=original_recommendation,
         )
 
-    # ─────────────────────────────────────────────────────────────────────
     # Retrieval
-    # ─────────────────────────────────────────────────────────────────────
 
     async def retrieve_similar_situations(
         self,
@@ -470,7 +462,7 @@ class RAGEngine:
         Uses HyDE (Hypothetical Document Embeddings) when an LLM is available
         to improve retrieval quality before falling back to cosine similarity.
         """
-        # ── HyDE: embed a hypothetical answer, not the raw question ──────────
+        # HyDE: embed a hypothetical answer, not the raw question
         hyde_query, hyde_cost = await self._generate_hypothetical_answer(query)
         # Track HyDE cost in workflow logger if available
         if hyde_cost > 0 and hasattr(self, '_workflow_logger') and self._workflow_logger:
@@ -519,7 +511,7 @@ class RAGEngine:
  
         if results is None and corrections is None:
             return (
-                "⚠️ HISTORICAL CONTEXT UNAVAILABLE — embedding service failed. "
+                " HISTORICAL CONTEXT UNAVAILABLE — embedding service failed. "
                 "Proceeding without learned patterns. "
                 "Check sentence-transformers installation: pip install sentence-transformers"
             )
@@ -545,7 +537,7 @@ class RAGEngine:
  
         # Human correction lessons — highest-priority signal
         if corrections:
-            lines.append("=== ⚠️ HUMAN OVERRIDE LESSONS — FOLLOW THESE ABOVE ALL ELSE ===")
+            lines.append("===  HUMAN OVERRIDE LESSONS — FOLLOW THESE ABOVE ALL ELSE ===")
             lines.append(
                 "A human previously disagreed with an AI recommendation in a similar "
                 "situation. You MUST weigh this guidance heavily:\n"
@@ -584,7 +576,7 @@ class RAGEngine:
             hints.append(f"- {r.get('content_text', '')[:300]}")
         return "\n".join(hints)
 
-    # ── Tool RAG ──────────────────────────────────────────────────────────
+    # Tool RAG
 
     async def store_tool_schema(self, tool_name: str, description: str, tenant_id: str = "global") -> None:
         """
@@ -662,9 +654,7 @@ class RAGEngine:
             log.warning("retrieve_relevant_tools failed", error=str(e))
             return []
 
-    # ─────────────────────────────────────────────────────────────────────
     # Private helpers
-    # ─────────────────────────────────────────────────────────────────────
 
     async def _generate_hypothetical_answer(self, query: str) -> tuple[str, float]:
         """

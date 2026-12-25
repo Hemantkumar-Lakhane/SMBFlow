@@ -19,20 +19,16 @@ from cryptography.fernet import Fernet, InvalidToken
 
 log = structlog.get_logger()
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Vault Key Setup
-# ─────────────────────────────────────────────────────────────────────────────
 # In production: store VAULT_KEY in a secrets manager (AWS SSM, GCP Secret Manager)
 # For development: auto-generate and persist in .env
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Vault Key Setup — MultiFernet for seamless key rotation
-# ─────────────────────────────────────────────────────────────────────────────
 # To rotate keys:
-#   1. Generate a new key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-#   2. Set VAULT_ENCRYPTION_KEY=new_key,old_key (comma-separated, newest first)
-#   3. On next read, old data decrypts with old_key; on next write it's re-encrypted with new_key
-#   4. Once all old data has been read+written, remove old_key from the env var
+# 1. Generate a new key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# 2. Set VAULT_ENCRYPTION_KEY=new_key,old_key (comma-separated, newest first)
+# 3. On next read, old data decrypts with old_key; on next write it's re-encrypted with new_key
+# 4. Once all old data has been read+written, remove old_key from the env var
 
 from cryptography.fernet import Fernet, MultiFernet, InvalidToken
 
@@ -73,9 +69,7 @@ _MULTI_FERNET = _build_multi_fernet()
 
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Encryption / Decryption
-# ─────────────────────────────────────────────────────────────────────────────
 
 def encrypt_credentials(credentials: dict) -> str:
     """
@@ -136,10 +130,8 @@ def mask_credentials(credentials: dict) -> dict:
     return masked
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Credential Schema Definitions per Integration Type
 # These define what fields are needed for each tool
-# ─────────────────────────────────────────────────────────────────────────────
 
 CREDENTIAL_SCHEMAS: dict[str, list[dict]] = {
     "hubspot": [

@@ -31,7 +31,7 @@ def run_seeder(module_path: str, name: str) -> bool:
             mod.main()
         return True
     except Exception as e:
-        print(f"  ✗ {name} failed: {e}")
+        print(f"   {name} failed: {e}")
         return False
 
 
@@ -117,7 +117,7 @@ def main():
     for industry, script in to_run.items():
         print(f"[{industry.upper()}]")
         if not script.exists():
-            print(f"  ✗ Seeder not found: {script}")
+            print(f"   Seeder not found: {script}")
             continue
         ok = run_seeder(str(script), industry)
         if ok:
@@ -126,15 +126,15 @@ def main():
     print("\n" + "-" * 60)
     status = check_status()
     for fname, info in status.items():
-        icon = "✓" if info["exists"] else "✗"
+        icon = "" if info["exists"] else ""
         count_str = f"{info['records']} records" if info["exists"] else "MISSING"
         print(f"  {icon}  {fname:45s} {count_str}")
 
     print()
     if success == len(to_run):
-        print("✅ All seed data ready. You can now trigger workflows.\n")
+        print(" All seed data ready. You can now trigger workflows.\n")
     else:
-        print("⚠️  Some seeders failed. Check errors above.\n")
+        print("  Some seeders failed. Check errors above.\n")
 
     # Run workflow scope seed (DB-level) if no specific industry filter
     if not args.industry:
@@ -149,11 +149,11 @@ def main():
                 mod = _ilu.module_from_spec(spec)
                 spec.loader.exec_module(mod)
                 _asyncio.run(mod.seed_workflow_scope(dry_run=False))
-                print("  ✓ Workflow scope seed complete")
+                print("   Workflow scope seed complete")
             else:
-                print("  ✗ workflow_scope_seed.py not found")
+                print("   workflow_scope_seed.py not found")
         except Exception as e:
-            print(f"  ⚠ Workflow scope seed failed (non-fatal): {e}")
+            print(f"   Workflow scope seed failed (non-fatal): {e}")
 
 
 if __name__ == "__main__":

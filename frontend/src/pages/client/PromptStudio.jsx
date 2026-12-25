@@ -61,7 +61,7 @@ function extractPlaceholders(text = '') {
   return [...new Set(matches.map(m => m.slice(1, -1).split('.')[0]))]
 }
 
-// ── File Tree Item ────────────────────────────────────────────────────────────
+// File Tree Item
 function FileItem({ name, path, isSelected, agentType, onSelect }) {
   const Icon = agentType ? AGENT_ICONS[agentType] : null
   return (
@@ -80,7 +80,7 @@ function FileItem({ name, path, isSelected, agentType, onSelect }) {
   )
 }
 
-// ── Placeholder Chip ──────────────────────────────────────────────────────────
+// Placeholder Chip
 function PlaceholderChip({ placeholder, onClick, isUsed }) {
   return (
     <button
@@ -100,7 +100,7 @@ function PlaceholderChip({ placeholder, onClick, isUsed }) {
   )
 }
 
-// ── New Prompt Modal ──────────────────────────────────────────────────────────
+// New Prompt Modal
 function NewPromptModal({ open, onClose, onSave, files }) {
   const [folder,  setFolder]  = useState('saas')
   const [agent,   setAgent]   = useState('research_agent')
@@ -180,7 +180,7 @@ function NewPromptModal({ open, onClose, onSave, files }) {
   )
 }
 
-// ── Auto-Eval Suggestions Modal ────────────────────────────────────────────────
+// Auto-Eval Suggestions Modal
 function AutoEvalModal({ open, onClose, suggestions, onApply, onDismiss, loading, error }) {
   return (
     <Modal open={open} onClose={onClose} title="🔬 Prompt Improvement Suggestions" subtitle="AI-generated from human escalation corrections" width="max-w-2xl">
@@ -246,7 +246,7 @@ function AutoEvalModal({ open, onClose, suggestions, onApply, onDismiss, loading
   )
 }
 
-// ── Main PromptStudio ──────────────────────────────────────────────────────────
+// Main PromptStudio
 export default function PromptStudio() {
   const { api, user }    = useAuth()
   const { isDark }       = useTheme()

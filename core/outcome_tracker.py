@@ -45,9 +45,7 @@ class OutcomeTracker:
         self._state = state_manager
         self._rag = rag_engine
 
-    # ─────────────────────────────────────────────────────────────────────
     # Registration (called immediately after ExecutionAgent completes)
-    # ─────────────────────────────────────────────────────────────────────
 
     async def register_pending_outcome(
         self,
@@ -125,9 +123,7 @@ class OutcomeTracker:
         )
         return registered
 
-    # ─────────────────────────────────────────────────────────────────────
     # Processing (called by scheduler or manual trigger)
-    # ─────────────────────────────────────────────────────────────────────
 
     async def check_pending_outcomes(
         self,
@@ -252,9 +248,7 @@ class OutcomeTracker:
             "pending_remaining": len(pending) - processed,
         }
 
-    # ─────────────────────────────────────────────────────────────────────
     # Private helpers
-    # ─────────────────────────────────────────────────────────────────────
 
     def _extract_baseline_metrics(self, industry: str, account_id: str, research_data: dict) -> dict:
         """Extract the key metrics for an account from research output."""

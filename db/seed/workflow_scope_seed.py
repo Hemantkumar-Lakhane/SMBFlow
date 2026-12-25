@@ -28,14 +28,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-# ── Authoritative scope/industry map ─────────────────────────────────────────
+# Authoritative scope/industry map
 # Must stay in sync with core/workflow_catalog_sync._WORKFLOW_APPLICABILITY.
 # scope:    'GLOBAL'   — available to all industries
-#           'INDUSTRY' — only for orgs whose industry matches
+# 'INDUSTRY' — only for orgs whose industry matches
 # industry: lowercase string matching organizations.industry values
 
 WORKFLOW_APPLICABILITY: dict[str, dict] = {
-    # ── Healthcare / Medical Tourism ─────────────────────────────────────────
+    # Healthcare / Medical Tourism
     # organizations.industry = 'healthcare'
     "patient_intake_triage":               {"scope": "INDUSTRY", "industry": "healthcare"},
     "provider_evidence_verification":      {"scope": "INDUSTRY", "industry": "healthcare"},
@@ -43,7 +43,7 @@ WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "coordinator_communication_copilot":   {"scope": "INDUSTRY", "industry": "healthcare"},
     "healthcare_patient_engagement":       {"scope": "INDUSTRY", "industry": "healthcare"},
 
-    # ── Finance ──────────────────────────────────────────────────────────────
+    # Finance
     # organizations.industry = 'finance'
     "finance_expense_monitoring":          {"scope": "INDUSTRY", "industry": "finance"},
     "finance_operations_pack":             {"scope": "INDUSTRY", "industry": "finance"},
@@ -51,17 +51,17 @@ WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "quote_normalization_comparison":      {"scope": "INDUSTRY", "industry": "finance"},
     "billing_agent":                       {"scope": "INDUSTRY", "industry": "finance"},
 
-    # ── Real Estate ──────────────────────────────────────────────────────────
+    # Real Estate
     # organizations.industry = 'real_estate'
     "re_listing_health_monitor":           {"scope": "INDUSTRY", "industry": "real_estate"},
     "re_tenant_flight_risk":               {"scope": "INDUSTRY", "industry": "real_estate"},
 
-    # ── Retail ───────────────────────────────────────────────────────────────
+    # Retail
     # organizations.industry = 'retail'
     "retail_inventory_health":             {"scope": "INDUSTRY", "industry": "retail"},
     "daily_sales_report":                   {"scope": "INDUSTRY", "industry": "retail"},
 
-    # ── SaaS / Growth ────────────────────────────────────────────────────────
+    # SaaS / Growth
     # organizations.industry = 'saas'
     "saas_churn_prevention":               {"scope": "INDUSTRY", "industry": "saas"},
     "saas_pipeline_velocity":              {"scope": "INDUSTRY", "industry": "saas"},
@@ -85,7 +85,7 @@ WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "freshness_publishing_review":         {"scope": "INDUSTRY", "industry": "saas"},
     "product_launch_sprint":               {"scope": "INDUSTRY", "industry": "saas"},
 
-    # ── Global ────────────────────────────────────────────────────────────────
+    # Global
     # Available to ALL industries — subject to plan + assignment only.
     "email_summarizer":                    {"scope": "GLOBAL",   "industry": None},
     "compliance_monitor":                  {"scope": "GLOBAL",   "industry": None},

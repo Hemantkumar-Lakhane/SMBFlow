@@ -34,7 +34,7 @@ export function fmtDuration(ms) {
   return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`
 }
 
-// ── Indian Standard Time (IST / Asia/Kolkata) Formatters ─────────────────────
+// Indian Standard Time (IST / Asia/Kolkata) Formatters
 export const INDIAN_TIMEZONE = 'Asia/Kolkata'
 export const INDIAN_LOCALE = 'en-IN'
 
@@ -97,7 +97,7 @@ export function safeJson(str, fallback = null) {
   try { return JSON.parse(str) } catch { return fallback }
 }
 
-// ── Status colors ─────────────────────────────────────────────────────────────
+// Status colors
 export const STATUS_COLORS = {
   running:   'bg-success/15 text-success border-success/30',
   completed: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
@@ -112,7 +112,7 @@ export const STATUS_COLORS = {
 
 export function RobotIcon({ className = 'w-4 h-4', size, ...props }) {
   return React.createElement('img', {
-    src: '/robot.png',
+    src: '/assets/tools/robot.png',
     alt: 'Bot',
     style: size ? { width: `${size}px`, height: `${size}px` } : undefined,
     className: `object-contain inline-block shrink-0 ${className}`,
@@ -120,7 +120,7 @@ export function RobotIcon({ className = 'w-4 h-4', size, ...props }) {
   })
 }
 
-// ── Agent icons — lucide-react components (no emojis) ────────────────────────
+// Agent icons — lucide-react components (no emojis)
 // Usage: const Icon = AGENT_ICONS['research_agent']; <Icon className="w-4 h-4" />
 // Fallback: if unknown key, use AGENT_ICON_FALLBACK
 export const AGENT_ICON_FALLBACK = RobotIcon
@@ -157,7 +157,7 @@ export const AGENT_ICONS = new Proxy(AGENT_ICON_MAP, {
   },
 })
 
-// ── Status icons ──────────────────────────────────────────────────────────────
+// Status icons
 export const STATUS_ICONS = {
   completed: CheckCircle2,
   success:   CheckCircle2,
@@ -189,7 +189,7 @@ export const AGENT_DESCRIPTIONS = {
   consensus_agent:    'Two sub-agents debate from opposing perspectives',
 }
 
-// ── Model tier display ────────────────────────────────────────────────────────
+// Model tier display
 export const TIER_COLORS = {
   heavy:    'text-primary-300 bg-primary-900/30 border-primary-700/40',
   fast:     'text-success bg-success/10 border-success/30',
@@ -211,7 +211,7 @@ export const TIER_DESCRIPTIONS = {
   balanced: 'Good quality at moderate cost. Good general purpose.',
 }
 
-// ── Budget levels ─────────────────────────────────────────────────────────────
+// Budget levels
 export const BUDGET_LEVELS = [
   { n: 0, name: 'Max Accuracy',  color: 'text-success',  savings: '0%',   accuracy: 'None',         desc: 'Default models. No optimization. Full reasoning chains.' },
   { n: 1, name: 'Balanced',      color: 'text-accent',   savings: '~25%', accuracy: 'Negligible',   desc: 'Research & Verification on mini. Redis caching enabled.' },
@@ -219,7 +219,7 @@ export const BUDGET_LEVELS = [
   { n: 3, name: 'Budget First',  color: 'text-danger',   savings: '~80%', accuracy: 'Moderate',     desc: 'All agents on mini. Context summarized before passing.' },
 ]
 
-// ── Provider display ──────────────────────────────────────────────────────────
+// Provider display
 export const PROVIDER_COLORS = {
   anthropic: 'text-orange-400',
   openai:    'text-success',
@@ -234,7 +234,7 @@ export const PROVIDER_LABELS = {
   groq:      'Groq',
 }
 
-// ── Industry display ──────────────────────────────────────────────────────────
+// Industry display
 export const INDUSTRY_COLORS = {
   saas:        'text-blue-300 bg-blue-900/20 border-blue-800/40',
   retail:      'text-orange-300 bg-orange-900/20 border-orange-800/40',

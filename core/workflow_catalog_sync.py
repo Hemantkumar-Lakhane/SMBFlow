@@ -41,29 +41,29 @@ _INDUSTRY_TO_CATEGORY: dict[str, str] = {
     "medical":    "healthcare",
 }
 
-# ── Industry applicability mapping ────────────────────────────────────────────
+# Industry applicability mapping
 # scope: 'GLOBAL' or 'INDUSTRY'
 # industry: matches organizations.industry value (lowercase)
 _WORKFLOW_APPLICABILITY: dict[str, dict] = {
-    # ── Healthcare / Medical Tourism ─────────────────────────────────────────
+    # Healthcare / Medical Tourism
     "patient_intake_triage":               {"scope": "INDUSTRY", "industry": "healthcare"},
     "provider_evidence_verification":      {"scope": "INDUSTRY", "industry": "healthcare"},
     "case_brief_summarization":            {"scope": "INDUSTRY", "industry": "healthcare"},
     "coordinator_communication_copilot":   {"scope": "INDUSTRY", "industry": "healthcare"},
     "healthcare_patient_engagement":       {"scope": "INDUSTRY", "industry": "healthcare"},
-    # ── Finance ──────────────────────────────────────────────────────────────
+    # Finance
     "finance_expense_monitoring":          {"scope": "INDUSTRY", "industry": "finance"},
     "finance_operations_pack":             {"scope": "INDUSTRY", "industry": "finance"},
     "fpa_copilot":                         {"scope": "INDUSTRY", "industry": "finance"},
     "quote_normalization_comparison":      {"scope": "INDUSTRY", "industry": "finance"},
     "billing_agent":                       {"scope": "INDUSTRY", "industry": "finance"},
-    # ── Real Estate ──────────────────────────────────────────────────────────
+    # Real Estate
     "re_listing_health_monitor":           {"scope": "INDUSTRY", "industry": "real_estate"},
     "re_tenant_flight_risk":               {"scope": "INDUSTRY", "industry": "real_estate"},
-    # ── Retail ───────────────────────────────────────────────────────────────
+    # Retail
     "retail_inventory_health":             {"scope": "INDUSTRY", "industry": "retail"},
     "daily_sales_report":                   {"scope": "INDUSTRY", "industry": "retail"},
-    # ── SaaS / Growth ────────────────────────────────────────────────────────
+    # SaaS / Growth
     "saas_churn_prevention":               {"scope": "INDUSTRY", "industry": "saas"},
     "saas_pipeline_velocity":              {"scope": "INDUSTRY", "industry": "saas"},
     "inbound_lead_to_demo":                {"scope": "INDUSTRY", "industry": "saas"},
@@ -82,7 +82,7 @@ _WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "account_signal_expansion":            {"scope": "INDUSTRY", "industry": "saas"},
     "marketing_to_sales_sla_monitor":      {"scope": "INDUSTRY", "industry": "saas"},
     "investor_partnership_update":         {"scope": "INDUSTRY", "industry": "saas"},
-    # ── Global ────────────────────────────────────────────────────────────────
+    # Global
     # Available to all industries subject to plan + assignment
     "product_launch_sprint":               {"scope": "GLOBAL",   "industry": None},
     "event_social_campaign":                {"scope": "GLOBAL",   "industry": None},
@@ -96,7 +96,7 @@ _WORKFLOW_APPLICABILITY: dict[str, dict] = {
     "football_intelligence":               {"scope": "GLOBAL",   "industry": None},
 }
 
-# ── Deprecated or Duplicate Workflow Keys to be Consolidated or Removed ───────
+# Deprecated or Duplicate Workflow Keys to be Consolidated or Removed
 _DEPRECATED_OR_DUPLICATE_KEYS: dict[str, dict] = {
     "demo_workflow": {
         "action": "consolidate",
@@ -544,7 +544,7 @@ async def sync_workflow_catalog(db: AsyncSession) -> dict:
     if inserted > 0:
         await db.commit()
 
-    # ── 1. Reconcile Deprecated / Duplicate Workflows ─────────────────────────
+    # 1. Reconcile Deprecated / Duplicate Workflows
     # Safely mark duplicates as inactive / deleted with provenance metadata
     reconciled = 0
     try:
@@ -573,7 +573,7 @@ async def sync_workflow_catalog(db: AsyncSession) -> dict:
         except Exception:
             pass
 
-    # ── 2. Reconcile catalog rows that have no real DAG file ────────────────
+    # 2. Reconcile catalog rows that have no real DAG file
     orphaned_reconciled = 0
     try:
         catalog_res = await db.execute(select(WorkflowCatalog))
@@ -598,7 +598,7 @@ async def sync_workflow_catalog(db: AsyncSession) -> dict:
         except Exception:
             pass
 
-    # ── 3. Back-fill metadata, schemas, and capabilities on existing rows ─────
+    # 3. Back-fill metadata, schemas, and capabilities on existing rows
     backfilled = 0
     try:
         combined_keys = sorted(set(_CATALOG_OVERRIDES.keys()) | set(_WORKFLOW_APPLICABILITY.keys()))

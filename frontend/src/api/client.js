@@ -20,7 +20,7 @@ export const WS_BASE = import.meta.env.VITE_WS_BASE || (
     : 'ws://127.0.0.1:8000/ws'
 )
 
-// ── In-Memory Client Cache & Inflight Promise Coalescing ───────────────────────
+// In-Memory Client Cache & Inflight Promise Coalescing
 // Caches read-heavy tab data (auth profile, catalog, connections, copilot insights)
 // to prevent duplicate network hits during tab navigation and simultaneous mounts.
 const clientCache = new Map()       // cacheKey -> { data, expiresAt }

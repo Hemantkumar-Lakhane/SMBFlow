@@ -51,7 +51,7 @@ async def _invalidate_campaign_cache(instance: WorkflowInstance) -> None:
     await cache.delete(_campaign_cache_key(instance.organization_id, instance.id))
 
 
-# ── REQUEST / RESPONSE MODELS ──────────────────────────────────────────────────
+# REQUEST / RESPONSE MODELS
 
 class ExtractBriefRequest(BaseModel):
     launch_brief: str = Field(..., description="Raw natural language brief text provided by user")
@@ -140,7 +140,7 @@ class PostApprovalRequest(BaseModel):
     decision_notes: Optional[str] = None
 
 
-# ── ENDPOINTS ──────────────────────────────────────────────────────────────────
+# ENDPOINTS
 
 @router.post("/extract-brief", response_model=ExtractBriefResponse)
 async def extract_brief_with_ai(
@@ -989,7 +989,7 @@ Return ONLY JSON array format matching this schema:
     }
 
 
-# ── VISUAL GENERATION & MANAGEMENT ENDPOINTS ──────────────────────────────────
+# VISUAL GENERATION & MANAGEMENT ENDPOINTS
 
 @router.post("/campaign/{instance_id}/visuals/{visual_id}/enhance-prompt")
 async def enhance_campaign_visual_prompt(

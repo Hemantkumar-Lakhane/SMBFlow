@@ -14,7 +14,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { Modal, Button, Input, Select, EmptyState } from '../../components/ui'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 function timeAgo(iso) {
   if (!iso) return '—'
   const diff = Date.now() - new Date(iso).getTime()
@@ -58,7 +58,7 @@ const INDUSTRY_OPTIONS = [
   { value: 'general',     label: 'General' },
 ]
 
-// ── Trial badge ───────────────────────────────────────────────────────────────
+// Trial badge
 function TrialBadge({ sub_status, trial_ends_at }) {
   const effective = sub_status
   if (effective === 'trial_expired') {
@@ -84,7 +84,7 @@ function TrialBadge({ sub_status, trial_ends_at }) {
   return null
 }
 
-// ── Create Org modal ──────────────────────────────────────────────────────────
+// Create Org modal
 function CreateOrgModal({ open, onClose, api, plans, catalog, onDone }) {
   const [form, setForm] = useState({
     name: '', industry: 'saas', plan_slug: 'free',
@@ -248,7 +248,7 @@ function CreateOrgModal({ open, onClose, api, plans, catalog, onDone }) {
   )
 }
 
-// ── Org Row Actions ───────────────────────────────────────────────────────────
+// Org Row Actions
 function OrgActions({ org, api, onDone }) {
   const [loading, setLoading] = useState(false)
 
@@ -281,7 +281,7 @@ function OrgActions({ org, api, onDone }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminOrganizations() {
   const { api } = useAuth()
   const navigate = useNavigate()

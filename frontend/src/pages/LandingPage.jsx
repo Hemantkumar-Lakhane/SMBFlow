@@ -1,9 +1,7 @@
 // frontend/src/pages/LandingPage.jsx
-// ─────────────────────────────────────────────────────────────────────────────
 // Isolate — Enterprise Autonomous AI Coworkers & Multi-Agent Operations
 // High-conversion executive editorial aesthetic with interactive visual node timelines,
 // navigable mega-menu dropdowns, rich real-world workflow tabs, and comprehensive footer.
-// ─────────────────────────────────────────────────────────────────────────────
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTheme } from '../contexts/ThemeContext'
@@ -57,7 +55,7 @@ import {
 
 import ToolLogo from '../components/common/ToolLogo'
 
-// ── Mega-Menu Operational Roles Data ─────────────────────────────────────────
+// Mega-Menu Operational Roles Data
 const MEGA_MENU_ROLES = [
   { id: 'invoices', label: 'Financial Auditor', icon: Receipt, desc: 'OCR bills, match POs & stage approvals' },
   { id: 'email_triage', label: 'Executive Inbox Lead', icon: Mail, desc: 'VIP prioritization, thread briefs & Slack alerts' },
@@ -70,7 +68,7 @@ const MEGA_MENU_ROLES = [
   { id: 'bookkeeping', label: 'Bookkeeping Assistant', icon: CreditCard, desc: 'Bank statement matching & reconciliation' }
 ]
 
-// ── Comprehensive Real Tested Workflows with Bead-Node Visual Pipelines ───────
+// Comprehensive Real Tested Workflows with Bead-Node Visual Pipelines
 const OPERATIONAL_WORKFLOWS = [
   {
     id: 'product_launch',
@@ -153,7 +151,7 @@ const OPERATIONAL_WORKFLOWS = [
   }
 ]
 
-// ── Native Integrations ───────────────────────────────────────────────────────
+// Native Integrations
 const INTEGRATIONS_CATALOG = [
   { name: 'Gmail', id: 'gmail', desc: 'Inbox monitoring, parsing & draft dispatch' },
   { name: 'Slack', id: 'slack', desc: 'Real-time alerts, HITL approval buttons' },
@@ -165,7 +163,7 @@ const INTEGRATIONS_CATALOG = [
   { name: 'Custom Webhooks', id: 'webhook', desc: 'REST endpoints for external platforms' }
 ]
 
-// ── Enterprise Reliability Pillars ────────────────────────────────────────────
+// Enterprise Reliability Pillars
 const RELIABILITY_PILLARS = [
   {
     title: '1-Click Approvals',

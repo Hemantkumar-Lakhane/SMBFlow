@@ -46,9 +46,7 @@ router = APIRouter(prefix="/api/v1/admin/qa", tags=["Admin Workflow QA & Release
 _DAGS_DIR = Path(__file__).parent.parent.parent / "workflows" / "dags"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Pydantic Request & Response Schemas
-# ─────────────────────────────────────────────────────────────────────────────
 
 class WorkflowQATestRunRequest(BaseModel):
     test_mode: str = Field(default="real_provider", description="unit | integration | real_provider")
@@ -103,9 +101,7 @@ class CreateDraftRequest(BaseModel):
     description: Optional[str] = None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. Overview Dashboard
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/dashboard")
 async def get_qa_dashboard(
@@ -154,9 +150,7 @@ async def get_qa_dashboard(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. Workflow Testing Inventory
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/inventory")
 async def get_workflow_inventory(
@@ -291,9 +285,7 @@ async def get_workflow_inventory(
     return inventory
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. Individual Workflow Manifest & Test Specs
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/workflows/{workflow_key}/manifest")
 async def get_workflow_qa_manifest(
@@ -367,9 +359,7 @@ async def get_workflow_qa_manifest(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. Universal Workflow Test Execution
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.post("/workflows/{workflow_key}/test-run")
 async def execute_universal_qa_test(
@@ -469,7 +459,7 @@ async def execute_universal_qa_test(
                 "message": error_msg,
             }
 
-    # ── Specialized Execution Paths ───────────────────────────────────────────
+    # Specialized Execution Paths
     if workflow_key == "meeting_intelligence_followup":
         from api.routers.meeting_intelligence import extract_structured_intelligence, GoogleMeetExtractRequest, run_meeting_intelligence_from_meet
         if mode == "unit":
@@ -635,9 +625,7 @@ async def execute_universal_qa_test(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. Output Verification & Tester Review
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.post("/test-runs/{run_id}/review")
 async def review_test_run(
@@ -724,9 +712,7 @@ async def review_workflow_qa(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. Defect Reporting, Developer Queue & Retesting
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/defects")
 async def list_defects(
@@ -896,9 +882,7 @@ async def get_retest_queue(
     ]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 7. Release Gates, Approval & Controlled Publishing
-# ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/workflows/{workflow_key}/release-gates")
 async def evaluate_release_gates(

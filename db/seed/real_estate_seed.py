@@ -20,7 +20,7 @@ from pathlib import Path
 
 random.seed(77)
 
-# ── Addresses ────────────────────────────────────────────────────────────────
+# Addresses
 STREETS = [
     "Oak Street", "Maple Avenue", "Cedar Lane", "Elm Drive", "Pine Court",
     "Willow Way", "Birch Boulevard", "Aspen Circle", "Walnut Road", "Cherry Path",
@@ -169,7 +169,7 @@ def generate_listings(n=80):
     return listings
 
 
-# ── Leases ────────────────────────────────────────────────────────────────────
+# Leases
 MAINTENANCE_ISSUES = [
     ("HVAC not cooling properly", "high"),
     ("Kitchen faucet leaking", "medium"),
@@ -294,7 +294,7 @@ def generate_leases(n=60):
     return leases
 
 
-# ── Buyers ────────────────────────────────────────────────────────────────────
+# Buyers
 
 def generate_buyers(n=40):
     buyers = []
@@ -347,11 +347,11 @@ def main():
     pr = sum(1 for l in listings if l["_risk_label"] == "price_reduced")
     high_risk = sum(1 for l in leases if l["_risk_label"] == "high_flight_risk")
 
-    print(f"✓ {len(listings)} listings → db/seed/data/re_listings.json")
+    print(f" {len(listings)} listings → db/seed/data/re_listings.json")
     print(f"  Stale: {stale}  Price-reduced: {pr}  Healthy: {len(listings)-stale-pr}")
-    print(f"✓ {len(leases)} leases → db/seed/data/re_leases.json")
+    print(f" {len(leases)} leases → db/seed/data/re_leases.json")
     print(f"  High flight risk: {high_risk}")
-    print(f"✓ {len(buyers)} buyers → db/seed/data/re_buyers.json")
+    print(f" {len(buyers)} buyers → db/seed/data/re_buyers.json")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ import {
 } from '../../components/ui'
 import { fmtCost, AGENT_ICONS, AGENT_LABELS, AGENT_DESCRIPTIONS, TIER_COLORS, TIER_LABELS, TIER_DESCRIPTIONS, PROVIDER_COLORS, PROVIDER_LABELS } from '../../utils/helpers'
 
-// ── Model card for an agent ────────────────────────────────────────────────────
+// Model card for an agent
 function AgentModelCard({ agentKey, defaultTier, currentOverride, allModels, onSave }) {
   const [editing,  setEditing]  = useState(false)
   const [selected, setSelected] = useState(currentOverride || '')
@@ -85,7 +85,7 @@ const flatModels = Object.entries(allModels).flatMap(([provider, models]) => {
   )
 }
 
-// ── Main ModelSettings ─────────────────────────────────────────────────────────
+// Main ModelSettings
 export default function ModelSettings() {
   const { user, api }  = useAuth()
   const [modelsConfig, setModelsConfig] = useState(null)

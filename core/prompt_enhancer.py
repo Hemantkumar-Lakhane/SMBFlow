@@ -23,7 +23,7 @@ import structlog
 
 log = structlog.get_logger()
 
-# ─── Platform image size specs ─────────────────────────────────────────────────
+# Platform image size specs
 PLATFORM_SPECS = {
     "linkedin":    {"width": 1280, "height": 720,  "ratio": "16:9",  "hint": "professional, polished, B2B audience"},
     "x":           {"width": 1280, "height": 720,  "ratio": "16:9",  "hint": "punchy, bold, scroll-stopping"},
@@ -34,7 +34,7 @@ PLATFORM_SPECS = {
     "default":     {"width": 1280, "height": 720,  "ratio": "16:9",  "hint": "professional, modern, clean"},
 }
 
-# ─── Visual Style Presets ──────────────────────────────────────────────────────
+# Visual Style Presets
 STYLE_PRESETS = {
     "photorealistic": {
         "name": "Realistic",
@@ -74,7 +74,7 @@ STYLE_PRESETS = {
     },
 }
 
-# ─── Tone Presets (Influences vibe & suggested captions) ────────────────────────
+# Tone Presets (Influences vibe & suggested captions)
 TONE_PRESETS = {
     "witty": {
         "name": "Witty & Clever",
@@ -103,7 +103,7 @@ TONE_PRESETS = {
     },
 }
 
-# ─── Visual role directions ────────────────────────────────────────────────────
+# Visual role directions
 ROLE_DIRECTIONS = {
     "product hero": (
         "HERO SHOT: High-impact commercial product showcase. The product itself is the unmistakable center of attention. "
@@ -124,7 +124,7 @@ ROLE_DIRECTIONS = {
     ),
 }
 
-# ─── Universal negative prompt ─────────────────────────────────────────────────
+# Universal negative prompt
 BASE_NEGATIVE = (
     "blurry, low quality, lowres, distorted, deformed, watermark, signature, "
     "garbled text, gibberish text, misspelled text, typos, wrong spelling, "
@@ -278,11 +278,11 @@ ROLE GUIDELINE:
 
 Output JSON only with keys: "positive_prompt", "negative_prompt", "suggested_caption"."""
 
-    # ── AI Security Firewall Check ───────────────────────────────────────────
+    # AI Security Firewall Check
     from core.security_firewall import AgentSecurityFirewall
     AgentSecurityFirewall.assert_safe(f"{product_name} {short_desc} {raw_prompt} {custom_modifications or ''}", agent_name="prompt_enhancer")
 
-    # ── Strategy 1: Google GenAI Client (Fast & Reliable) ────────────────────
+    # Strategy 1: Google GenAI Client (Fast & Reliable)
     google_api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
     if google_api_key:
         configured_model = os.environ.get("PROMPT_ENHANCER_MODEL")
@@ -329,7 +329,7 @@ Output JSON only with keys: "positive_prompt", "negative_prompt", "suggested_cap
         except Exception as gem_init_err:
             log.debug("PromptEnhancer: Gemini init failed", error=str(gem_init_err))
 
-    # ── Strategy 2: Fast OpenAI GPT-4o-mini (if key available) ───────────────
+    # Strategy 2: Fast OpenAI GPT-4o-mini (if key available)
     openai_api_key = os.environ.get("OPENAI_API_KEY")
     if openai_api_key:
         try:
@@ -374,7 +374,7 @@ Output JSON only with keys: "positive_prompt", "negative_prompt", "suggested_cap
         except Exception as oai_err:
             log.debug("PromptEnhancer: OpenAI attempt failed", error=str(oai_err))
 
-    # ── Strategy 3: Google GenAI Client ──────────────────────────────────────
+    # Strategy 3: Google GenAI Client
     google_api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
     if google_api_key:
         configured_model = os.environ.get("PROMPT_ENHANCER_MODEL")
@@ -439,7 +439,7 @@ Output JSON only with keys: "positive_prompt", "negative_prompt", "suggested_cap
                     error=str(gem_err),
                 )
 
-    # ── Strategy 2: LLMRouter Fallback ───────────────────────────────────────
+    # Strategy 2: LLMRouter Fallback
     try:
         from core.llm_router import LLMRouter, LLMMessage
         llm = LLMRouter()
@@ -479,7 +479,7 @@ Output JSON only with keys: "positive_prompt", "negative_prompt", "suggested_cap
     except Exception as llm_err:
         log.warning("PromptEnhancer: LLMRouter failed, using rule-based structured generator", error=str(llm_err))
 
-    # ── Strategy 3: Rule-Based Structured Fallback Generator ──────────────────
+    # Strategy 3: Rule-Based Structured Fallback Generator
     style_prefix = {
         "photorealistic": "Photorealistic commercial product showcase of",
         "3d": "High-fidelity 3D isometric digital render of",

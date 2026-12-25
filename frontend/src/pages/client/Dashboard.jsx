@@ -18,7 +18,7 @@ import { fmtCost, timeAgo } from '../../utils/helpers'
 
 const POLL_MS = 45000
 
-// ── KPI Card Component ────────────────────────────────────────────────────────
+// KPI Card Component
 function KpiCard({ title, icon, value, sub, chart, highlight }) {
   return (
     <div className={`p-4 rounded-xl border transition-all relative overflow-hidden flex flex-col justify-between ${
@@ -48,7 +48,7 @@ function KpiCard({ title, icon, value, sub, chart, highlight }) {
   )
 }
 
-// ── Timeline Item Component (Clickable Direct Navigation) ────────────────────
+// Timeline Item Component (Clickable Direct Navigation)
 function TimelineItem({ run, isLast, onNavigate }) {
   const isCompleted = run.status === 'completed' || run.status === 'WorkflowStatus.COMPLETED'
   const isRunning   = run.status === 'running'
@@ -117,7 +117,7 @@ function TimelineItem({ run, isLast, onNavigate }) {
   )
 }
 
-// ── Progress Row Component ────────────────────────────────────────────────────
+// Progress Row Component
 function ProgressRow({ name, pct, color, runs, onOpen }) {
   return (
     <div
@@ -145,7 +145,7 @@ function ProgressRow({ name, pct, color, runs, onOpen }) {
   )
 }
 
-// ── Main Dashboard Page ───────────────────────────────────────────────────────
+// Main Dashboard Page
 export default function Dashboard() {
   const navigate = useNavigate()
   const { user, api } = useAuth()

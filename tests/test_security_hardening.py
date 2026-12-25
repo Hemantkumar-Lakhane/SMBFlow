@@ -34,6 +34,7 @@ async def test_rate_limiter_auth_route():
     """Verify auth endpoints are strictly rate limited against brute force."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        await redis_cache.connect()
         # Pre-seed rate limit key near limit
         key = "ratelimit:auth:192.0.2.1"
         await redis_cache.set(key, 20, ttl=60)

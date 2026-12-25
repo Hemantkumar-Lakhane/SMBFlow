@@ -12,7 +12,7 @@ import { timeAgo, fmtCost } from '../../utils/helpers'
 
 const POLL_MS = 15000
 
-// ── Modal ─────────────────────────────────────────────────────────────────────
+// Modal
 function Modal({ open, onClose, title, children }) {
   useEffect(() => {
     if (!open) return
@@ -35,7 +35,7 @@ function Modal({ open, onClose, title, children }) {
   )
 }
 
-// ── Evidence Detail Modal ─────────────────────────────────────────────────────
+// Evidence Detail Modal
 function EvidenceModal({ artifact, open, onClose, api }) {
   const navigate = useNavigate()
   const [data, setData] = useState(null)
@@ -118,7 +118,7 @@ function EvidenceModal({ artifact, open, onClose, api }) {
   )
 }
 
-// ── Main ──────────────────────────────────────────────────────────────────────
+// Main
 export default function EvidencePage() {
   const { api }                   = useAuth()
   const navigate                  = useNavigate()

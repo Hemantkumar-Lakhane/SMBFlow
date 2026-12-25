@@ -21,7 +21,7 @@ import RunWorkflowModal from '../../components/workflow/RunWorkflowModal'
 import ToolLogo from '../../components/common/ToolLogo'
 import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 
-// ── App Ecosystem Registry ───────────────────────────────────────────────────
+// App Ecosystem Registry
 const TECH_STACK_APPS = [
   { id: 'openai', name: 'OpenAI' },
   { id: 'claude', name: 'Claude' },
@@ -34,7 +34,7 @@ const TECH_STACK_APPS = [
   { id: 'postgres', name: 'PostgreSQL' },
 ]
 
-// ── Canonical Core Operations Catalog ─────────────────────────────────────────
+// Canonical Core Operations Catalog
 const CANONICAL_WORKFLOWS = [
   {
     name: 'email_summarizer',

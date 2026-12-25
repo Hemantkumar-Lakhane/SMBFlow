@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 from sqlalchemy import select
 
 from api.main import app
+from api.auth import TokenData, require_any_auth
 from api.dependencies import get_db
 from core.workflow_catalog_sync import _DEPRECATED_OR_DUPLICATE_KEYS, _CATALOG_OVERRIDES
 from db.models.core import (
@@ -84,6 +85,11 @@ async def test_duplicate_workflow_reconciliation_and_catalog(test_db):
     - Deleted scratch DAGs return HTTP 410.
     """
     app.dependency_overrides[get_db] = lambda: test_db
+    app.dependency_overrides[require_any_auth] = lambda: TokenData(
+        user_id="00000000-0000-0000-0000-000000000001",
+        email="tester@smbflow.test",
+        role="org_admin",
+    )
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # Check /config/workflows
@@ -119,6 +125,11 @@ async def test_admin_permanent_deletion_and_access_restriction(test_db, admin_he
     - Direct execution access returns HTTP 410 or blocked.
     """
     app.dependency_overrides[get_db] = lambda: test_db
+    app.dependency_overrides[require_any_auth] = lambda: TokenData(
+        user_id="00000000-0000-0000-0000-000000000001",
+        email="tester@smbflow.test",
+        role="org_admin",
+    )
 
     # Create test catalog entry
     wf = WorkflowCatalog(
@@ -175,6 +186,11 @@ async def test_admin_workflow_testing_center_modes(test_db, admin_headers):
     - Mode 3: real_provider test truthfully verifies real ToolConnection and refuses fake success when disconnected.
     """
     app.dependency_overrides[get_db] = lambda: test_db
+    app.dependency_overrides[require_any_auth] = lambda: TokenData(
+        user_id="00000000-0000-0000-0000-000000000001",
+        email="tester@smbflow.test",
+        role="org_admin",
+    )
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -236,6 +252,11 @@ async def test_meeting_intelligence_real_summarize(test_db, admin_headers):
     - Validates Google Meet URL format and handles unavailable transcript truthfully.
     """
     app.dependency_overrides[get_db] = lambda: test_db
+    app.dependency_overrides[require_any_auth] = lambda: TokenData(
+        user_id="00000000-0000-0000-0000-000000000001",
+        email="tester@smbflow.test",
+        role="org_admin",
+    )
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

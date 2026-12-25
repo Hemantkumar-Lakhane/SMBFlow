@@ -177,9 +177,7 @@ class ProviderDefinition:
         return [sc for sc in required if sc not in granted_set]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Canonical Provider Catalog
-# ─────────────────────────────────────────────────────────────────────────────
 
 PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
     "google_workspace": ProviderDefinition(
@@ -197,7 +195,7 @@ PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
         oauth_userinfo_url="https://www.googleapis.com/oauth2/v2/userinfo",
         default_scopes=["openid", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile"],
         capabilities=[
-            # ── Gmail Capabilities ──
+            # Gmail Capabilities
             CapabilityDefinition(
                 id="google.gmail.read",
                 name="Read Gmail Inbox",
@@ -215,7 +213,7 @@ PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
                 risk_level=RiskLevel.HIGH,
                 requires_hitl=True,
             ),
-            # ── Calendar Capabilities ──
+            # Calendar Capabilities
             CapabilityDefinition(
                 id="google.calendar.read",
                 name="Read Calendar Events",
@@ -232,7 +230,7 @@ PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
                 required_scopes=["https://www.googleapis.com/auth/calendar.events"],
                 risk_level=RiskLevel.MEDIUM,
             ),
-            # ── Google Meet & Intelligence Capabilities ──
+            # Google Meet & Intelligence Capabilities
             CapabilityDefinition(
                 id="google.meet.read",
                 name="Read Meeting Spaces",
@@ -265,7 +263,7 @@ PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
                 required_scopes=["https://www.googleapis.com/auth/meetings.space.readonly"],
                 risk_level=RiskLevel.LOW,
             ),
-            # ── Google Drive & Docs Capabilities ──
+            # Google Drive & Docs Capabilities
             CapabilityDefinition(
                 id="google.drive.read",
                 name="Read Drive Files",
@@ -298,7 +296,7 @@ PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
                 required_scopes=["https://www.googleapis.com/auth/documents"],
                 risk_level=RiskLevel.MEDIUM,
             ),
-            # ── Google Sheets & Slides Capabilities ──
+            # Google Sheets & Slides Capabilities
             CapabilityDefinition(
                 id="google.sheets.read",
                 name="Read Google Sheets",
@@ -514,9 +512,7 @@ PROVIDER_CATALOG: Dict[str, ProviderDefinition] = {
 }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Error Normalizer
-# ─────────────────────────────────────────────────────────────────────────────
 
 ERROR_CODE_MAP = {
     "invalid_grant": ("INVALID_CREDENTIALS", "Your credentials or authorization code are invalid or have expired. Please reconnect."),

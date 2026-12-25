@@ -28,10 +28,10 @@ import {
   deriveChatTitle,
 } from '../../utils/chatHistory'
 
-// ── Workflow Templates ────────────────────────────────────────────────────────
-// ── Active Workflow Templates — Email Summarizer, Product Launch, Meeting Intel ─
+// Workflow Templates
+// Active Workflow Templates — Email Summarizer, Product Launch, Meeting Intel
 const TEMPLATES = [
-  // ── 1. Email Summarizer ───────────────────────────────────────────────────
+  // 1. Email Summarizer
   {
     id: 'email_summarizer',
     label: 'Email Summarizer',
@@ -173,7 +173,7 @@ const TEMPLATES = [
     ],
   },
 
-  // ── 2. Product Launch Sprint ──────────────────────────────────────────────
+  // 2. Product Launch Sprint
   {
     id: 'product_launch',
     label: 'Product Launch Sprint',
@@ -313,7 +313,7 @@ const TEMPLATES = [
     ],
   },
 
-  // ── 3. Meeting Intelligence ───────────────────────────────────────────────
+  // 3. Meeting Intelligence
   {
     id: 'meeting_intelligence',
     label: 'Meeting Intelligence',
@@ -454,7 +454,7 @@ const TEMPLATES = [
   },
 ]
 
-// ── Interactive Canvas Node Graph Component ───────────────────────────────────
+// Interactive Canvas Node Graph Component
 function CanvasPreview({ template }) {
   const nodeWidth = 150
   const nodeHeight = 56
@@ -527,7 +527,7 @@ function CanvasPreview({ template }) {
   )
 }
 
-// ── Syntax Highlighted & Collapsible Code Card ──────────────────────────────
+// Syntax Highlighted & Collapsible Code Card
 function CodeCard({ code, lang = 'json' }) {
   const [copied, setCopied] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -581,7 +581,7 @@ function CodeCard({ code, lang = 'json' }) {
   )
 }
 
-// ── Markdown Parser & Formatter (Zero Unparsed Asterisks or Raw Syntax) ──────
+// Markdown Parser & Formatter (Zero Unparsed Asterisks or Raw Syntax)
 function MarkdownRenderer({ content, className = '' }) {
   if (!content) return null
 
@@ -728,7 +728,7 @@ function MarkdownRenderer({ content, className = '' }) {
   )
 }
 
-// ── Horizontal Step-by-Step Timeline Execution View ──────────────────────────
+// Horizontal Step-by-Step Timeline Execution View
 function NodeExecutionPipeline({ nodes }) {
   const [selectedNode, setSelectedNode] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
@@ -868,7 +868,7 @@ function NodeExecutionPipeline({ nodes }) {
   )
 }
 
-// ── Main Copilot / Assistant Page Component ───────────────────────────────────
+// Main Copilot / Assistant Page Component
 export default function CopilotPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1674,7 +1674,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
           {/* Centered Heading */}
           <div className="flex flex-col items-center text-center gap-3 mb-6">
             <div className="w-16 h-16 rounded-2xl bg-[#faf8f5] dark:bg-[#182234] border border-[#e6dfd5] dark:border-amber-500/30 p-2.5 shadow-sm flex items-center justify-center">
-              <img src="/robot.png" alt="Bot" className="w-full h-full object-contain" />
+              <img src="/assets/tools/robot.png" alt="Bot" className="w-full h-full object-contain" />
             </div>
             <h2 className="text-xl md:text-2xl font-bold text-stone-900 dark:text-white">What do you want to automate?</h2>
           </div>
@@ -1881,7 +1881,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 <div key={msg.id} className={`flex gap-3.5 ${isUser ? 'justify-end' : 'justify-start'}`}>
                   {!isUser && (
                     <div className="w-8 h-8 rounded-xl bg-purple-50/80 dark:bg-[#182234] border border-purple-200/60 dark:border-purple-900/40 overflow-hidden shrink-0 shadow-2xs mt-0.5 p-1 flex items-center justify-center">
-                      <img src="/robot.png" alt="AI Bot" className="w-full h-full object-contain" />
+                      <img src="/assets/tools/robot.png" alt="AI Bot" className="w-full h-full object-contain" />
                     </div>
                   )}
 
@@ -1974,7 +1974,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             {loading && (
               <div className="flex gap-3.5 justify-start">
                 <div className="w-8 h-8 rounded-xl bg-purple-50/80 dark:bg-[#182234] border border-purple-200/60 dark:border-purple-900/40 overflow-hidden shrink-0 shadow-2xs p-1 flex items-center justify-center">
-                  <img src="/robot.png" alt="AI Bot" className="w-full h-full object-contain animate-bounce" />
+                  <img src="/assets/tools/robot.png" alt="AI Bot" className="w-full h-full object-contain animate-bounce" />
                 </div>
                 <div className="p-4 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] text-slate-700 dark:text-slate-300 rounded-tl-xs shadow-2xs flex items-center gap-2.5">
                   <RefreshCw className="w-4 h-4 text-blue-500 animate-spin" />

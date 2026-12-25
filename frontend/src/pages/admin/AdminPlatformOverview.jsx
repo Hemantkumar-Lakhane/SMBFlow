@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// Helpers
 function fmt(n, fallback = '—') {
   if (n === null || n === undefined) return fallback
   if (typeof n === 'number') return n.toLocaleString()
@@ -39,7 +39,7 @@ function timeAgo(iso) {
   return `${Math.floor(h / 24)}d ago`
 }
 
-// ── KPI card ──────────────────────────────────────────────────────────────────
+// KPI card
 function KpiCard({ label, value, icon: Icon, sub, accent = 'blue', loading, onClick }) {
   const accents = {
     blue:   'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80',
@@ -72,7 +72,7 @@ function KpiCard({ label, value, icon: Icon, sub, accent = 'blue', loading, onCl
   )
 }
 
-// ── Status badge ──────────────────────────────────────────────────────────────
+// Status badge
 function RunBadge({ status }) {
   const map = {
     completed: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80',
@@ -88,7 +88,7 @@ function RunBadge({ status }) {
   )
 }
 
-// ── Section header ────────────────────────────────────────────────────────────
+// Section header
 function SectionHeader({ title, action, actionTo, navigate }) {
   return (
     <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-[#1e2a3f] bg-slate-50/50 dark:bg-[#162030]/60">
@@ -105,7 +105,7 @@ function SectionHeader({ title, action, actionTo, navigate }) {
   )
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
+// Main component
 export default function AdminPlatformOverview() {
   const { api } = useAuth()
   const navigate = useNavigate()

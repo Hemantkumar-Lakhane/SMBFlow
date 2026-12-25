@@ -41,9 +41,7 @@ ALLOWED_EDGE_CONDITIONS: frozenset[str] = frozenset({
     "not output['escalate']",
     "not output['passed']",
 })
-# ─────────────────────────────────────────────────────────────────────────────
 # JSON Recovery Utility
-# ─────────────────────────────────────────────────────────────────────────────
  
 def _recover_truncated_json(text: str) -> Optional[dict]:
     """
@@ -153,9 +151,7 @@ def _recover_truncated_json(text: str) -> Optional[dict]:
     return None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Data Contracts (shared by all agents)
-# ─────────────────────────────────────────────────────────────────────────────
 
 @dataclass
 class AgentInput:
@@ -192,9 +188,7 @@ class AgentOutput:
     provider_attempts: Optional[list[dict]] = None
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tool Registry
-# ─────────────────────────────────────────────────────────────────────────────
 
 @dataclass
 class ToolResult:
@@ -284,9 +278,7 @@ class SafeDict(dict):
             return default
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Base Agent
-# ─────────────────────────────────────────────────────────────────────────────
 
 class BaseAgent(ABC):
     """
@@ -323,9 +315,7 @@ class BaseAgent(ABC):
         """Main entry point. Must be implemented by every agent."""
         ...
 
-    # ─────────────────────────────────────────────────────────────────────
     # Protected helpers — use these in subclass implementations
-    # ─────────────────────────────────────────────────────────────────────
 
     async def _call_with_tools(
         self,
@@ -382,11 +372,11 @@ class BaseAgent(ABC):
                     return text, all_calls
  
                 tool_results = []
-                # ── Parallelism Governor ─────────────────────────────────────
+                # Parallelism Governor
                 budget_level: int = getattr(self._llm, '_optimization_level', 1)
  
                 if budget_level < 2:
-                    # ── Parallel execution (asyncio.gather) ──────────────────
+                    # Parallel execution (asyncio.gather)
                     # All tool calls are fired concurrently; order is preserved.
                     async def _run_tool(tc: dict) -> tuple[dict, str]:
                         t_name = tc.get("name", "")
@@ -447,7 +437,7 @@ class BaseAgent(ABC):
                             tool_results.append(result_text)
  
                 else:
-                    # ── Sequential execution with Early-Exit ─────────────────
+                    # Sequential execution with Early-Exit
                     # Level >= 2: run tools one at a time; stop if the data
                     # gathered already satisfies the goal (non-empty meaningful
                     # result with records > 0 or accounts/transactions keys).
@@ -488,7 +478,7 @@ class BaseAgent(ABC):
                                     })
                                 except Exception:
                                     pass
-                            # ── Early-exit check ─────────────────────────────
+                            # Early-exit check
                             # If we already have substantive data, stop calling
                             # more tools to avoid unnecessary spend.
                             if isinstance(result.data, dict):
@@ -513,7 +503,7 @@ class BaseAgent(ABC):
                                 error_str = error_str[:500] + "... [truncated]"
                             tool_results.append(f"Tool: {t_name}\nERROR: {error_str}")
  
-                # ── Within-loop tool result compression ──────────────────────────────────
+                # Within-loop tool result compression
                 tool_results_str = "\n\n".join(tool_results)
 
                 if len(tool_results_str) > 6000 and self._llm._optimization_level >= 1:
@@ -589,7 +579,7 @@ class BaseAgent(ABC):
             LLMMessage(role="user", content=user),
         ]
  
-        # ── Broadcast "model is generating" before the call ──────────────
+        # Broadcast "model is generating" before the call
         if self._ws_broadcast and self._current_node_id:
             try:
                 await self._ws_broadcast("agent_live_output", {
@@ -602,7 +592,7 @@ class BaseAgent(ABC):
             except Exception:
                 pass
  
-        # ── Build streaming callback ──────────────────────────────────────
+        # Build streaming callback
         streaming_callback = None
         if self._ws_broadcast and self._current_node_id:
             _run_id  = self._current_run_id
@@ -784,8 +774,8 @@ class BaseAgent(ABC):
         calls = []
         stripped = text.strip()
  
-        # ── Format 1: JSON {"tool_calls": [...]} ─────────────────────
-        # ── Format 1: JSON {"tool_calls": [...]} ─────────────────────
+        # Format 1: JSON {"tool_calls": [...]}
+        # Format 1: JSON {"tool_calls": [...]}
         if stripped.startswith('{'):
             try:
                 parsed = json.loads(stripped)
@@ -829,7 +819,7 @@ class BaseAgent(ABC):
             except (json.JSONDecodeError, TypeError, KeyError):
                 pass
  
-        # ── Format 2: TOOL_CALL: name {...} ──────────────────────────
+        # Format 2: TOOL_CALL: name {...}
         for match in re.finditer(
             r"TOOL_CALL:\s*(\w+)\s*(\{.*?\})", text, re.DOTALL | re.IGNORECASE
         ):
@@ -843,7 +833,7 @@ class BaseAgent(ABC):
         if calls:
             return calls
  
-        # ── Format 3: <tool_call>{"name": ..., "arguments": ...}</tool_call>
+        # Format 3: <tool_call>{"name": ..., "arguments": ...}</tool_call>
         for match in re.finditer(
             r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.DOTALL
         ):

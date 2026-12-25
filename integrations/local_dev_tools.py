@@ -41,9 +41,7 @@ def _load_seed(filename: str) -> list:
     return []
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # SaaS Tools
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def product_api_usage(
     limit: int = 30,
@@ -238,9 +236,7 @@ async def retail_get_daily_sales(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Communication / CRM Mock Tools (universal — used by all workflows)
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def get_communication_history(
     account_id: Optional[str] = None,
@@ -350,9 +346,7 @@ async def get_activity_log(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Retail Tools
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def retail_get_inventory(
     risk_filter: Optional[str] = None,
@@ -416,9 +410,7 @@ async def retail_get_sales(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Healthcare Tools
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def health_get_patients(
     risk_filter: Optional[str] = None,
@@ -474,9 +466,7 @@ async def health_get_appointments(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Finance Tools
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def finance_get_expenses(
     department: Optional[str] = None,
@@ -911,7 +901,6 @@ async def crm_get_synthetic_leads(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 async def case_study_get_data(limit: int = 10) -> dict:
     """Load case study seed data."""
     data = _load_seed("case_studies.json")
@@ -965,9 +954,7 @@ async def finance_operations_get_data(limit: int = 20) -> dict:
         combined = []
     return {"finance_operations": combined, "data_source": "local_dev_seed"}
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Football Agent AI Operating System Tools (Immersa Experiences)
-# ─────────────────────────────────────────────────────────────────────────────
 
 def calculate_football_match(player: dict, club: dict, coach: Optional[dict] = None) -> dict:
     """
@@ -975,7 +962,7 @@ def calculate_football_match(player: dict, club: dict, coach: Optional[dict] = N
     Layer 1: Hard eligibility & blocker checks (closed quota, unavailable, position mismatch, extreme salary overrun).
     Layer 2: Explainable weighted compatibility scoring (Positional 30%, Tactical 25%, Financial 20%, Quota 15%, Market 10%).
     """
-    # ── LAYER 1: HARD ELIGIBILITY / BLOCKER CHECKS ──────────────────────────
+    # LAYER 1: HARD ELIGIBILITY / BLOCKER CHECKS
     # Blocker 1: Player Availability
     if not player.get("is_available", True):
         return {
@@ -1056,7 +1043,7 @@ def calculate_football_match(player: dict, club: dict, coach: Optional[dict] = N
             "eligible_for_pitch": False,
         }
 
-    # ── LAYER 2: WEIGHTED COMPATIBILITY SCORING (ONLY FOR ELIGIBLE CANDIDATES) ───
+    # LAYER 2: WEIGHTED COMPATIBILITY SCORING (ONLY FOR ELIGIBLE CANDIDATES)
     # 1. Positional Fit (30%)
     if primary_match:
         s_pos = 100.0
@@ -1350,7 +1337,6 @@ async def football_get_relationship_history(
 
 
 # Schema + Function Registry
-# ─────────────────────────────────────────────────────────────────────────────
 
 LOCAL_TOOL_FUNCTIONS: dict[str, Any] = {
     "product_api_usage": product_api_usage,

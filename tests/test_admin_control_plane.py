@@ -82,9 +82,7 @@ def org_user_headers():
     return {"Authorization": f"Bearer {token}"}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. ORGANIZATIONS TEST SUITE
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_organization_lifecycle(client, admin_headers, test_db_session):
@@ -140,9 +138,7 @@ async def test_organization_lifecycle(client, admin_headers, test_db_session):
     assert get_active.json()["active"] is True
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. USER MANAGEMENT TEST SUITE
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_user_management(client, admin_headers, test_db_session):
@@ -173,9 +169,7 @@ async def test_user_management(client, admin_headers, test_db_session):
     assert react_resp.status_code == 200
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. WORKFLOW CATALOG & ASSIGNMENTS TEST SUITE
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_workflow_catalog_and_assignment(client, admin_headers, test_db_session):
@@ -226,9 +220,7 @@ async def test_workflow_catalog_and_assignment(client, admin_headers, test_db_se
     assert check_revoked.json()["allowed"] is False
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. AUTHORIZATION & RBAC DENIAL TEST SUITE
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_rbac_authorization_controls(client, org_user_headers):
@@ -246,9 +238,7 @@ async def test_rbac_authorization_controls(client, org_user_headers):
     assert res4.status_code == 403
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. BILLING & USAGE SUMMARY TEST SUITE
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_billing_and_usage(client, admin_headers, test_db_session):

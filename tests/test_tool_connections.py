@@ -35,9 +35,7 @@ from integrations.key_vault import (
 )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 1. Provider Catalog & Capability Registry Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_provider_catalog_structure():
     """Verify all required providers exist in catalog with complete specifications."""
@@ -129,9 +127,7 @@ def test_least_privilege_scope_resolution_linkedin():
     assert "openid" in post_scopes
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 2. Cryptographic OAuth State Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_oauth_state_generation_and_verification():
     """Verify signed state generation and round-trip verification."""
@@ -173,9 +169,7 @@ def test_oauth_state_tamper_detection():
     assert "verification failed" in exc_info.value.detail.lower()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 3. Vault Credential Encryption Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_vault_encryption_decryption_roundtrip():
     """Verify credentials are encrypted and decrypted correctly via MultiFernet Vault."""
@@ -211,9 +205,7 @@ def test_mask_credentials():
     assert "*" in masked["access_token"]
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 4. Error Normalization Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_normalize_error_user_friendly():
     """Verify raw technical errors are sanitized for user display."""
@@ -227,9 +219,7 @@ def test_normalize_error_user_friendly():
     assert "rate limit" in err_rate["user_message"].lower() or "too many requests" in err_rate["user_message"].lower()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 5. Marketplace Counts & Capability Resolution Regression Tests (Scenarios A-F)
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_scenario_a_marketplace_counts_zero_connections():
     """Scenario A: Provider registry = 6 providers, 0 connections -> All=6, Connected=0, Available=6."""
@@ -333,9 +323,7 @@ async def test_scenario_e_and_f_workflow_capability_resolution(mocker):
     assert res_connected["is_reusable"] is True
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 6. Central ConnectionResolver Service Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_connection_resolver_all_states(mocker):
@@ -418,9 +406,7 @@ async def test_connection_resolver_all_states(mocker):
     assert res_reauth["action"] == "reconnect"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 7. Audit Service & Zero-Credential Leakage Tests
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_audit_service_recording_and_sanitization(mocker):
@@ -466,9 +452,7 @@ async def test_audit_service_recording_and_sanitization(mocker):
     assert "GOCSPX" not in str(event)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # 8. Incremental Authorization URL Generation
-# ─────────────────────────────────────────────────────────────────────────────
 
 def test_incremental_authorization_url_generation(monkeypatch):
     """Verify incremental OAuth URL builder includes granted scopes and login hint."""

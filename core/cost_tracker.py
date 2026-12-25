@@ -95,9 +95,7 @@ class RunCostTracker:
         self._soft_warned = False
         self._ws_broadcast = ws_broadcast
 
-    # ─────────────────────────────────────────────────────────────────────
     # Recording
-    # ─────────────────────────────────────────────────────────────────────
 
     async def record(
         self,
@@ -179,9 +177,7 @@ class RunCostTracker:
         async with self._lock:
             self._cache_savings += savings
 
-    # ─────────────────────────────────────────────────────────────────────
     # Budget Circuit Breakers
-    # ─────────────────────────────────────────────────────────────────────
 
     async def check_budget(self) -> None:
         """
@@ -225,9 +221,7 @@ class RunCostTracker:
                 except Exception:
                     pass
 
-    # ─────────────────────────────────────────────────────────────────────
     # Reporting
-    # ─────────────────────────────────────────────────────────────────────
 
     def get_breakdown(self) -> dict:
         """Return cost breakdown by source component."""

@@ -7,7 +7,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { formatISTTime } from '../../utils/helpers'
 
-// ── Status helpers ─────────────────────────────────────────────────────────────
+// Status helpers
 const STATUS_META = {
   operational:    { label: 'Operational',    cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20', dot: 'bg-emerald-500', icon: CheckCircle2 },
   degraded:       { label: 'Degraded',       cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',   dot: 'bg-amber-500', icon: AlertTriangle },
@@ -35,7 +35,7 @@ function StatusDot({ status }) {
   return <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${m.dot}`} />
 }
 
-// ── Overall banner ─────────────────────────────────────────────────────────────
+// Overall banner
 function OverallBanner({ overall, checkedAt }) {
   const m = STATUS_META[overall] || STATUS_META.unknown
   const Icon = m.icon
@@ -63,7 +63,7 @@ function OverallBanner({ overall, checkedAt }) {
   )
 }
 
-// ── Service card ──────────────────────────────────────────────────────────────
+// Service card
 function ServiceCard({ title, subtitle, icon: Icon, status, extra }) {
   return (
     <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 shadow-2xs">
@@ -82,7 +82,7 @@ function ServiceCard({ title, subtitle, icon: Icon, status, extra }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminSystemHealth() {
   const { api } = useAuth()
   const [health,  setHealth]  = useState(null)

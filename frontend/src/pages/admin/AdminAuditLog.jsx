@@ -7,7 +7,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { EmptyState } from '../../components/ui'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 function timeAgo(iso) {
   if (!iso) return '—'
   const diff = Date.now() - new Date(iso).getTime()
@@ -30,7 +30,7 @@ function actionColor(action) {
   return 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20'
 }
 
-// ── Event row ─────────────────────────────────────────────────────────────────
+// Event row
 function EventRow({ event }) {
   const [expanded, setExpanded] = useState(false)
   const hasMetadata = event.metadata_ && Object.keys(event.metadata_).length > 0
@@ -82,7 +82,7 @@ function EventRow({ event }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminAuditLog() {
   const { api } = useAuth()
   const [events,  setEvents]  = useState([])

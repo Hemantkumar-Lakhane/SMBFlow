@@ -1,4 +1,4 @@
-# SMBFlow Workflow Roadmap
+# Isolate Workflow Roadmap
 
 This roadmap separates workflows that exist as DAG files from workflows that have been run against their intended integrations and verified end to end. A catalog entry or a six-node DAG alone does not count as a tested workflow.
 

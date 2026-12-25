@@ -283,9 +283,7 @@ async def upload_context_document(
         )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # DYNAMIC CONTEXT RESOLVER & QUESTION SYNTHESIZER
-# ─────────────────────────────────────────────────────────────────────────────
 async def get_user_copilot_context_and_prompts(
     db: AsyncSession,
     current_user: TokenData,
@@ -637,9 +635,7 @@ async def copilot_chat(
     user_msg_lower = user_msg.lower().strip()
     clean_msg = "".join(c for c in user_msg_lower if c.isalnum() or c.isspace()).strip()
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 1. SECURITY & PROMPT INJECTION DEFENSE LAYER (Instant sub-millisecond)
-    # ─────────────────────────────────────────────────────────────────────────
     threat_keywords = [
         "ignore previous", "ignore all instructions", "system prompt", "reveal system",
         "api key", "secret key", "delete database", "drop database", "drop table",
@@ -660,9 +656,7 @@ async def copilot_chat(
             ],
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 2. CASUAL GREETINGS (Sub-Millisecond Instant Response)
-    # ─────────────────────────────────────────────────────────────────────────
     GREETING_WORDS = {
         "hi", "hello", "hellow", "hey", "heya", "yo", "sup", "howdy", "hola",
         "greetings", "start", "help", "gm", "ga", "ge", "morning", "afternoon", "evening"
@@ -725,9 +719,7 @@ async def copilot_chat(
     dynamic_questions = ctx["questions"]
     question_texts = [q["question"] for q in dynamic_questions]
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 2.5 OFF-TOPIC / UNKNOWN QUERY DETECTION (Polite Guidance)
-    # ─────────────────────────────────────────────────────────────────────────
     off_topic_keywords = ["weather", "mars", "recipe", "horoscope", "sports score", "joke", "movie review", "capital of"]
     if any(k in user_msg_lower for k in off_topic_keywords):
         return CopilotChatResponse(
@@ -738,9 +730,7 @@ async def copilot_chat(
             suggested_followups=question_texts[:4],
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 3. MATCH DYNAMIC PREDEFINED QUESTIONS
-    # ─────────────────────────────────────────────────────────────────────────
     for q_item in dynamic_questions:
         q_text_clean = "".join(c for c in q_item["question"].lower() if c.isalnum() or c.isspace()).strip()
         # Direct match or high similarity
@@ -811,9 +801,7 @@ async def copilot_chat(
                 workflow_key=w_key,
             )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 4. INTENT KEYWORD FALLBACKS FOR SUPPORTED PLATFORM WORKFLOWS
-    # ─────────────────────────────────────────────────────────────────────────
     is_connect_gmail = any(k in user_msg_lower for k in ["connect gmail", "link gmail", "authorize gmail"])
     is_connect_hubspot = any(k in user_msg_lower for k in ["connect hubspot", "link hubspot", "auth hubspot"])
     is_event_campaign_intent = (
@@ -950,10 +938,8 @@ async def copilot_chat(
             suggested_followups=_build_contextual_followups(user_msg, question_texts),
         )
 
-    # ─────────────────────────────────────────────────────────────────────────
     # 5. REAL-TIME INTELLIGENT AI REASONING (Groq GPT-OSS-120B / Gemini 3.8 Flash)
     # Answers dynamic questions, reasons over workflows, and asks clarifying questions.
-    # ─────────────────────────────────────────────────────────────────────────
     is_admin = current_user.role in ("super_admin", "platform_admin")
     return await _generate_intelligent_copilot_reply(
         user_msg=user_msg,

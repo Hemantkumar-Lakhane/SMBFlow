@@ -53,7 +53,7 @@ import structlog
 
 log = structlog.get_logger()
 
-# ── Serper.dev constants ──────────────────────────────────────────────────────
+# Serper.dev constants
 SERPER_ENDPOINT = "https://google.serper.dev/search"
 SERPER_TIMEOUT_SECONDS = 12.0
 # Max organic results to consider per query
@@ -65,7 +65,7 @@ IDENTITY_CONFIRM_THRESHOLD = 0.60
 _NAME_ONLY_MAX_SCORE = 0.35
 
 
-# ── Public data models (plain dicts — no ORM, no DB model needed) ─────────────
+# Public data models (plain dicts — no ORM, no DB model needed)
 
 def _make_fact(content: str, source_url: str, source_name: str, retrieved_at: str) -> Dict[str, Any]:
     return {
@@ -94,7 +94,7 @@ def _make_talking_point(topic: str, rationale: str) -> Dict[str, Any]:
     }
 
 
-# ── Identity matching ─────────────────────────────────────────────────────────
+# Identity matching
 
 def _identity_score(
     snippet: str,
@@ -119,10 +119,10 @@ def _identity_score(
       Role tokens:    up to 0.25  — additional boost
 
     Examples for "Rahul Sharma" (threshold 0.60):
-      Name only (cricketer)           → 0.35            → UNCERTAIN  ✓
-      Name + "Apex Logistics"         → 0.35+0.45=0.80  → VERIFIED   ✓
-      Name + "VP Operations"          → 0.35+0.25=0.60  → VERIFIED   ✓
-      Name + unrelated company match  → 0.35+0.00=0.35  → UNCERTAIN  ✓
+      Name only (cricketer)           → 0.35            → UNCERTAIN  
+      Name + "Apex Logistics"         → 0.35+0.45=0.80  → VERIFIED   
+      Name + "VP Operations"          → 0.35+0.25=0.60  → VERIFIED   
+      Name + unrelated company match  → 0.35+0.00=0.35  → UNCERTAIN  
     """
     text = (title + " " + snippet).lower()
 
@@ -180,7 +180,7 @@ def _dedup_facts(facts: List[Dict]) -> List[Dict]:
     return out
 
 
-# ── LLM talking-point generator ───────────────────────────────────────────────
+# LLM talking-point generator
 
 async def _generate_talking_points(
     contact_name: str,
@@ -249,7 +249,7 @@ async def _generate_talking_points(
     return []
 
 
-# ── Main researcher class ─────────────────────────────────────────────────────
+# Main researcher class
 
 class ContactResearcher:
     """
@@ -349,7 +349,7 @@ class ContactResearcher:
             "error": None,
         }
 
-        # ── Guard: no provider ────────────────────────────────────────────────
+        # Guard: no provider
         if not self.is_available:
             log.info("ContactResearcher: SERPER_API_KEY not configured — research unavailable")
             return {**base, "status": "research_unavailable"}
@@ -358,7 +358,7 @@ class ContactResearcher:
         base["queries_used"] = queries
         base["provider"] = "serper"
 
-        # ── Run queries ───────────────────────────────────────────────────────
+        # Run queries
         raw_results: List[Dict] = []
         for query in queries:
             try:
@@ -375,7 +375,7 @@ class ContactResearcher:
         if not raw_results:
             return {**base, "status": "no_results"}
 
-        # ── Deduplicate raw results by URL ────────────────────────────────────
+        # Deduplicate raw results by URL
         seen_urls: set[str] = set()
         unique_results: List[Dict] = []
         for r in raw_results:
@@ -384,7 +384,7 @@ class ContactResearcher:
                 seen_urls.add(url)
                 unique_results.append(r)
 
-        # ── Score each result for identity match ──────────────────────────────
+        # Score each result for identity match
         verified_facts: List[Dict] = []
         uncertain_matches: List[Dict] = []
 
@@ -438,7 +438,7 @@ class ContactResearcher:
         verified_facts = _dedup_facts(verified_facts)
         uncertain_matches = _dedup_facts(uncertain_matches)
 
-        # ── Generate AI talking points from verified facts ────────────────────
+        # Generate AI talking points from verified facts
         talking_points: List[Dict] = []
         if verified_facts:
             talking_points = await _generate_talking_points(

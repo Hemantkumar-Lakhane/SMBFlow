@@ -84,7 +84,7 @@ export default function EmailReviewDeck({
     setTimeout(() => setCopiedDraft(false), 2000)
   }
 
-  // ── Mouse Drag Handlers ─────────────────────────────────────────────────────
+  // Mouse Drag Handlers
   const handleMouseDown = (e) => {
     // Avoid dragging when clicking inside interactive buttons or editable areas
     if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea') || e.target.closest('.no-drag')) {
@@ -118,7 +118,7 @@ export default function EmailReviewDeck({
     }
   }, [isDragging, dragOffset])
 
-  // ── Touch Drag Handlers ─────────────────────────────────────────────────────
+  // Touch Drag Handlers
   const handleTouchStart = (e) => {
     if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea') || e.target.closest('.no-drag')) {
       return
@@ -167,7 +167,7 @@ export default function EmailReviewDeck({
     }
   }, [isDragging, handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd])
 
-  // ── Action Trigger Helper ──────────────────────────────────────────────────
+  // Action Trigger Helper
   const triggerAction = (direction) => {
     if (!activeEmail) return
     setAnimatingOut(direction)
@@ -186,7 +186,7 @@ export default function EmailReviewDeck({
     }, 240)
   }
 
-  // ── Keyboard Shortcuts ─────────────────────────────────────────────────────
+  // Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
@@ -222,7 +222,7 @@ export default function EmailReviewDeck({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [activeEmail, canUndo, onUndo, onDraftReply, onOpenEmail])
 
-  // ── Empty State: All Reviewed ──────────────────────────────────────────────
+  // Empty State: All Reviewed
   if (!activeEmail || emails.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center min-h-[460px]">

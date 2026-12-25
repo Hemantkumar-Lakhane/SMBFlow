@@ -82,7 +82,7 @@ def main():
     
     stockout = sum(1 for p in products if p["_risk_label"] == "stockout")
     overstock = sum(1 for p in products if p["_risk_label"] == "overstock")
-    print(f"✓ {len(products)} retail products → db/seed/data/retail_products.json")
+    print(f" {len(products)} retail products → db/seed/data/retail_products.json")
     print(f"  Stockout risk: {stockout}  Overstock: {overstock}  Healthy: {len(products)-stockout-overstock}")
  
  

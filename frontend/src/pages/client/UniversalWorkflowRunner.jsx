@@ -28,7 +28,7 @@ import { omitEmbeddedImageData } from '../../utils/chatHistory'
 import { enqueueAndWaitForCampaignVideo } from '../../utils/campaignVideoJobs'
 import WorkflowLiveExecutionPanel from '../../components/workflow/WorkflowLiveExecutionPanel'
 
-// ── Visual Style Presets for Prompt Enhancer ──────────────────────────────────
+// Visual Style Presets for Prompt Enhancer
 const VISUAL_STYLE_OPTIONS = [
   { id: 'photorealistic', label: 'Realistic', icon: '📷', desc: '8K studio photo' },
   { id: '3d', label: '3D Render', icon: '🧊', desc: 'Isometric Octane 3D' },
@@ -38,7 +38,7 @@ const VISUAL_STYLE_OPTIONS = [
   { id: 'cyberpunk', label: 'Cyberpunk', icon: '⚡', desc: 'Neon glowing sci-fi' },
 ]
 
-// ── Caption Tone Presets ──────────────────────────────────────────────────────
+// Caption Tone Presets
 const VISUAL_TONE_OPTIONS = [
   { id: 'witty', label: 'Witty', icon: '💡', desc: 'Clever & sharp' },
   { id: 'funny', label: 'Funny', icon: '😄', desc: 'Playful humor' },
@@ -47,7 +47,7 @@ const VISUAL_TONE_OPTIONS = [
   { id: 'casual', label: 'Casual', icon: '☕', desc: 'Warm & friendly' },
 ]
 
-// ── Intelligent Context-Aware AI Draft & Summary Engine ────────────────────────
+// Intelligent Context-Aware AI Draft & Summary Engine
 function getDomainFromEmail(email = '') {
   if (!email || typeof email !== 'string') return ''
   const clean = email.toLowerCase().trim()
@@ -219,7 +219,7 @@ function generateSmartDraftAndSummary(subject = '', body = '', senderName = '', 
   }
 }
 
-// ── Robust Platform to Tool Name Mapper ──────────────────────────────────────
+// Robust Platform to Tool Name Mapper
 function getToolForPlatform(platform) {
   const p = (platform || '').toLowerCase().trim()
   if (p.includes('youtube') || p.includes('yt')) return 'youtube'
@@ -238,7 +238,7 @@ function getToolForPlatform(platform) {
   return 'x'
 }
 
-// ── Tool Logo Loader with Vector Fallbacks ───────────────────────────────────
+// Tool Logo Loader with Vector Fallbacks
 function ToolLogo({ name, className = 'w-3.5 h-3.5' }) {
   const toolName = (name || '').toLowerCase()
   const [useFallback, setUseFallback] = useState(false)
@@ -478,7 +478,7 @@ function ToolLogo({ name, className = 'w-3.5 h-3.5' }) {
   return svgFallbacks[name] || <Terminal className={className} />
 }
 
-// ── Compact Distribution Channel Options (Popular First + More Expandable) ──
+// Compact Distribution Channel Options (Popular First + More Expandable)
 const POPULAR_CHANNELS = [
   { id: 'LinkedIn', name: 'LinkedIn', tool: 'linkedin' },
   { id: 'X / Twitter', name: 'X / Twitter', tool: 'x' },
@@ -499,7 +499,7 @@ const MORE_CHANNELS = [
 
 const CHANNEL_OPTIONS = [...POPULAR_CHANNELS, ...MORE_CHANNELS]
 
-// ── Date Formatting & Presets for Calendar Pickers ──────────────────────────
+// Date Formatting & Presets for Calendar Pickers
 const DATE_PRESETS = [
   { id: 'tomorrow', label: 'Tomorrow' },
   { id: 'monday', label: 'Next Monday' },
@@ -572,7 +572,7 @@ function getISTTime(date = new Date()) {
   }
 }
 
-// ── Markdown Parser & Formatter (Zero Unparsed Asterisks or Raw Syntax) ──────
+// Markdown Parser & Formatter (Zero Unparsed Asterisks or Raw Syntax)
 function MarkdownRenderer({ content, className = '' }) {
   if (!content) return null
 
@@ -648,7 +648,7 @@ function MarkdownRenderer({ content, className = '' }) {
   )
 }
 
-// ── Helper to Determine if a Field has a Valid Value ─────────────────────────
+// Helper to Determine if a Field has a Valid Value
 function isFieldFilled(val) {
   if (val === null || val === undefined) return false
   if (typeof val === 'string') return val.trim().length > 0
@@ -658,7 +658,7 @@ function isFieldFilled(val) {
   return Boolean(val)
 }
 
-// ── Helper to Format Byte Sizes ──────────────────────────────────────────────
+// Helper to Format Byte Sizes
 function formatBytes(bytes) {
   if (!bytes || bytes === 0) return '0 Bytes'
   const k = 1024
@@ -667,7 +667,7 @@ function formatBytes(bytes) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
 }
 
-// ── Dedicated Mode-Specific Meeting Intelligence Input Form ──────────────────
+// Dedicated Mode-Specific Meeting Intelligence Input Form
 function MeetingIntelligenceInputModes({ formData, onChange, api, synthesizing, onExecute, onOpenLiveHub, onSelectRunId }) {
   const activeMode = formData.input_mode || 'paste_transcript'
   const [isUploading, setIsUploading] = useState(false)
@@ -1571,7 +1571,7 @@ function AudioUploadField({ value, onChange, onClear, api }) {
   )
 }
 
-// ── Dedicated Customer-Grade Email Deliverables Generator ────────────────────
+// Dedicated Customer-Grade Email Deliverables Generator
 function createDefaultEmailDeliverables(instanceId = `run_email_${Date.now()}`) {
   return {
     runId: instanceId,
@@ -1590,7 +1590,7 @@ function createDefaultEmailDeliverables(instanceId = `run_email_${Date.now()}`) 
   }
 }
 
-// ── Canonical Workflow Registry with Form Fields & Relevant Topologies ──────
+// Canonical Workflow Registry with Form Fields & Relevant Topologies
 const WORKFLOW_REGISTRY = {
   football_agent_os: {
     key: 'football_agent_os',
@@ -2157,7 +2157,7 @@ const WORKFLOW_REGISTRY = {
   },
 }
 
-// ── Dynamic Workflow Engine: Generates DAG topology & schema for ANY workflow ──
+// Dynamic Workflow Engine: Generates DAG topology & schema for ANY workflow
 function resolveDynamicWorkflow(rawKey, searchParams) {
   const queryStr = searchParams?.get('wf') || searchParams?.get('q') || ''
   const baseKey = rawKey || queryStr || 'product_launch'
@@ -2370,7 +2370,7 @@ export default function UniversalWorkflowRunner() {
   const [copiedDraftBody, setCopiedDraftBody] = useState(false)
   const [showAutoIngestionModal, setShowAutoIngestionModal] = useState(false)
 
-  // ── QA Test Center Mode & Status State ───────────────────────────────────────
+  // QA Test Center Mode & Status State
   const isQaTest = searchParams.get('qa_test') === 'true'
   const [qaPassed, setQaPassed] = useState(false)
   const [markingQa, setMarkingQa] = useState(false)
@@ -2431,7 +2431,7 @@ export default function UniversalWorkflowRunner() {
   const [assignmentPending, setAssignmentPending] = useState(false)
   const [assignmentRequestedToast, setAssignmentRequestedToast] = useState(null)
 
-  // ── Tool Connections & Integration Readiness State ──────────────────────────
+  // Tool Connections & Integration Readiness State
   const [connections, setConnections] = useState([])
   const [loadingConnections, setLoadingConnections] = useState(false)
   const [connectingTool, setConnectingTool] = useState(null)
@@ -3461,7 +3461,7 @@ export default function UniversalWorkflowRunner() {
     })
   }
 
-  // ── Load specific execution run when run_id / instance_id is passed in URL ──
+  // Load specific execution run when run_id / instance_id is passed in URL
   const queryRunId = searchParams.get('run_id') || searchParams.get('instance_id')
   const deepRunId = queryRunId || (runId && runId !== 'product_launch_sprint' && runId !== 'product_launch' && runId !== 'meeting_intelligence_followup' && runId !== 'meeting_intelligence' && runId !== 'email_summarizer' ? runId : null)
 
@@ -3834,7 +3834,7 @@ export default function UniversalWorkflowRunner() {
 
     const isMeetingIntelligence = targetKey === 'meeting_intelligence_followup' || targetKey === 'meeting_intelligence' || targetKey?.includes('meeting')
 
-    // ── Strict Input Validation Guard: Never proceed without required inputs ──
+    // Strict Input Validation Guard: Never proceed without required inputs
     if (isMeetingIntelligence) {
       const mode = currentData.input_mode || 'paste_transcript'
       let valid = false
@@ -4121,7 +4121,7 @@ export default function UniversalWorkflowRunner() {
         return
       }
 
-      // ── Step 4: Execute Node 4 — Action Generator ──────────────────────────
+      // Step 4: Execute Node 4 — Action Generator
       const contactName = memoryRes?.memory?.contact?.name || currentData?.contact_name || 'Contact'
       const totalConvs = memoryRes?.memory?.contact?.total_conversations || memoryRes?.memory?.all_conversations?.length || 1
 
@@ -4191,7 +4191,7 @@ export default function UniversalWorkflowRunner() {
       const numAiSuggs = actionRes?.ai_suggestions?.length || 0
       const numOpenQ = actionRes?.open_questions?.length || 0
 
-      // ── Step 5: Execute Node 5A — Follow-up Email Draft ─────────────────────
+      // Step 5: Execute Node 5A — Follow-up Email Draft
       setPipelineNodes([
         { ...workflow.nodes[0], status: 'completed', subtitle: 'Trigger: Audio & Ingest (Completed)' },
         { ...workflow.nodes[1], status: 'completed', subtitle: `Transcription (${detectedLang}) & Extraction (Completed)` },
@@ -4342,7 +4342,7 @@ export default function UniversalWorkflowRunner() {
     const targetName = currentData.targetName || currentData.meetingTitle || currentData.name || workflow.title
     const contextRules = currentData.description || currentData.notes || currentData.desc || workflow.description || 'Focus on high priority items and alert team'
 
-    // ── Dedicated Phased Execution for Product Launch Sprint (Real Live Data) ──
+    // Dedicated Phased Execution for Product Launch Sprint (Real Live Data)
     if (isProductLaunchWorkflow) {
       const productName = currentData.name || 'Nova Beta'
       const shortDesc = currentData.desc || 'Automated workspace engine for fast-growing teams.'
@@ -4352,7 +4352,7 @@ export default function UniversalWorkflowRunner() {
       const channels = channelList.length > 0 ? channelList : ['LinkedIn', 'X / Twitter', 'Instagram']
       const shouldGenerateAIImages = currentData.has_images === 'ai_generate' || currentData.has_images !== 'upload'
 
-      // ── PHASE 1: Product Brief ───────────────
+      // PHASE 1: Product Brief
       setSelectedNodeId('n1')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n1' ? { ...n, status: 'running' } : { ...n, status: 'idle' }))
       setActivePrompt({
@@ -4363,7 +4363,7 @@ export default function UniversalWorkflowRunner() {
       await new Promise(r => setTimeout(r, 600))
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n1' ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 2: Audience & Positioning ─────────────
+      // PHASE 2: Audience & Positioning
       setSelectedNodeId('n2')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n2' ? { ...n, status: 'running' } : n.id === 'n1' ? { ...n, status: 'completed' } : n))
       setActivePrompt({
@@ -4374,7 +4374,7 @@ export default function UniversalWorkflowRunner() {
       await new Promise(r => setTimeout(r, 750))
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2') ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 3: Writing Channel Posts ───────────────
+      // PHASE 3: Writing Channel Posts
       setSelectedNodeId('n3')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n3' ? { ...n, status: 'running' } : (n.id === 'n1' || n.id === 'n2') ? { ...n, status: 'completed' } : n))
       setActivePrompt({
@@ -4489,7 +4489,7 @@ export default function UniversalWorkflowRunner() {
 
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2' || n.id === 'n3') ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 4: Generating Campaign Visuals ────────────
+      // PHASE 4: Generating Campaign Visuals
       setSelectedNodeId('n4')
       setPipelineNodes(nodes => nodes.map(n => n.id === 'n4' ? { ...n, status: 'running' } : (n.id === 'n1' || n.id === 'n2' || n.id === 'n3') ? { ...n, status: 'completed' } : n))
       setActivePrompt({
@@ -4558,7 +4558,7 @@ export default function UniversalWorkflowRunner() {
 
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n1' || n.id === 'n2' || n.id === 'n3' || n.id === 'n4') ? { ...n, status: 'completed' } : n))
 
-      // ── PHASE 5: Preparing Review & Schedule ──
+      // PHASE 5: Preparing Review & Schedule
       setSelectedNodeId('n5a')
       setPipelineNodes(nodes => nodes.map(n => (n.id === 'n5a' || n.id === 'n5b') ? { ...n, status: 'running' } : { ...n, status: 'completed' }))
       setActivePrompt({
@@ -4615,7 +4615,7 @@ export default function UniversalWorkflowRunner() {
       return
     }
 
-    // ── Dedicated Real-Time Execution for Email Inbox Triage ──────────────────
+    // Dedicated Real-Time Execution for Email Inbox Triage
     if (workflow.key === 'email_summarizer' || isEmailSummarizer) {
       const execStartMs = Date.now()
       const execStartedAtIso = new Date(execStartMs).toISOString()
@@ -4877,7 +4877,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       }
     }
 
-    // ── Generic Dynamic Execution Fallback for other workflows ──────────────────
+    // Generic Dynamic Execution Fallback for other workflows
     const execSteps = [
       `1. Ingesting Parameters & Input Stream for ${targetName}...`,
       `2. Normalizing Data Entities & Validating Payload Schema...`,
@@ -5705,7 +5705,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
                 className="w-full px-4 py-3 flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#182234] transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <img src="/robot.png" alt="Bot" className="w-4 h-4 object-contain" />
+                  <img src="/assets/tools/robot.png" alt="Bot" className="w-4 h-4 object-contain" />
                   <span className="font-semibold text-slate-900 dark:text-white">Product Launch Assistant</span>
                   <span className="text-[10px] text-slate-400 font-mono">
                     • Execution Complete ({showAssistantInDeliverables ? 'Click to collapse' : 'Click to expand assistant for questions & refinement'})
@@ -5742,7 +5742,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             
             <div className="px-4 py-2.5 border-b border-slate-200 dark:border-[#233048] bg-slate-50/70 dark:bg-[#0b0f17]/50 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                <img src="/robot.png" alt="Bot" className="w-4 h-4 object-contain shrink-0" />
+                <img src="/assets/tools/robot.png" alt="Bot" className="w-4 h-4 object-contain shrink-0" />
                 <span>{workflow.displayTitle || workflow.title} Assistant</span>
               </div>
               <div className="flex items-center gap-2">
@@ -5760,7 +5760,7 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
             
             <div className="flex items-start gap-2.5 max-w-full animate-in fade-in duration-150">
               <div className="w-7 h-7 rounded-lg bg-purple-50/80 dark:bg-[#182234] border border-purple-200/60 dark:border-purple-900/40 overflow-hidden shrink-0 mt-0.5 shadow-2xs p-0.5 flex items-center justify-center">
-                <img src="/robot.png" alt="Bot" className="w-full h-full object-contain" />
+                <img src="/assets/tools/robot.png" alt="Bot" className="w-full h-full object-contain" />
               </div>
               <div className="flex flex-col flex-1 min-w-0">
                 <div className="p-3.5 rounded-xl text-xs md:text-sm leading-relaxed transition-all shadow-2xs bg-slate-50 dark:bg-[#182234] text-slate-800 dark:text-slate-100 rounded-tl-xs border border-slate-200 dark:border-[#233048]">

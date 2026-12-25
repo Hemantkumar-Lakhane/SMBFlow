@@ -12,7 +12,7 @@ import { useWebSocket } from '../../contexts/WSContext'
 import { EmptyState } from '../../components/ui'
 import { timeAgo } from '../../utils/helpers'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 const INDUSTRY_LABELS = {
   saas:        'SaaS / Growth',
   healthcare:  'Healthcare / Medical Tourism',
@@ -26,7 +26,7 @@ function industryLabel(ind) {
   return INDUSTRY_LABELS[ind] || (ind ? ind.charAt(0).toUpperCase() + ind.slice(1) : 'Unknown')
 }
 
-// ── Assignment toggle cell ────────────────────────────────────────────────────
+// Assignment toggle cell
 function AssignCell({ assigned, loading, onAssign, onRevoke }) {
   if (loading) {
     return (
@@ -52,7 +52,7 @@ function AssignCell({ assigned, loading, onAssign, onRevoke }) {
   )
 }
 
-// ── Org-focused view ──────────────────────────────────────────────────────────
+// Org-focused view
 function OrgFocusView({ org, api, assignments, onAssign, onRevoke, pendingCells, onClose }) {
   const [applicable, setApplicable] = useState(null)
   const [loadingApplicable, setLoadingApplicable] = useState(true)
@@ -198,7 +198,7 @@ function OrgFocusView({ org, api, assignments, onAssign, onRevoke, pendingCells,
   )
 }
 
-// ── Matrix view ───────────────────────────────────────────────────────────────
+// Matrix view
 function MatrixView({ catalog, orgs, assignmentMap, catalogStats, filteredOrgs, pendingCells, onAssign, onRevoke, navigate }) {
   return (
     <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl overflow-hidden shadow-2xs">
@@ -310,7 +310,7 @@ function MatrixView({ catalog, orgs, assignmentMap, catalogStats, filteredOrgs, 
   )
 }
 
-// ── Real-time Access Requests view ──────────────────────────────────────────
+// Real-time Access Requests view
 function AccessRequestsView({ requests, loading, onApprove, onReject, actionBusyId, navigate }) {
   const [filter, setFilter] = useState('pending') // 'pending' | 'all' | 'decided'
   
@@ -461,7 +461,7 @@ function AccessRequestsView({ requests, loading, onApprove, onReject, actionBusy
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminWorkflowAssignments() {
   const { api } = useAuth()
   const { subscribe } = useWebSocket()

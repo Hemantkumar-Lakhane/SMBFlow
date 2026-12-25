@@ -47,7 +47,7 @@ export default function TrendIndicator({ deltaAnalysis, compact = false }) {
   const trendCfg = TREND_CONFIG[trend]   || TREND_CONFIG.insufficient_data
   const histCfg  = HISTORY_CONFIG[vsHistory] || HISTORY_CONFIG.no_history
 
-  // ── Compact badge (used in WorkflowDetail header) ──────────────────────────
+  // Compact badge (used in WorkflowDetail header)
   if (compact) {
     return (
       <div
@@ -64,7 +64,7 @@ export default function TrendIndicator({ deltaAnalysis, compact = false }) {
     )
   }
 
-  // ── Full card (can be used in a detail panel) ──────────────────────────────
+  // Full card (can be used in a detail panel)
   return (
     <div className={`rounded-xl border p-4 ${trendCfg.bg}`}>
       <div className="flex items-start gap-3">

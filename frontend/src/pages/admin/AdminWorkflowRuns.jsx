@@ -13,7 +13,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { EmptyState } from '../../components/ui'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 function timeAgo(iso) {
   if (!iso) return '—'
   const diff = Date.now() - new Date(iso).getTime()
@@ -44,7 +44,7 @@ function fmtCost(v) {
   return `$${Number(v).toFixed(4)}`
 }
 
-// ── Status badge ──────────────────────────────────────────────────────────────
+// Status badge
 function StatusBadge({ status }) {
   const map = {
     completed:   'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80',
@@ -62,7 +62,7 @@ function StatusBadge({ status }) {
   )
 }
 
-// ── Run detail drawer ─────────────────────────────────────────────────────────
+// Run detail drawer
 function RunDetail({ runId, api, onClose }) {
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -172,7 +172,7 @@ function RunDetail({ runId, api, onClose }) {
   )
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// Main component
 export default function AdminWorkflowRuns() {
   const { api } = useAuth()
   const [runs, setRuns]         = useState([])

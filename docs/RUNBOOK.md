@@ -1,6 +1,6 @@
-# SMBFlow Local Runbook
+# Isolate Local Runbook
 
-This document outlines the step-by-step process for starting the full SMBFlow application stack locally for development and testing.
+This document outlines the step-by-step process for starting the full Isolate application stack locally for development and testing.
 
 ## Prerequisites
 - Docker & Docker Compose
@@ -36,7 +36,7 @@ docker-compose up -d postgres redis
 ```
 
 ## 2. Start the FastAPI Backend
-Open a terminal at the root of the repository (`C:\Users\lakha\ml_cp\SMBFlow`) and run:
+Open a terminal at the root of the repository (`C:\Users\lakha\ml_cp\Isolate`) and run:
 ```powershell
 .\venv\Scripts\python.exe main.py api
 ```
@@ -57,8 +57,8 @@ npm run dev
      - **Email:** `demo@tenant.com` *(Replace with seeded tenant email)*
      - **Password:** `demo123`
      - **Redirect:** `/dashboard` (The SMB Owner Dashboard)
-   - **SMBFlow Admin (Super Admin / Isolate Team)**:
-     - **Email:** `admin@smbflow.com` (seeded in `db/init.sql`)
+   - **Isolate Admin (Super Admin / Isolate Team)**:
+     - **Email:** `admin@isolate.com` (seeded in `db/init.sql`)
      - **Password:** `admin123`
      - **Redirect:** `/admin` (The Platform God View - *To be implemented*)
 

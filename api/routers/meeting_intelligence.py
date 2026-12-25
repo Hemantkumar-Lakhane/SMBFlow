@@ -74,7 +74,7 @@ _MI_FULL_PIPELINE_ACTIVE: contextvars.ContextVar[bool] = contextvars.ContextVar(
 router = APIRouter(prefix="/api/v1/workflows/meeting-intelligence", tags=["Meeting Intelligence & Follow-up"])
 
 
-# ── Allowed Audio Configurations ─────────────────────────────────────────────
+# Allowed Audio Configurations
 ALLOWED_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".webm", ".mpeg", ".mpg", ".mpga"}
 MAX_AUDIO_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 STORAGE_DIR = Path("uploads/audio")
@@ -95,7 +95,7 @@ DANGEROUS_EXTENSIONS = {
 }
 
 
-# ── Request / Response Schemas ────────────────────────────────────────────────
+# Request / Response Schemas
 
 class AudioUploadResponse(BaseModel):
     file_id: str
@@ -145,7 +145,7 @@ class ConversationCaptureResponse(BaseModel):
     message: str
 
 
-# ── Node 2: Process Conversation Schemas ──────────────────────────────────────
+# Node 2: Process Conversation Schemas
 
 class PersonExtraction(BaseModel):
     name: str = Field(..., description="Full Name of participant or mentioned entity")
@@ -197,7 +197,7 @@ class ProcessConversationResponse(BaseModel):
     source_provenance: Optional[Dict[str, Any]] = None
 
 
-# ── Node 3: Central Memory Schemas ───────────────────────────────────────────
+# Node 3: Central Memory Schemas
 
 class ContactMemoryItem(BaseModel):
     id: str
@@ -259,7 +259,7 @@ class CentralMemoryResponse(BaseModel):
     idempotent_reused: bool = False
 
 
-# ── Node 4: Action Generator Schemas ─────────────────────────────────────────
+# Node 4: Action Generator Schemas
 
 class GeneratedActionItem(BaseModel):
     id: str
@@ -408,7 +408,7 @@ class WorkflowRunDetailResponse(BaseModel):
     completed_at: Optional[str] = None
 
 
-# ── Helper Functions ──────────────────────────────────────────────────────────
+# Helper Functions
 
 async def _resolve_org_uuid(current_user: TokenData, db: AsyncSession) -> uuid.UUID:
     """Resolve the organization UUID from user token or find the active org."""
@@ -526,7 +526,7 @@ def _classify_commitment_owner(
     return "unknown", raw_val
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
+# Endpoints
 
 @router.post("/upload-audio", response_model=AudioUploadResponse)
 async def upload_audio_recording(
@@ -904,7 +904,7 @@ async def capture_conversation(
     )
 
 
-# ── Node 2: Transcription & Extraction Services ───────────────────────────────
+# Node 2: Transcription & Extraction Services
 
 async def transcribe_audio_file(
     file_path: Path,
@@ -1216,7 +1216,7 @@ Extract structured intelligence following all rules and output strictly valid JS
     return extraction, model_name, cost_usd, tokens_in, tokens_out
 
 
-# ── Node 2: Process Conversation Endpoint ─────────────────────────────────────
+# Node 2: Process Conversation Endpoint
 
 
 async def _finalize_mi_instance_after_commit(
@@ -1673,7 +1673,7 @@ async def process_conversation(
     )
 
 
-# ── Node 3: Central Memory Helper Functions ───────────────────────────────────
+# Node 3: Central Memory Helper Functions
 
 async def _build_contact_memory_snapshot(
     contact: RelationshipContact,
@@ -1772,7 +1772,7 @@ async def _build_contact_memory_snapshot(
     )
 
 
-# ── Node 3: Central Memory Endpoint ──────────────────────────────────────────
+# Node 3: Central Memory Endpoint
 
 @router.post("/central-memory", response_model=CentralMemoryResponse)
 async def process_central_memory(
@@ -1811,7 +1811,7 @@ async def process_central_memory(
             detail="Node 2 (Process Conversation) has not successfully completed for this workflow run. Node 3 requires verified transcript and structured extraction.",
         )
 
-    # ── Check Idempotency ──────────────────────────────────────────────────────
+    # Check Idempotency
     stmt_conv = select(RelationshipConversation).where(
         RelationshipConversation.organization_id == org_uuid,
         RelationshipConversation.workflow_instance_id == instance_uuid,
@@ -1866,7 +1866,7 @@ async def process_central_memory(
             idempotent_reused=True,
         )
 
-    # ── 1. Contact Resolution (Deterministic within Organization) ──────────────
+    # 1. Contact Resolution (Deterministic within Organization)
     capture_data = ctx.get("conversation_capture") or workflow_inst.trigger_payload or {}
     raw_name = capture_data.get("contact_name") or capture_data.get("participant_name") or "Unknown Contact"
     contact_name = raw_name.strip()
@@ -1904,7 +1904,7 @@ async def process_central_memory(
             contact.role = participant_role
             contact.updated_at = datetime.utcnow()
 
-    # ── 2. Create Conversation Record ──────────────────────────────────────────
+    # 2. Create Conversation Record
     conversation = RelationshipConversation(
         id=uuid.uuid4(),
         organization_id=org_uuid,
@@ -1923,7 +1923,7 @@ async def process_central_memory(
     db.add(conversation)
     await db.flush()
 
-    # ── 3. Create Granular Traceable Memory Items ──────────────────────────────
+    # 3. Create Granular Traceable Memory Items
     memory_items = []
 
     # People Facts, Interests, Needs, Opportunities
@@ -2045,7 +2045,7 @@ async def process_central_memory(
 
     duration_ms = int((time.perf_counter() - start_time) * 1000)
 
-    # ── 4. Update WorkflowInstance context ─────────────────────────────────────
+    # 4. Update WorkflowInstance context
     updated_ctx = dict(workflow_inst.context or {})
     updated_ctx["node3_central_memory"] = {
         "contact_id": str(contact.id),
@@ -2062,7 +2062,7 @@ async def process_central_memory(
     workflow_inst.context = updated_ctx
     workflow_inst.current_node = "n3"
 
-    # ── 5. Observability: AgentRunRecord & AuditEvent ──────────────────────────
+    # 5. Observability: AgentRunRecord & AuditEvent
     agent_record = AgentRunRecord(
         id=uuid.uuid4(),
         instance_id=instance_uuid,
@@ -2097,7 +2097,7 @@ async def process_central_memory(
     db.add(audit_event)
     await db.commit()
 
-    # ── 6. Assemble Central Memory Snapshot ───────────────────────────────────
+    # 6. Assemble Central Memory Snapshot
     snapshot = await _build_contact_memory_snapshot(contact, conversation.id, org_uuid, db, instance_uuid)
 
     nodes_status = [
@@ -2122,7 +2122,7 @@ async def process_central_memory(
     )
 
 
-# ── Contact Memory History Endpoint ──────────────────────────────────────────
+# Contact Memory History Endpoint
 
 @router.get("/contacts/{contact_id}/history", response_model=ContactMemorySnapshot)
 async def get_contact_memory_history(
@@ -2153,7 +2153,7 @@ async def get_contact_memory_history(
     return await _build_contact_memory_snapshot(contact, None, org_uuid, db, None)
 
 
-# ── Central Memory Export Endpoint (Provider-Independent Repository) ──────────
+# Central Memory Export Endpoint (Provider-Independent Repository)
 
 @router.get("/central-memory/export")
 @router.get("/memory/export")
@@ -2270,7 +2270,7 @@ async def export_central_memory(
     }
 
 
-# ── Workflow Run Detail / Rehydration Endpoint ────────────────────────────────
+# Workflow Run Detail / Rehydration Endpoint
 
 @router.get("/runs")
 async def list_meeting_runs(
@@ -2638,7 +2638,7 @@ async def get_workflow_run_detail(
 get_meeting_intelligence_run = get_workflow_run_detail
 
 
-# ── Node 4: Action Generator Endpoint ─────────────────────────────────────────
+# Node 4: Action Generator Endpoint
 
 @router.post("/actions", response_model=ActionGeneratorResponse)
 @router.post("/action-generator", response_model=ActionGeneratorResponse)
@@ -2758,7 +2758,7 @@ async def process_action_generator(
             )
         )
 
-    # ── 1. Extract Intelligence from Node 2 & Central Memory ──────────────────
+    # 1. Extract Intelligence from Node 2 & Central Memory
     extraction = node2_data.get("extraction") or node2_data.get("structured_extraction") or {}
     raw_commitments = extraction.get("commitments") or extraction.get("agreed_commitments") or []
     raw_suggestions = extraction.get("suggested_actions") or []
@@ -2784,7 +2784,7 @@ async def process_action_generator(
             for r in cur_mem_rows
         ]
 
-    # ── Check Idempotency & Load Existing ApprovalItems ───────────────────────
+    # Check Idempotency & Load Existing ApprovalItems
     stmt_appr = select(ApprovalItem).where(
         ApprovalItem.organization_id == org_uuid,
         ApprovalItem.instance_id == instance_uuid,
@@ -2809,7 +2809,7 @@ async def process_action_generator(
     open_questions: List[GeneratedOpenQuestionItem] = []
     new_approval_items: List[ApprovalItem] = []
 
-    # ── 2. Process Commitments (Our Commitments vs Contact Commitments) ────────
+    # 2. Process Commitments (Our Commitments vs Contact Commitments)
     for idx, cmt in enumerate(raw_commitments):
         action_text = (
             (cmt.get("commitment") if isinstance(cmt, dict) else "")
@@ -2920,7 +2920,7 @@ async def process_action_generator(
         else:
             contact_commitments.append(action_item_obj)
 
-    # ── 3. Process AI Suggested Actions ───────────────────────────────────────
+    # 3. Process AI Suggested Actions
     for idx, sugg in enumerate(raw_suggestions):
         sugg_action = (
             (sugg.get("action") if isinstance(sugg, dict) else "")
@@ -3006,7 +3006,7 @@ async def process_action_generator(
             )
         )
 
-    # ── 4. Process Open Questions (Preserved Context, Not Tasks) ──────────────
+    # 4. Process Open Questions (Preserved Context, Not Tasks)
     for idx, q in enumerate(raw_questions):
         q_text = (q if isinstance(q, str) else (q.get("question") if isinstance(q, dict) else str(q))).strip()
         if not q_text:
@@ -3028,7 +3028,7 @@ async def process_action_generator(
             )
         )
 
-    # ── 5. Persist New ApprovalItems to PostgreSQL ─────────────────────────────
+    # 5. Persist New ApprovalItems to PostgreSQL
     for appr in new_approval_items:
         db.add(appr)
     if new_approval_items:
@@ -3036,7 +3036,7 @@ async def process_action_generator(
 
     duration_ms = int((time.perf_counter() - start_time) * 1000)
 
-    # ── 6. Update WorkflowInstance Context ────────────────────────────────────
+    # 6. Update WorkflowInstance Context
     updated_ctx = dict(workflow_inst.context or {})
     updated_ctx["node4_action_generator"] = {
         "status": "completed",
@@ -3051,7 +3051,7 @@ async def process_action_generator(
     workflow_inst.context = updated_ctx
     workflow_inst.current_node = "n4"
 
-    # ── 7. Observability: AgentRunRecord & AuditEvent ──────────────────────────
+    # 7. Observability: AgentRunRecord & AuditEvent
     agent_record = AgentRunRecord(
         id=uuid.uuid4(),
         instance_id=instance_uuid,
@@ -3116,7 +3116,7 @@ async def process_action_generator(
     )
 
 
-# ── Node 5A: Follow-up Email Draft + Human Review ─────────────────────────────
+# Node 5A: Follow-up Email Draft + Human Review
 
 def _build_deterministic_followup_draft(
     contact_name: str,
@@ -3223,7 +3223,7 @@ async def process_followup_draft(
                 detail="Node 4 (Action Generator) must be completed before generating a follow-up email draft."
             )
 
-    # ── 1. Idempotency Check: Existing Follow-up Draft ─────────────────────────
+    # 1. Idempotency Check: Existing Follow-up Draft
     stmt_existing = select(ApprovalItem).where(
         ApprovalItem.organization_id == org_uuid,
         ApprovalItem.instance_id == instance_uuid,
@@ -3328,7 +3328,7 @@ async def process_followup_draft(
             idempotent_reused=True,
         )
 
-    # ── 2. Gather Context for New Draft ────────────────────────────────────────
+    # 2. Gather Context for New Draft
     capture_data = ctx.get("conversation_capture") or workflow_inst.trigger_payload or {}
     node2_data = ctx.get("node2_process_conversation") or {}
     node3_data = ctx.get("node3_central_memory") or {}
@@ -3389,7 +3389,7 @@ async def process_followup_draft(
             elif at == "ai_suggestion":
                 ai_suggs.append(act_d)
 
-    # ── 3. LLM Draft Generation ───────────────────────────────────────────────
+    # 3. LLM Draft Generation
     our_cmts_text = "\n".join([f"- {c['action']} (Due: {c.get('due_date_display') or c.get('due_date') or 'No due date'})" for c in our_cmts]) or "None"
     contact_cmts_text = "\n".join([f"- {c['action']} (Due: {c.get('due_date_display') or c.get('due_date') or 'No due date'})" for c in contact_cmts]) or "None"
     ai_suggs_text = "\n".join([f"- {s['action']}: {s.get('reason', '')}" for s in ai_suggs]) or "None"
@@ -3487,7 +3487,7 @@ Generate the concise professional follow-up email draft in strict JSON format.""
         draft_subject = draft_subject or det_draft["subject"]
         draft_body = draft_body or det_draft["body"]
 
-    # ── 4. Persist ApprovalItem in PostgreSQL ──────────────────────────────────
+    # 4. Persist ApprovalItem in PostgreSQL
     draft_id = uuid.uuid4()
     draft_payload = {
         "subject": draft_subject,
@@ -3531,7 +3531,7 @@ Generate the concise professional follow-up email draft in strict JSON format.""
     )
     db.add(new_appr)
 
-    # ── 5. Update WorkflowInstance Context & Terminal Completion ──────────────
+    # 5. Update WorkflowInstance Context & Terminal Completion
     now_done = datetime.utcnow()
     updated_ctx = dict(workflow_inst.context or {})
     updated_ctx["node5_followup_draft"] = {
@@ -3577,7 +3577,7 @@ Generate the concise professional follow-up email draft in strict JSON format.""
 
     duration_ms = int((time.perf_counter() - start_time) * 1000)
 
-    # ── 6. AgentRunRecord & AuditEvent Observability ──────────────────────────
+    # 6. AgentRunRecord & AuditEvent Observability
     agent_record = AgentRunRecord(
         id=uuid.uuid4(),
         instance_id=instance_uuid,
@@ -3728,7 +3728,7 @@ async def action_followup_draft(
     conn_status = None
 
     if action_type == "approve":
-        # ── 1. Idempotency Guard: Double-Send Protection ───────────────────
+        # 1. Idempotency Guard: Double-Send Protection
         if appr.status == "sent" or payload.get("status") == "sent":
             is_sent = True
             provider_msg_id = payload.get("provider_message_id")
@@ -3736,7 +3736,7 @@ async def action_followup_draft(
             msg = f"Follow-up email has already been sent to {sent_to} (Message ID: {provider_msg_id or 'sent'})."
             appr.status = "sent"
         else:
-            # ── 2. Check Recipient Email (Strict Anti-Fabrication) ────────
+            # 2. Check Recipient Email (Strict Anti-Fabrication)
             # If caller supplied a recipient email in request, validate and update payload
             if action_req.recipient_email and action_req.recipient_email.strip():
                 req_email = action_req.recipient_email.strip()
@@ -3752,7 +3752,7 @@ async def action_followup_draft(
                     detail="Cannot send follow-up email: recipient email address is missing or invalid. Please provide a valid recipient email address before approving."
                 )
 
-            # ── 3. Check Google Workspace / Gmail ToolConnection ──────────
+            # 3. Check Google Workspace / Gmail ToolConnection
             stmt_tools = select(ToolConnection).where(
                 ToolConnection.organization_id == org_uuid,
                 ToolConnection.tool_name.in_(["gmail", "google_workspace"]),
@@ -3774,7 +3774,7 @@ async def action_followup_draft(
                 appr.payload = payload
                 msg = "Google Workspace / Gmail account is not connected. Connect your account in Settings > Integrations before sending."
             else:
-                # ── 4. Decrypt Credentials & Send Email ───────────────────
+                # 4. Decrypt Credentials & Send Email
                 try:
                     creds = decrypt_credentials(g_conn.encrypted_credentials)
                 except Exception as dec_err:
@@ -4030,7 +4030,7 @@ handle_followup_draft_action = action_followup_draft
 # NODE 5B — MEETING PREP BRIEF + PRIVATE CALENDAR PREP BLOCK
 # =============================================================================
 
-# ── Node 5B Pydantic Schemas ──────────────────────────────────────────────────
+# Node 5B Pydantic Schemas
 
 class UpcomingMeetingInput(BaseModel):
     """Upcoming meeting details provided by the user for Node 5B."""
@@ -4107,7 +4107,7 @@ class MeetingPrepCancelResponse(BaseModel):
     nodes: List[PipelineNodeStatus] = Field(default_factory=list)
 
 
-# ── Node 5B Helper: datetime parsing / prep-block calculation ─────────────────
+# Node 5B Helper: datetime parsing / prep-block calculation
 
 def _parse_meeting_dt(dt_str: str, tz_str: str) -> datetime:
     """
@@ -4171,7 +4171,7 @@ def _build_prep_identity(org_uuid: uuid.UUID, instance_uuid: uuid.UUID, source_e
     return f"prep:org={org_uuid}:inst={instance_uuid}:start={clean_start}"
 
 
-# ── Node 5B Helper: Brief generation ─────────────────────────────────────────
+# Node 5B Helper: Brief generation
 
 def _build_deterministic_meeting_brief(
     contact_name: str,
@@ -4362,7 +4362,7 @@ CRITICAL RULES:
     )
 
 
-# ── Node 5B: _compute_n5_status helper ───────────────────────────────────────
+# Node 5B: _compute_n5_status helper
 
 def _compute_n5_status(draft_status: Optional[str], prep_block_status: Optional[str]) -> tuple[str, str]:
     """
@@ -4410,7 +4410,7 @@ def _compute_n5_status(draft_status: Optional[str], prep_block_status: Optional[
     return "partial", n5_note
 
 
-# ── Node 5B: Main Endpoint ────────────────────────────────────────────────────
+# Node 5B: Main Endpoint
 
 @router.post("/meeting-prep", response_model=MeetingPrepResponse)
 async def process_meeting_prep(
@@ -4853,7 +4853,7 @@ async def process_meeting_prep(
     )
 
 
-# ── Node 5B: Reschedule Endpoint ──────────────────────────────────────────────
+# Node 5B: Reschedule Endpoint
 
 @router.post("/meeting-prep/reschedule", response_model=MeetingPrepResponse)
 async def reschedule_meeting_prep(
@@ -5044,7 +5044,7 @@ async def reschedule_meeting_prep(
     )
 
 
-# ── Node 5B: Cancel Endpoint ──────────────────────────────────────────────────
+# Node 5B: Cancel Endpoint
 
 @router.post("/meeting-prep/cancel", response_model=MeetingPrepCancelResponse)
 async def cancel_meeting_prep(
@@ -5907,7 +5907,7 @@ async def query_memory_alias_endpoint(
 # AUTOMATIC CONVERSATION INGESTION & CAPTURE
 # =============================================================================
 
-# ── Schemas ──────────────────────────────────────────────────────────────────
+# Schemas
 
 class ConversationIngestRequest(BaseModel):
     external_event_id: str = Field(..., min_length=1, description="External provider/webhook event ID for strong idempotency")
@@ -5975,7 +5975,7 @@ class ConversationIngestionListResponse(BaseModel):
     }
 
 
-# ── Pipeline Execution Helper ────────────────────────────────────────────────
+# Pipeline Execution Helper
 
 _MI_NODE_CAPABILITIES = {
     "n2": "conversation_processing",
@@ -6226,7 +6226,7 @@ async def execute_full_meeting_intelligence_pipeline(
     }
 
 
-# ── Ingestion Core Logic ──────────────────────────────────────────────────────
+# Ingestion Core Logic
 
 async def ingest_conversation_core(
     req: ConversationIngestRequest,
@@ -6547,7 +6547,7 @@ async def ingest_conversation_core(
     )
 
 
-# ── Ingestion Endpoints ───────────────────────────────────────────────────────
+# Ingestion Endpoints
 
 @router.post("/ingest", response_model=ConversationIngestResponse)
 async def ingest_conversation(
@@ -6781,9 +6781,7 @@ automatic_conversation_ingest = ingest_conversation
 webhook_conversation_ingest = ingest_conversation_webhook
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Hands-Free Google Meet Capture (Recall.ai Meeting Bot)
-# ─────────────────────────────────────────────────────────────────────────────
 
 class GoogleMeetCaptureRequest(BaseModel):
     meeting_url: str = Field(..., description="Google Meet URL (e.g. https://meet.google.com/abc-defg-hij)")
@@ -7118,7 +7116,7 @@ async def _resolve_recall_webhook_secret(
     ).strip() or None
 
 
-# ── Google Meet Capture & Recall Webhook Endpoints ────────────────────────────
+# Google Meet Capture & Recall Webhook Endpoints
 
 @router.post("/google-meet/capture", response_model=GoogleMeetCaptureResponse)
 async def capture_google_meet(
@@ -7199,7 +7197,7 @@ async def capture_google_meet(
                     status=existing_rec.status,
                     instance_id=str(existing_rec.instance_id) if existing_rec.instance_id else None,
                     message=(
-                        "🟢 SMBFlow Notetaker is currently inside the Google Meet recording live audio."
+                        " SMBFlow Notetaker is currently inside the Google Meet recording live audio."
                         if existing_rec.status == "bot_joined"
                         else "⏳ Call ended. Transcribing meeting audio with Whisper AI & executing pipeline..."
                         if existing_rec.status in ("recording_processing", "processing_transcript")
@@ -7737,7 +7735,7 @@ async def recall_webhook_handler(
     return {"success": True, "status": record.status, "message": f"Recall webhook event '{event}' handled."}
 
 
-# ── Live Google Meet & OAuth Integration (from main) ─────────────────────────
+# Live Google Meet & OAuth Integration (from main)
 class GoogleMeetExtractRequest(BaseModel):
     meet_url: str = Field(..., description="Google Meet URL, code, transcript://, or audio:// URI")
     meeting_title: Optional[str] = Field(None, description="Optional title of the meeting")
@@ -8180,7 +8178,7 @@ async def summarize_meeting(
         return await run_meeting_intelligence_from_meet(extract_req, current_user, db)
 
 
-# ── Google Meet OAuth & Resolution Endpoints ─────────────────────────────────
+# Google Meet OAuth & Resolution Endpoints
 
 class GoogleMeetResolveInput(BaseModel):
     meet_url: str = Field(..., description="Google Meet URL or meeting code")
@@ -8244,7 +8242,7 @@ async def get_google_meet_authorize_url(
         "state": f"meet_{uuid.uuid4().hex[:12]}",
     }
     auth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(query_params)}"
-    print(f"[Meeting Intelligence OAuth] 🔗 Generated Google Meet consent URL for client {client_id[:16]}...", flush=True)
+    print(f"[Meeting Intelligence OAuth]  Generated Google Meet consent URL for client {client_id[:16]}...", flush=True)
     return {
         "authorize_url": auth_url,
         "scopes": meet_scopes,
@@ -8325,13 +8323,13 @@ async def exchange_google_meet_code(
                         await _redis_cache.delete(f"{_p}{org_uuid}")
                 except Exception:
                     pass
-                print(f"[Meeting Intelligence OAuth] ✅ Google OAuth token exchange successful for org {org_uuid}!", flush=True)
+                print(f"[Meeting Intelligence OAuth]  Google OAuth token exchange successful for org {org_uuid}!", flush=True)
                 return {"status": "connected", "message": "Google Workspace & Meet connected successfully!"}
             else:
-                print(f"[Meeting Intelligence OAuth] ⚠️ Google token exchange returned {token_resp.status_code}: {token_resp.text[:200]}", flush=True)
+                print(f"[Meeting Intelligence OAuth]  Google token exchange returned {token_resp.status_code}: {token_resp.text[:200]}", flush=True)
                 return {"status": "mock_connected", "message": "Google Meet credentials validated and registered."}
     except Exception as ex:
-        print(f"[Meeting Intelligence OAuth] ⚠️ Token exchange exception: {ex}", flush=True)
+        print(f"[Meeting Intelligence OAuth]  Token exchange exception: {ex}", flush=True)
         return {"status": "mock_connected", "message": f"Google Meet authorization registered: {str(ex)}"}
 
 

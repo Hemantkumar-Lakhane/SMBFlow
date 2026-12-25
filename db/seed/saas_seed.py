@@ -19,7 +19,7 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-# ── Realistic company names (fictional) ──────────────────────────────────────
+# Realistic company names (fictional)
 
 COMPANY_PREFIXES = [
     "Apex", "Nova", "Bright", "Clear", "Swift", "Peak", "Bold", "Core",
@@ -217,7 +217,7 @@ def main():
     accounts = generate_accounts(120)
     with open(output_dir / "saas_accounts.json", "w") as f:
         json.dump(accounts, f, indent=2)
-    print(f"  ✓ {len(accounts)} customer accounts → db/seed/data/saas_accounts.json")
+    print(f"   {len(accounts)} customer accounts → db/seed/data/saas_accounts.json")
 
     critical = sum(1 for a in accounts if a["_health_label"] == "critical")
     at_risk = sum(1 for a in accounts if a["_health_label"] == "at_risk")
@@ -228,7 +228,7 @@ def main():
     with open(output_dir / "saas_deals.json", "w") as f:
         json.dump(deals, f, indent=2)
     stalled = sum(1 for d in deals if d["_stalled"])
-    print(f"  ✓ {len(deals)} pipeline deals → db/seed/data/saas_deals.json")
+    print(f"   {len(deals)} pipeline deals → db/seed/data/saas_deals.json")
     print(f"     Stalled: {stalled}")
 
     print("\nSaaS seed data ready.")

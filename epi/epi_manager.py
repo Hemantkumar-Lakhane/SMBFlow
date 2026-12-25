@@ -197,7 +197,7 @@ class EPIManager:
                 timeout=30,
             )
             if result.returncode == 0:
-                log.info("EPI verification: SIGNED ✓", path=str(artifact_path))
+                log.info("EPI verification: SIGNED ", path=str(artifact_path))
             else:
                 log.warning("EPI verification issue", stderr=result.stderr[:200])
         except Exception as e:

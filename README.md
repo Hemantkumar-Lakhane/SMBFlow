@@ -1,14 +1,14 @@
-# SMBFLOW
+# ISOLATE
 
 **Autonomous Multi-Agent Workflow Engine for Mid-Market Businesses**
 
-SMBFlow runs entire business processes end-to-end — without a human at every step. It monitors signals, makes decisions, drafts communications, executes actions across your tools, and learns from every outcome. One platform, any industry, configured entirely through JSON — no new code per client.
+Isolate runs entire business processes end-to-end — without a human at every step. It monitors signals, makes decisions, drafts communications, executes actions across your tools, and learns from every outcome. One platform, any industry, configured entirely through JSON — no new code per client.
 
 ---
 
 ## Table of Contents
 
-1. [What SMBFlow Does](#1-what-smbflow-does)
+1. [What Isolate Does](#1-what-isolate-does)
 2. [How It Works](#2-how-it-works)
 3. [Architecture Overview](#3-architecture-overview)
 4. [Project Structure](#4-project-structure)
@@ -31,9 +31,9 @@ SMBFlow runs entire business processes end-to-end — without a human at every s
 
 ---
 
-## 1. What SMBFlow Does
+## 1. What Isolate Does
 
-Most business automation tools do one thing: if X happens, do Y. SMBFlow does something fundamentally different — it handles the full decision-making loop:
+Most business automation tools do one thing: if X happens, do Y. Isolate does something fundamentally different — it handles the full decision-making loop:
 
 ```
 Monitor data  →  Understand situation  →  Draft response  →  Execute action  →  Learn from outcome
@@ -41,7 +41,7 @@ Monitor data  →  Understand situation  →  Draft response  →  Execute actio
 
 A concrete example for a B2B SaaS company:
 
-> Every morning at 8 AM, SMBFlow pulls usage data, NPS scores, and support ticket volume for all 120 customers. It scores each account for churn risk using your weighted model. For the 8 accounts it flags as critical, it drafts a personalised CSM outreach email for each one — referencing their specific usage drop and renewal date. It checks each draft against your business rules (no duplicates, correct tone, factual accuracy). It queues the approved emails for one-click send, creates HubSpot tasks for the CSM team, and posts a risk digest to #cs-alerts in Slack. It logs what it did. Next week, it checks whether the accounts that got outreach recovered — and gets smarter.
+> Every morning at 8 AM, Isolate pulls usage data, NPS scores, and support ticket volume for all 120 customers. It scores each account for churn risk using your weighted model. For the 8 accounts it flags as critical, it drafts a personalised CSM outreach email for each one — referencing their specific usage drop and renewal date. It checks each draft against your business rules (no duplicates, correct tone, factual accuracy). It queues the approved emails for one-click send, creates HubSpot tasks for the CSM team, and posts a risk digest to #cs-alerts in Slack. It logs what it did. Next week, it checks whether the accounts that got outreach recovered — and gets smarter.
 
 That entire process — from pulling data to Slack alert — runs in under 5 minutes, automatically, with a full tamper-evident audit trail.
 
@@ -86,7 +86,7 @@ EXECUTION AGENT
 
 MEMORY AGENT
   └─ Extracts patterns from this run and updates the memory store
-  └─ This is what makes SMBFlow improve over time
+  └─ This is what makes Isolate improve over time
 ```
 
 If confidence drops below your threshold at any step, the workflow pauses and sends the context to your human review queue — with a pre-written brief and recommended action ready.
@@ -168,7 +168,7 @@ New client = new JSON config file. New industry = new DAG + prompt folder. Zero 
 ## 4. Project Structure
 
 ```
-SMBFlow/
+Isolate/
 │
 ├── main.py                          ← ROOT ENTRY POINT — start here
 ├── requirements.txt
@@ -230,7 +230,7 @@ SMBFlow/
 
 ### The CONSTANT vs MODIFY Principle
 
-This distinction is the key to SMBFlow's multi-tenant model:
+This distinction is the key to Isolate's multi-tenant model:
 
 **CONSTANT** — the engine, agents, connectors, API, admin panel. Identical for every client. You never touch these for business customisation.
 
@@ -307,7 +307,7 @@ This will launch the backend API and the Vite frontend in separate windows.
 **Test Logins:**
 
 - *SMB Owner (Business User):* `demo@tenant.com` / `demo123`
-- *SMBFlow Admin (Super Admin):* `admin@smbflow.com` / `admin123`
+- *Isolate Admin (Super Admin):* `admin@isolate.com` / `admin123`
 
 ### Step 4 — Shutdown
 
@@ -323,7 +323,7 @@ This will gracefully stop the local backend/frontend processes and run `docker-c
 
 ## 7. Configuration Guide
 
-SMBFlow is configured entirely through two JSON files per client. No Python code changes.
+Isolate is configured entirely through two JSON files per client. No Python code changes.
 
 ### 7.1 Client Config (`config/templates/saas.json`)
 
@@ -466,7 +466,7 @@ Available placeholders in every prompt:
 
 ### The Manual Signal
 
-SMBFlow does not start automatically. Work begins when you explicitly trigger it. This is intentional — you control when it runs.
+Isolate does not start automatically. Work begins when you explicitly trigger it. This is intentional — you control when it runs.
 
 ```bash
 # Basic trigger — uses default config
@@ -549,7 +549,7 @@ python main.py dashboard
 ### What You See
 
 ```
- SMBFlow  ● LIVE    2026-03-24 08:14:22    Session Cost: $0.0043
+ Isolate  ● LIVE    2026-03-24 08:14:22    Session Cost: $0.0043
 ┌──────────────────────────────────────────────────────────────────┐
 │ Active Workflows                                                  │
 │ Run ID   │ Workflow                │ Status  │ Node       │ Cost  │
@@ -612,7 +612,7 @@ Or use the **Escalation Queue** page in the React dashboard — it shows the ful
 
 ## 10. Multi-LLM Setup
 
-SMBFlow uses [LiteLLM](https://docs.litellm.ai) as its LLM abstraction layer. This means you can use any provider with the same interface.
+Isolate uses [LiteLLM](https://docs.litellm.ai) as its LLM abstraction layer. This means you can use any provider with the same interface.
 
 ### Model Tiers
 
@@ -669,7 +669,7 @@ For Ollama, also set `OPENAI_API_BASE=http://localhost:11434/v1` in your `.env`.
 
 ### Fallback Chains
 
-If a model fails (rate limit, timeout, API error), SMBFlow automatically tries the next model in the fallback chain. Configure in `llm_config.json`:
+If a model fails (rate limit, timeout, API error), Isolate automatically tries the next model in the fallback chain. Configure in `llm_config.json`:
 
 ```json
 "fallback_chain": {
@@ -745,7 +745,7 @@ All values are per million tokens in USD.
 
 ## 12. EPI Evidence & Audit Trail
 
-SMBFlow uses [EPI Recorder](https://github.com/mohdibrahimaiml/epi-recorder) (v2.8.6+) to create a tamper-evident `.epi` artifact for every workflow run. This gives you an immutable, cryptographically signed audit trail of every decision made.
+Isolate uses [EPI Recorder](https://github.com/mohdibrahimaiml/epi-recorder) (v2.8.6+) to create a tamper-evident `.epi` artifact for every workflow run. This gives you an immutable, cryptographically signed audit trail of every decision made.
 
 ### What Each `.epi` File Contains
 
@@ -1274,4 +1274,4 @@ curl -X POST localhost:8000/api/v1/workflows/{run_id}/resume
 
 ---
 
-*Built by FracsNet · SMBFlow Intern Build Program*
+*Built by FracsNet · Isolate Intern Build Program*

@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
-# ── SQLite ↔ PostgreSQL JSONB shim ───────────────────────────────────────────
+# SQLite ↔ PostgreSQL JSONB shim
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import JSON
@@ -40,7 +40,7 @@ from sqlalchemy.types import JSON
 def _jsonb_sqlite(type_, compiler, **kw):
     return compiler.visit_JSON(JSON(), **kw)
 
-# ── Project imports (models + crud only — no FastAPI app) ─────────────────────
+# Project imports (models + crud only — no FastAPI app)
 from db.models.core import (
     Base, Organization, OrganizationUser,
     WorkflowCatalog, BillingPlan, PlanWorkflowEntitlement,
@@ -54,9 +54,7 @@ from api.crud import (
     record_usage,
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Fixtures
-# ─────────────────────────────────────────────────────────────────────────────
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -80,7 +78,7 @@ async def db():
     await engine.dispose()
 
 
-# ── DB helpers ────────────────────────────────────────────────────────────────
+# DB helpers
 
 async def _make_org(db, name: str, industry: str) -> Organization:
     org = Organization(name=name, industry=industry, active=True)
@@ -147,9 +145,7 @@ async def _assign(db, org: Organization, wf: WorkflowCatalog,
     return a
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # A. Healthcare org sees Healthcare + Global, NOT Finance
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_A_healthcare_org_sees_healthcare_and_global_not_finance(db):
@@ -170,9 +166,7 @@ async def test_A_healthcare_org_sees_healthcare_and_global_not_finance(db):
     assert wf_fin.key not in keys, "Finance workflow must NOT be applicable for healthcare org"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # B. Finance org sees Finance + Global, NOT Healthcare
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_B_finance_org_sees_finance_and_global_not_healthcare(db):
@@ -193,9 +187,7 @@ async def test_B_finance_org_sees_finance_and_global_not_healthcare(db):
     assert wf_hc.key  not in keys, "Healthcare workflow must NOT appear for finance org"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # C. Real Estate org sees Real Estate + Global only
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_C_real_estate_org_sees_only_its_industry_and_global(db):
@@ -218,9 +210,7 @@ async def test_C_real_estate_org_sees_only_its_industry_and_global(db):
     assert wf_fin.key    not in keys
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # D. Plan entitlement check: applicable but not entitled → denied
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_D_plan_entitlement_blocks_unapproved_workflow(db):
@@ -238,9 +228,7 @@ async def test_D_plan_entitlement_blocks_unapproved_workflow(db):
     assert "plan" in result["reason"].lower(), f"Expected plan denial, got: {result['reason']}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # E. Admin assignment check: entitled but not assigned → denied
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_E_assignment_required_even_when_entitled(db):
@@ -258,9 +246,7 @@ async def test_E_assignment_required_even_when_entitled(db):
     assert "assigned" in result["reason"].lower(), f"Expected assignment denial, got: {result['reason']}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # F. Trigger security: industry check blocks cross-industry even if assigned+entitled
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_F_industry_check_blocks_cross_industry_even_when_entitled_and_assigned(db):
@@ -284,9 +270,7 @@ async def test_F_industry_check_blocks_cross_industry_even_when_entitled_and_ass
         f"Expected industry-related denial reason, got: {result['reason']}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # G. Global workflow: accessible to multiple industries
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_G_global_workflow_applicable_to_multiple_industries(db):
@@ -340,9 +324,7 @@ async def test_G_global_workflow_auto_assigned_without_manual_assignment(db):
     assert result["assignment_id"] == "global_assigned"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # H. Billing: org usage only includes applicable workflows
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_H_billing_summary_excludes_cross_industry_usage(db):
@@ -377,9 +359,7 @@ async def test_H_billing_summary_excludes_cross_industry_usage(db):
     assert abs(total - 1.30) < 0.01, f"Total should be ~1.30 (HC+Global), got {total}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # I. Multi-tenant isolation
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_I_billing_tenant_isolation(db):
@@ -431,9 +411,7 @@ async def test_I_workflow_access_isolation_between_tenants(db):
     assert result_b["allowed"],     "Org B must have access"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # J. Existing checks preserved
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_J_inactive_org_blocked(db):
@@ -484,9 +462,7 @@ async def test_J_happy_path_all_checks_pass(db):
     assert result.get("industry") == "healthcare"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Industry check ordering: fires BEFORE plan and assignment checks
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_industry_check_fires_before_plan_check(db):
@@ -513,9 +489,7 @@ async def test_industry_check_fires_before_plan_check(db):
         f"Industry check should fire before plan check, got: {result['reason']}"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Billing summary response shape
-# ─────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.anyio
 async def test_billing_summary_response_shape(db):

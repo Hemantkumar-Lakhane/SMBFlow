@@ -91,7 +91,7 @@ def main():
     
     anomalies = sum(1 for t in transactions if t["_is_anomaly"])
     total_amount = sum(t["amount"] for t in transactions)
-    print(f"✓ {len(transactions)} expense transactions → db/seed/data/finance_expenses.json")
+    print(f" {len(transactions)} expense transactions → db/seed/data/finance_expenses.json")
     print(f"  Anomalies: {anomalies}  Total amount: ${total_amount:,.2f}")
  
  

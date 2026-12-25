@@ -89,9 +89,9 @@ def main():
     
     high = sum(1 for p in patients if p["_risk_label"] == "high_risk")
     mod = sum(1 for p in patients if p["_risk_label"] == "moderate_risk")
-    print(f"✓ {len(patients)} patients → db/seed/data/healthcare_patients.json")
+    print(f" {len(patients)} patients → db/seed/data/healthcare_patients.json")
     print(f"  High risk: {high}  Moderate: {mod}  Stable: {len(patients)-high-mod}")
-    print(f"✓ {len(appointments)} appointments → db/seed/data/healthcare_appointments.json")
+    print(f" {len(appointments)} appointments → db/seed/data/healthcare_appointments.json")
  
  
 if __name__ == "__main__":

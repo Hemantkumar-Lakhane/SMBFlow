@@ -8,7 +8,7 @@ for prompt improvements. NEVER applies changes without explicit admin approval.
 
 Usage:
     service = AutoEvalService(llm_router=llm, rag_engine=rag)
-    suggestions = await service.analyze_and_suggest(tenant_id, "saas_churn_prevention")
+    suggestions = await service.analyze_and_suggest(tenant_id, "email_summarizer")
     # Admin reviews in /api/v1/admin/auto-eval/suggestions
     service.apply_suggestion(suggestion_id, admin_email)   # Admin-gated
 
@@ -62,9 +62,7 @@ class AutoEvalService:
         """Return the path for a specific suggestion file."""
         return self._tenant_suggestions_dir(tenant_id) / f"{suggestion_id}.json"
 
-    # ─────────────────────────────────────────────────────────────────────
     # Analysis
-    # ─────────────────────────────────────────────────────────────────────
 
     async def analyze_and_suggest(
         self,
@@ -82,7 +80,7 @@ class AutoEvalService:
             log.warning("AutoEval: RAG and LLM router are required")
             return []
 
-        # ── Retrieve human correction lessons ─────────────────────────────
+        # Retrieve human correction lessons
         corrections = await self._rag.retrieve_similar_situations(
             tenant_id=tenant_id,
             query=f"workflow human correction agent recommendation override {workflow_name}",
@@ -96,14 +94,14 @@ class AutoEvalService:
 
         log.info("AutoEval: analyzing corrections", count=len(corrections), workflow=workflow_name)
 
-        # ── Build correction summary ───────────────────────────────────────
+        # Build correction summary
         correction_text = "\n\n".join(
             f"--- Correction #{i+1} (similarity: {c.get('similarity', 0):.0%}) ---\n"
             f"{c.get('content_text', '')[:500]}"
             for i, c in enumerate(corrections[:10])
         )
 
-        # ── Discover prompt files for this workflow ────────────────────────
+        # Discover prompt files for this workflow
         prompts_dir = Path("workflows/prompts")
         workflow_prefix = workflow_name.split("_")[0]
         prompt_files = list(prompts_dir.rglob(f"*{workflow_prefix}*/*.txt"))
@@ -115,7 +113,7 @@ class AutoEvalService:
             for p in prompt_files[:12]
         )
 
-        # ── Build current prompt snippets for context ──────────────────────
+        # Build current prompt snippets for context
         prompt_snippets = ""
         for p in prompt_files[:4]:
             content = p.read_text(encoding="utf-8")
@@ -130,7 +128,7 @@ class AutoEvalService:
                 rel = str(p.relative_to(prompts_dir))
                 prompt_snippets += f"\n### {rel} (escalation section):\n{section}\n"
 
-        # ── LLM analysis ──────────────────────────────────────────────────
+        # LLM analysis
         from core.llm_router import LLMMessage
 
         system = (
@@ -190,7 +188,7 @@ class AutoEvalService:
             log.error("AutoEval LLM call failed", error=str(e))
             return []
 
-        # ── Parse response ─────────────────────────────────────────────────
+        # Parse response
         try:
             match = re.search(r'\{.*\}', text, re.DOTALL)
             if not match:
@@ -209,7 +207,7 @@ class AutoEvalService:
             log.info("AutoEval: no suggestions generated", summary=pattern_summary[:100])
             return []
 
-        # ── Validate and store suggestions ─────────────────────────────────
+        # Validate and store suggestions
         stored: list[dict] = []
         for s in raw_suggestions:
             prompt_file = s.get("prompt_file", "")
@@ -252,9 +250,7 @@ class AutoEvalService:
         )
         return stored
 
-    # ─────────────────────────────────────────────────────────────────────
     # Retrieval
-    # ─────────────────────────────────────────────────────────────────────
 
     def get_suggestions(
         self,
@@ -306,9 +302,7 @@ class AutoEvalService:
             if json.loads(f.read_text()).get("status") == "pending"
         )
 
-    # ─────────────────────────────────────────────────────────────────────
     # Admin-gated actions
-    # ─────────────────────────────────────────────────────────────────────
 
     def _find_suggestion_file(self, suggestion_id: str) -> Optional[Path]:
         """Find a suggestion file by ID across all tenant directories."""

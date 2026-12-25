@@ -17,7 +17,7 @@ import RunWorkflowModal from '../../components/workflow/RunWorkflowModal'
 import ToolLogo from '../../components/common/ToolLogo'
 import WorkflowStepTimeline from '../../components/workflow/WorkflowStepTimeline'
 
-// ── App Ecosystem Registry ───────────────────────────────────────────────────
+// App Ecosystem Registry
 const TECH_STACK_APPS = [
   { id: 'openai', name: 'OpenAI' },
   { id: 'claude', name: 'Claude' },
@@ -31,7 +31,7 @@ const TECH_STACK_APPS = [
   { id: 'postgres', name: 'PostgreSQL' },
 ]
 
-// ── Curated Template Catalog ──────────────────────────────────────────────────
+// Curated Template Catalog
 const CURATED_TEMPLATES = [
   {
     id: 'daily_sales_report',
@@ -256,7 +256,7 @@ const CURATED_TEMPLATES = [
   },
 ]
 
-// ── Interactive Template Execution & Pipeline Scheduling Modal ──────────────
+// Interactive Template Execution & Pipeline Scheduling Modal
 function TemplatePreviewModal({ template, onClose, onRun, onRequestAccess, isRequested, requesting }) {
   const [selectedNodeIdx, setSelectedNodeIdx] = useState(0)
   const [activeModalTab, setActiveModalTab] = useState('pipeline') // 'pipeline' | 'schedule'
@@ -542,7 +542,7 @@ function TemplatePreviewModal({ template, onClose, onRun, onRequestAccess, isReq
   )
 }
 
-// ── Main WorkflowLibrary Component ────────────────────────────────────────────
+// Main WorkflowLibrary Component
 export default function WorkflowLibrary() {
   const navigate = useNavigate()
   const { api, isAdmin } = useAuth()
@@ -557,7 +557,7 @@ export default function WorkflowLibrary() {
   const [requestingId, setRequestingId] = useState(null)
   const [requestToast, setRequestToast] = useState('')
 
-  // ── Catalog fetch: load admin-saved custom workflows ────────────────────────
+  // Catalog fetch: load admin-saved custom workflows
   const [catalogItems, setCatalogItems] = useState([])
   const [assignedMap, setAssignedMap] = useState({})
 

@@ -53,7 +53,6 @@ from db.models.core import (
     WorkflowInstance,
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
 ORG_A = str(uuid.uuid4())
 ORG_B = str(uuid.uuid4())
 
@@ -72,9 +71,7 @@ USER_B = TokenData(
     tenant_id=ORG_B,
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Mock session
-# ─────────────────────────────────────────────────────────────────────────────
 
 class ResearchMockSession:
     def __init__(self):

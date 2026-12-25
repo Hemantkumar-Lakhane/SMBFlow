@@ -27,7 +27,7 @@ function typeColor(t) {
   return EMAIL_TYPE_COLORS[t] || EMAIL_TYPE_COLORS.default
 }
 
-// ── Draft List Item ───────────────────────────────────────────────────────────
+// Draft List Item
 function DraftListItem({ item, isSelected, onClick }) {
   const isPending = item.status === 'pending'
   return (
@@ -75,7 +75,7 @@ function DraftListItem({ item, isSelected, onClick }) {
   )
 }
 
-// ── Draft Editor Panel ────────────────────────────────────────────────────────
+// Draft Editor Panel
 function DraftEditor({ item, api, onDone, onClose, totalPending }) {
   const [subject,    setSubject]    = useState(item?.subject || '')
   const [body,       setBody]       = useState(item?.body    || '')
@@ -330,7 +330,7 @@ function DraftEditor({ item, api, onDone, onClose, totalPending }) {
   )
 }
 
-// ── Main EmailQueuePage ───────────────────────────────────────────────────────
+// Main EmailQueuePage
 export default function EmailQueuePage() {
   const { user, api }  = useAuth()
   const { subscribe }  = useWebSocket()

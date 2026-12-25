@@ -37,7 +37,7 @@ const INDUSTRY_COLORS = {
   utility: 'text-purple-300 bg-purple-900/20 border-purple-800/40',
 }
 
-// ── Add Credential Modal ───────────────────────────────────────────────────────
+// Add Credential Modal
 function AddCredentialModal({ open, onClose, tenantId, api, onDone }) {
   const [toolName, setToolName] = useState('hubspot')
   const [display, setDisplay] = useState('')
@@ -113,7 +113,7 @@ function AddCredentialModal({ open, onClose, tenantId, api, onDone }) {
   )
 }
 
-// ── Add Custom Tool Modal ──────────────────────────────────────────────────────
+// Add Custom Tool Modal
 function AddToolModal({ open, onClose, tenantId, credentials, api, onDone }) {
   const init = { tool_name: '', display_name: '', description: '', base_url: '', http_method: 'GET', auth_type: 'api_key', credential_id: '', response_path: '' }
   const [form, setForm] = useState(init)
@@ -170,7 +170,7 @@ function AddToolModal({ open, onClose, tenantId, credentials, api, onDone }) {
   )
 }
 
-// ── Seed Data Status Banner ───────────────────────────────────────────────────
+// Seed Data Status Banner
 function SeedDataBanner({ api }) {
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -226,7 +226,7 @@ function SeedDataBanner({ api }) {
   )
 }
 
-// ── Built-in Tool Detail Modal ────────────────────────────────────────────────
+// Built-in Tool Detail Modal
 function BuiltinToolModal({ tool, open, onClose }) {
   if (!tool || !open) return null
   const params = tool.parameters || {}
@@ -284,7 +284,7 @@ function BuiltinToolModal({ tool, open, onClose }) {
   )
 }
 
-// ── Main ToolsPage ─────────────────────────────────────────────────────────────
+// Main ToolsPage
 export default function ToolsPage() {
   const { user, api } = useAuth()
   const tenantId = user?.tenant_id

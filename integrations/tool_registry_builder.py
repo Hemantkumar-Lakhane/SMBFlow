@@ -43,7 +43,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
     registry = ToolRegistry()
     integrations = tenant_config.get("integrations", {})
 
-    # ── HubSpot ──────────────────────────────────────────────────────────
+    # HubSpot
     if integrations.get("hubspot", {}).get("enabled") and "hubspot" in credentials:
         hs = HubSpotConnector(
             credentials=credentials["hubspot"],
@@ -52,7 +52,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
         _register_hubspot_tools(registry, hs)
         log.info("HubSpot tools registered")
 
-    # ── Gmail ─────────────────────────────────────────────────────────────
+    # Gmail
     if (integrations.get("gmail", {}).get("enabled") or "gmail" in credentials) and "gmail" in credentials:
         gm_config = credentials["gmail"] if isinstance(credentials["gmail"], dict) else integrations.get("gmail", {})
         gm = GmailConnector(
@@ -62,7 +62,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
         _register_gmail_tools(registry, gm)
         log.info("Gmail tools registered")
 
-    # ── Google Workspace (Calendar / Drive) ───────────────────────────────
+    # Google Workspace (Calendar / Drive)
     gw_creds = credentials.get("google_workspace") or credentials.get("gmail")
     if (integrations.get("google_workspace", {}).get("enabled") or integrations.get("gmail", {}).get("enabled")) and gw_creds:
         gw = GoogleWorkspaceConnector(
@@ -72,7 +72,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
         _register_google_workspace_tools(registry, gw)
         log.info("Google Workspace tools registered")
 
-    # ── Slack ─────────────────────────────────────────────────────────────
+    # Slack
     if integrations.get("slack", {}).get("enabled") and "slack" in credentials:
         sl = SlackConnector(
             credentials=credentials["slack"],
@@ -81,7 +81,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
         _register_slack_tools(registry, sl)
         log.info("Slack tools registered")
 
-    # ── Stripe ────────────────────────────────────────────────────────────
+    # Stripe
     if integrations.get("stripe", {}).get("enabled") and "stripe" in credentials:
         st = StripeConnector(
             credentials=credentials["stripe"],
@@ -90,7 +90,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
         _register_stripe_tools(registry, st)
         log.info("Stripe tools registered")
 
-    # ── Product DB (Generic REST) ─────────────────────────────────────────
+    # Product DB (Generic REST)
     # Credentials are optional — local dev uses empty credentials with localhost
     if integrations.get("product_db", {}).get("enabled"):
         pdb_creds = credentials.get("product_db", {})  # Empty dict OK for local dev
@@ -99,10 +99,10 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
         _register_generic_tools(registry, grest, "product_api")
         log.info("Product API tools registered (generic REST)")
 
-    # ── Always-available utility tools ───────────────────────────────────
+    # Always-available utility tools
     _register_utility_tools(registry)
 
-    # ── Always register local dev tools ──────────────────────────────────
+    # Always register local dev tools
     # These read from seed data files — zero credentials needed.
     # They provide fallback data for any tool names the agents reference.
     _register_local_dev_tools(registry)
@@ -110,9 +110,7 @@ def build_registry(tenant_config: dict, credentials: dict) -> ToolRegistry:
     return registry
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tool registration helpers
-# ─────────────────────────────────────────────────────────────────────────────
 
 def _register_hubspot_tools(registry: ToolRegistry, hs: HubSpotConnector) -> None:
 
@@ -571,9 +569,7 @@ def _register_local_dev_tools(registry: ToolRegistry) -> None:
                  tools=list(LOCAL_TOOL_FUNCTIONS.keys()))
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Tool RAG indexer — call once per workflow run from the orchestrator
-# ─────────────────────────────────────────────────────────────────────────────
 
 async def index_tools_in_rag(
     registry: ToolRegistry,

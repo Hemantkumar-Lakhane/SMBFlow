@@ -46,9 +46,7 @@ class AgentStatus(str, Enum):
     SKIPPED   = "skipped"
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # SQLAlchemy ORM Models
-# ─────────────────────────────────────────────────────────────────────────────
 
 class Base(DeclarativeBase):
     pass
@@ -388,9 +386,7 @@ class ProcessedEmailEvent(Base):
     processed_at    = Column(DateTime, default=datetime.utcnow)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # State Manager
-# ─────────────────────────────────────────────────────────────────────────────
 
 class StateManager:
     """
@@ -403,7 +399,7 @@ class StateManager:
         self._admin_stop_flags: set[str] = set()  # instance_ids flagged for stop
         self._admin_pause_flags: set[str] = set() # instance_ids flagged for pause
 
-    # ── Workflow Instance CRUD ─────────────────────────────────────────────
+    # Workflow Instance CRUD
 
     async def create_instance(
         self,
@@ -604,7 +600,7 @@ class StateManager:
         row = result.fetchone()
         return row[0] if row else 1
 
-    # ── Agent Run CRUD ─────────────────────────────────────────────────────
+    # Agent Run CRUD
 
     async def create_agent_run(
         self, instance_id: str, agent_type: str, node_id: str, input_data: dict
@@ -653,7 +649,7 @@ class StateManager:
         )
         await self._db.commit()
 
-    # ── Escalation CRUD ────────────────────────────────────────────────────
+    # Escalation CRUD
 
     async def create_escalation(
         self,
@@ -706,7 +702,7 @@ class StateManager:
         result = await self._db.execute(q)
         return list(result.scalars().all())
 
-    # ── Approval Items (HITL Action Center) ──────────────────────────────────
+    # Approval Items (HITL Action Center)
 
     async def create_approval_item(
         self,
@@ -775,7 +771,7 @@ class StateManager:
         log.info("ApprovalItem decided", approval_id=str(item.id), status=decision_status, decided_by=decided_by)
         return item
 
-    # ── Processed Email Events (Idempotency & Batching) ──────────────────────
+    # Processed Email Events (Idempotency & Batching)
 
     async def get_processed_email_ids(self, source: str = "synthetic_email") -> set[str]:
         q = select(ProcessedEmailEvent.message_id).where(ProcessedEmailEvent.source == source)
@@ -859,7 +855,7 @@ class StateManager:
         ctx = {k: v for k, v in raw.items() if k != "_suspension"}
         return ctx, suspension
  
-    # ── Escalation multi-step approval ───────────────────────────────────────
+    # Escalation multi-step approval
  
     async def add_escalation_signature(
         self,
@@ -914,7 +910,7 @@ class StateManager:
         )
         return result.scalar_one()
  
-    # ── A2A requests ─────────────────────────────────────────────────────────
+    # A2A requests
  
     async def create_a2a_request(
         self,
@@ -963,7 +959,7 @@ class StateManager:
             q = q.where(A2ARequest.tenant_id == tenant_id)
         result = await self._db.execute(q)
         return list(result.scalars().all())
-    # ── Admin Controls ─────────────────────────────────────────────────────
+    # Admin Controls
 
     def signal_stop(self, instance_id: str) -> None:
         """Admin: request graceful stop of a running workflow."""
@@ -988,7 +984,7 @@ class StateManager:
         """Check if admin has requested pause for this instance."""
         return instance_id in self._admin_pause_flags
 
-    # ── Pattern Memory ─────────────────────────────────────────────────────
+    # Pattern Memory
 
     async def get_patterns(self, tenant_id: str, pattern_key: str) -> list[PatternMemory]:
         result = await self._db.execute(

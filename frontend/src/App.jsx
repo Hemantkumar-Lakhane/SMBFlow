@@ -14,7 +14,7 @@ import ResetPasswordPage  from './pages/ResetPasswordPage'
 import AccessDenied       from './components/shell/AccessDenied'
 import { Spinner }        from './components/ui'
 
-// ── Platform Admin pages (Dynamic Route Code Splitting) ───────────────────────
+// Platform Admin pages (Dynamic Route Code Splitting)
 const AdminPlatformOverview    = React.lazy(() => import('./pages/admin/AdminPlatformOverview'))
 const AdminAssistant           = React.lazy(() => import('./pages/admin/AdminAssistant'))
 // CUSTOMERS
@@ -42,7 +42,7 @@ const AdminExceptions          = React.lazy(() => import('./pages/admin/AdminExc
 // SYSTEM
 const AdminPlatformSettings    = React.lazy(() => import('./pages/admin/AdminPlatformSettings'))
 
-// ── SMB Owner pages (Dynamic Route Code Splitting) ────────────────────────────
+// SMB Owner pages (Dynamic Route Code Splitting)
 const ConnectionsPage     = React.lazy(() => import('./pages/setup/ConnectionsPage'))
 const CasesPage           = React.lazy(() => import('./pages/medical/CasesPage'))
 const UniversalWorkflowRunner = React.lazy(() => import('./pages/client/UniversalWorkflowRunner'))
@@ -59,7 +59,7 @@ const GeneralSettings     = React.lazy(() => import('./pages/client/GeneralSetti
 const BudgetPage          = React.lazy(() => import('./pages/client/BudgetPage'))
 const EvidencePage        = React.lazy(() => import('./pages/client/EvidencePage'))
 
-// ── Admin-accessible technical tools (kept for operational use) ───────────────
+// Admin-accessible technical tools (kept for operational use)
 const WorkflowBuilder = React.lazy(() => import('./pages/client/WorkflowBuilder'))
 const ModelSettings   = React.lazy(() => import('./pages/client/ModelSettings'))
 const ToolsPage       = React.lazy(() => import('./pages/client/ToolsPage'))

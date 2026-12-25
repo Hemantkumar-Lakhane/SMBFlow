@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from api.main import app
 from api.auth import create_access_token, get_current_user, TokenData
-from db.models.core import Base
+from db.models.core import Base, Organization
 import core.database as db_mod
 
 TEST_USER_ID = str(uuid.uuid4())
@@ -40,14 +40,23 @@ app.dependency_overrides[get_current_user] = lambda: MOCK_USER
 
 
 def setup_module(module):
-    """Ensure all required DB tables exist for integration tests."""
+    """Ensure all required DB tables and test organization exist for integration tests."""
     async def _init():
         async with db_mod.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        async with db_mod.AsyncSessionLocal() as session:
+            existing = await session.get(Organization, uuid.UUID(TEST_ORG_ID))
+            if not existing:
+                session.add(Organization(
+                    id=uuid.UUID(TEST_ORG_ID),
+                    name="MI Modes Test Org",
+                    industry="saas",
+                    active=True,
+                ))
+                await session.commit()
     try:
         asyncio.run(_init())
-    except Exception as e:
-        # If an event loop is already running, run on current loop
+    except Exception:
         loop = asyncio.get_event_loop()
         if loop.is_running():
             loop.create_task(_init())
@@ -55,7 +64,11 @@ def setup_module(module):
             loop.run_until_complete(_init())
 
 
-# ── Mode A: Pasted Transcript ────────────────────────────────────────────────
+def teardown_module(module):
+    app.dependency_overrides.pop(get_current_user, None)
+
+
+# Mode A: Pasted Transcript
 
 def test_paste_transcript_mode_end_to_end():
     """Verify pasted transcript mode executes cleanly across nodes without audio files."""
@@ -165,7 +178,7 @@ def test_paste_transcript_empty_rejected():
     assert "Transcript text is required" in resp.json()["detail"]
 
 
-# ── Mode B: Audio Upload ─────────────────────────────────────────────────────
+# Mode B: Audio Upload
 
 def test_audio_upload_invalid_extension():
     """Verify uploading non-audio file extensions returns 400."""
@@ -275,7 +288,7 @@ def test_audio_upload_missing_recording_rejected():
     assert "Audio recording details are required" in resp.json()["detail"]
 
 
-# ── Mode C: Google Meet ──────────────────────────────────────────────────────
+# Mode C: Google Meet
 
 def test_google_meet_status_endpoint():
     """Verify the Google Meet status endpoint returns connection metadata."""

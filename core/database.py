@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 log = structlog.get_logger()
 
@@ -43,16 +44,24 @@ else:
     # (no prepared statements — pooler doesn't support them)
     _connect_args["statement_cache_size"] = 0
 
-engine = create_async_engine(
-    DATABASE_URL,
-    echo=False,
-    pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
-    max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
-    pool_timeout=15,
-    pool_pre_ping=True,
-    pool_recycle=1800,
-    connect_args=_connect_args,
-)
+import sys
+_is_pytest = ("pytest" in sys.modules) or bool(os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING") == "1")
+_engine_kwargs = {
+    "echo": False,
+    "connect_args": _connect_args,
+}
+if _is_pytest:
+    _engine_kwargs["poolclass"] = NullPool
+else:
+    _engine_kwargs.update(
+        pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
+        pool_timeout=15,
+        pool_pre_ping=True,
+        pool_recycle=1800,
+    )
+
+engine = create_async_engine(DATABASE_URL, **_engine_kwargs)
 
 AsyncSessionLocal = async_sessionmaker(
     engine,

@@ -100,9 +100,7 @@ class WorkflowSystemLogger:
         self._events: list[dict] = []
         self._cost_breakdown: dict[str, float] = {}  # source → cost
 
-    # ─────────────────────────────────────────────────────────────────────
     # Agent logging
-    # ─────────────────────────────────────────────────────────────────────
 
     def log_agent(self, agent_log: AgentLog) -> None:
         self._agent_logs.append(agent_log)
@@ -125,9 +123,7 @@ class WorkflowSystemLogger:
         """Track unattributed cost sources (HyDE, map-reduce, etc.)."""
         self._cost_breakdown[source] = self._cost_breakdown.get(source, 0.0) + cost_usd
 
-    # ─────────────────────────────────────────────────────────────────────
     # Feature flags
-    # ─────────────────────────────────────────────────────────────────────
 
     def mark_rag_injection(self, similarities_found: int) -> None:
         self._feature_log.rag_injection = True
@@ -195,9 +191,7 @@ class WorkflowSystemLogger:
             "action": "forced_escalation"
         })
 
-    # ─────────────────────────────────────────────────────────────────────
     # Summary generation
-    # ─────────────────────────────────────────────────────────────────────
 
     def generate_summary(self) -> dict:
         """Generate the full system log summary for EPI artifact."""
@@ -289,28 +283,28 @@ class WorkflowSystemLogger:
         for a in worked:
             feats = ", ".join(a.features_used) if a.features_used else "standard"
             lines.append(
-                f"✓ {a.node_id} ({a.agent_type}) → {a.model_used.split('/')[-1] if a.model_used else '?'} "
+                f" {a.node_id} ({a.agent_type}) → {a.model_used.split('/')[-1] if a.model_used else '?'} "
                 f"[{feats}] | ${a.cost_usd:.5f}"
             )
         if self._feature_log.provider_cache_savings_usd > 0:
-            lines.append(f"✓ Provider prompt cache saved ${self._feature_log.provider_cache_savings_usd:.5f}")
+            lines.append(f" Provider prompt cache saved ${self._feature_log.provider_cache_savings_usd:.5f}")
         if self._feature_log.consensus_gate_passed:
-            lines.append("✓ Consensus gate: high confidence → skipped double-Sonnet call (saved ~$0.32)")
+            lines.append(" Consensus gate: high confidence → skipped double-Sonnet call (saved ~$0.32)")
         if self._feature_log.map_reduce_triggered:
-            lines.append(f"✓ Map-Reduce: compressed research into {self._feature_log.map_reduce_chunks} chunks")
+            lines.append(f" Map-Reduce: compressed research into {self._feature_log.map_reduce_chunks} chunks")
         return lines
 
     def _generate_what_failed(self, failed: list[AgentLog]) -> list[str]:
         lines = []
         for a in failed:
             lines.append(
-                f"✗ {a.node_id} ({a.agent_type}) → {a.error or 'unknown error'} "
+                f" {a.node_id} ({a.agent_type}) → {a.error or 'unknown error'} "
                 f"[reflexion_attempts={a.reflexion_attempts}]"
             )
         if self._feature_log.budget_circuit_breaker_fired:
-            lines.append("✗ Budget circuit breaker fired → run forced to escalate")
+            lines.append(" Budget circuit breaker fired → run forced to escalate")
         if self._feature_log.config_validation_errors > 0:
-            lines.append(f"✗ Config had {self._feature_log.config_validation_errors} validation errors before run")
+            lines.append(f" Config had {self._feature_log.config_validation_errors} validation errors before run")
         return lines
 
     def _log_event(self, event_type: str, data: dict) -> None:

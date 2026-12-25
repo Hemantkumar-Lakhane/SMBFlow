@@ -12,7 +12,7 @@ import { Modal, Button, Input, Select, EmptyState } from '../../components/ui'
 
 import ToolLogo from '../../components/common/ToolLogo'
 
-// ── helpers ───────────────────────────────────────────────────────────────────
+// helpers
 const CATEGORY_STYLES = {
   productivity: {
     badge: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20',
@@ -76,7 +76,7 @@ const INDUSTRY_LABELS = {
   general:     'General',
 }
 
-// ── Scope badge ───────────────────────────────────────────────────────────────
+// Scope badge
 function ScopeBadge({ scope, industry }) {
   if (scope === 'GLOBAL') {
     return (
@@ -92,7 +92,7 @@ function ScopeBadge({ scope, industry }) {
   )
 }
 
-// ── Edit / Create modal ───────────────────────────────────────────────────────
+// Edit / Create modal
 function WorkflowModal({ open, onClose, api, existing, onDone }) {
   const isEdit = !!existing
   const [form, setForm] = useState({
@@ -238,7 +238,7 @@ function WorkflowModal({ open, onClose, api, existing, onDone }) {
   )
 }
 
-// ── Admin Workflow Testing Center Modal ───────────────────────────────────────
+// Admin Workflow Testing Center Modal
 function WorkflowTestCenterModal({ open, onClose, workflow, api }) {
   const [testMode, setTestMode] = useState('unit') // 'unit' | 'integration' | 'real_provider'
   const [safePreview, setSafePreview] = useState(true)
@@ -638,7 +638,7 @@ function WorkflowTestCenterModal({ open, onClose, workflow, api }) {
   )
 }
 
-// ── Permanent Deletion Modal ──────────────────────────────────────────────────
+// Permanent Deletion Modal
 function WorkflowDeleteModal({ open, onClose, workflow, api, onDone }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -704,7 +704,7 @@ function WorkflowDeleteModal({ open, onClose, workflow, api, onDone }) {
   )
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
+// Main component
 export default function AdminWorkflowCatalog() {
   const { api } = useAuth()
   const navigate = useNavigate()

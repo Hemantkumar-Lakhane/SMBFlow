@@ -104,7 +104,7 @@ async def test_end_to_end_notification_lifecycle():
             full_name="Platform Admin",
         )
 
-        # ── Step 1: User submits workflow access request ─────────────────────
+        # Step 1: User submits workflow access request
         req_body = WorkflowAccessRequest(
             workflow_key="patient_clinic_booking_reminder",
             reason="Need this for clinical patient scheduling triage.",
@@ -118,7 +118,7 @@ async def test_end_to_end_notification_lifecycle():
         assert req_res.workflow_key == "patient_clinic_booking_reminder"
         req_id = req_res.request_id
 
-        # ── Step 2: Admin retrieves notification list ────────────────────────
+        # Step 2: Admin retrieves notification list
         admin_notifs = await list_notifications(
             scope="personal",
             current_user=admin_token,
@@ -132,7 +132,7 @@ async def test_end_to_end_notification_lifecycle():
         assert target_notif.actionable is True
         assert "user@acmehealth.com" in target_notif.message
 
-        # ── Step 3: Admin 1-Click Approve ────────────────────────────────────
+        # Step 3: Admin 1-Click Approve
         approve_data = await approve_access_request(
             approval_id=str(req_id),
             current_user=admin_token,
@@ -141,7 +141,7 @@ async def test_end_to_end_notification_lifecycle():
         assert approve_data["status"] == "approved"
         assert approve_data["assignment_id"] is not None
 
-        # ── Step 4: User fetches notifications and sees assignment ───────────
+        # Step 4: User fetches notifications and sees assignment
         user_notifs = await list_notifications(
             scope="personal",
             current_user=user_token,
@@ -151,16 +151,18 @@ async def test_end_to_end_notification_lifecycle():
         assert assigned_notif is not None
         assert "Patient Clinic Booking Reminder" in assigned_notif.message
 
-        # ── Step 5: Mark notification as read ────────────────────────────────
+        # Step 5: Mark notification as read
         read_data = await mark_notification_read(
             notification_id=str(req_id),
             current_user=user_token,
+            db=session,
         )
         assert read_data["read"] is True
 
-        # ── Step 6: Mark all notifications as read ───────────────────────────
+        # Step 6: Mark all notifications as read
         read_all_data = await mark_all_notifications_read(
             current_user=user_token,
+            db=session,
         )
         assert read_all_data["read_all"] is True
 

@@ -52,7 +52,7 @@ log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/connections", tags=["Tool Connections"])
 
 AVAILABLE_CONNECTORS = [
-    # ── Google Workspace ──────────────────────────────────────────────────────
+    # Google Workspace
     {
         "tool_name": "google_workspace",
         "display_name": "Google Workspace (All Apps)",
@@ -389,7 +389,7 @@ AVAILABLE_CONNECTORS = [
         ],
     },
 
-    # ── AI & Models (API Keys) ────────────────────────────────────────────────
+    # AI & Models (API Keys)
     {
         "tool_name": "gemini",
         "display_name": "Gemini API",
@@ -463,7 +463,7 @@ AVAILABLE_CONNECTORS = [
         ],
     },
 
-    # ── Messaging & Collaboration ─────────────────────────────────────────────
+    # Messaging & Collaboration
     {
         "tool_name": "slack",
         "display_name": "Slack",
@@ -503,7 +503,7 @@ AVAILABLE_CONNECTORS = [
         ],
     },
 
-    # ── CRM, Billing & Operations ─────────────────────────────────────────────
+    # CRM, Billing & Operations
     {
         "tool_name": "hubspot",
         "display_name": "HubSpot CRM",

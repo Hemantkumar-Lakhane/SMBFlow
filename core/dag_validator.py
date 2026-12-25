@@ -117,7 +117,7 @@ def validate_dag(
     edges: list[dict] = dag.get("edges", [])
     meta: dict = dag.get("_meta", {})
 
-    # ── 1. _meta validation ───────────────────────────────────────────────
+    # 1. _meta validation
     if not meta:
         result.add_warning("Missing _meta section — display name and industry will be unknown")
     else:
@@ -126,7 +126,7 @@ def validate_dag(
         if not meta.get("industry"):
             result.add_warning("_meta.industry is empty")
 
-    # ── 2. Node validation ────────────────────────────────────────────────
+    # 2. Node validation
     if not nodes:
         result.add_error("DAG has no nodes — workflow will do nothing")
         return result  # No point continuing
@@ -183,7 +183,7 @@ def validate_dag(
         if timeout > 600:
             result.add_warning(f"Node '{node_id}': timeout_seconds={timeout} is very high (>10min)")
 
-    # ── 3. depends_on references ──────────────────────────────────────────
+    # 3. depends_on references
     for node in nodes:
         node_id = node.get("id", "?")
         for dep in node.get("depends_on", []):
@@ -192,7 +192,7 @@ def validate_dag(
                     f"Node '{node_id}': depends_on '{dep}' which doesn't exist in this DAG"
                 )
 
-    # ── 4. Edge validation ────────────────────────────────────────────────
+    # 4. Edge validation
     for i, edge in enumerate(edges):
         frm = edge.get("from")
         to = edge.get("to")
@@ -206,10 +206,10 @@ def validate_dag(
         elif to not in node_ids:
             result.add_error(f"Edge[{i}]: 'to' node '{to}' doesn't exist")
 
-    # ── 5. Circular dependency detection ─────────────────────────────────
+    # 5. Circular dependency detection
     _detect_cycles(nodes, edges, result)
 
-    # ── 6. Escalation config ──────────────────────────────────────────────
+    # 6. Escalation config
     esc_config = dag.get("escalation_config", {})
     if not esc_config:
         result.add_warning("No escalation_config — escalations will use system defaults")

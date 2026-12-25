@@ -18,7 +18,7 @@ function Toggle({ checked, onChange, disabled }) {
 }
 
 function RobotSettingIcon({ size = 16, className = "" }) {
-  return <img src="/robot.png" alt="Bot" style={{ width: `${size}px`, height: `${size}px` }} className={`object-contain shrink-0 ${className}`} />
+  return <img src="/assets/tools/robot.png" alt="Bot" style={{ width: `${size}px`, height: `${size}px` }} className={`object-contain shrink-0 ${className}`} />
 }
 
 function Section({ icon: Icon, title, children }) {

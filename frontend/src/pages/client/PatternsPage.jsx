@@ -15,7 +15,7 @@ const OUTCOME_CONFIG = {
   neutral:  { icon: '→', color: 'text-blue-400',  bg: 'bg-blue-900/20  border-blue-700/30'  },
 }
 
-// ── Pattern Detail Modal ──────────────────────────────────────────────────────
+// Pattern Detail Modal
 function PatternModal({ pattern, open, onClose }) {
   if (!open || !pattern) return null
   const pd = pattern.pattern_data || {}
@@ -87,7 +87,7 @@ function PatternModal({ pattern, open, onClose }) {
   )
 }
 
-// ── Pattern Card ──────────────────────────────────────────────────────────────
+// Pattern Card
 function PatternCard({ pattern, onPromote, onDemote, onView, loading }) {
   const pd  = pattern.pattern_data || {}
   const oc  = OUTCOME_CONFIG[pd.outcome_indicator] || OUTCOME_CONFIG.neutral
@@ -172,7 +172,7 @@ function PatternCard({ pattern, onPromote, onDemote, onView, loading }) {
   )
 }
 
-// ── Main PatternsPage ─────────────────────────────────────────────────────────
+// Main PatternsPage
 export default function PatternsPage() {
   const { user, api } = useAuth()
   const tenantId      = user?.tenant_id

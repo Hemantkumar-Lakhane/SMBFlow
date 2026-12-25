@@ -75,7 +75,7 @@ async def db_session():
     await engine.dispose()
 
 
-# ── 1 & 2. WorkflowInstance Fields & Dual ORM Consistency ────────────────────
+# 1 & 2. WorkflowInstance Fields & Dual ORM Consistency
 
 
 def test_workflow_instance_identity_fields_and_dual_orm_consistency():
@@ -105,7 +105,7 @@ def test_workflow_instance_identity_fields_and_dual_orm_consistency():
     assert core_fk_targets == state_fk_targets
 
 
-# ── 3. Human-Initiated Identity Persistence ──────────────────────────────────
+# 3. Human-Initiated Identity Persistence
 
 
 @pytest.mark.asyncio
@@ -241,6 +241,7 @@ async def test_trigger_and_fork_endpoints_persist_initiator_and_parent(db_sessio
                     },
                 ),
             ),
+            patch.dict("os.environ", {"ALLOW_SYNTHETIC_EMAIL_DEMO": "true"}),
             patch("api.crud.check_org_workflow_access", return_value={"allowed": True}),
             patch("api.crud.get_budget_settings", return_value={}),
             patch("api.crud.log_event"),
@@ -293,7 +294,7 @@ async def test_trigger_and_fork_endpoints_persist_initiator_and_parent(db_sessio
         app.dependency_overrides.pop(get_db, None)
 
 
-# ── 4. Autonomous Execution with Null User Identity ──────────────────────────
+# 4. Autonomous Execution with Null User Identity
 
 
 @pytest.mark.asyncio
@@ -321,7 +322,7 @@ async def test_autonomous_executions_allow_null_user_identity(db_session: AsyncS
         assert inst.initiation_source == source
 
 
-# ── 5 & 6. Missing, Unverified & Synthetic Email Exclusion ───────────────────
+# 5 & 6. Missing, Unverified & Synthetic Email Exclusion
 
 
 @pytest.mark.asyncio
@@ -370,7 +371,7 @@ async def test_missing_unverified_and_synthetic_emails_excluded(db_session: Asyn
     assert inst.initiation_source == "user"
 
 
-# ── 7 & 8. AER Tables, Relationships, Uniqueness & Job Leases ────────────────
+# 7 & 8. AER Tables, Relationships, Uniqueness & Job Leases
 
 
 @pytest.mark.asyncio
@@ -489,7 +490,7 @@ async def test_aer_tables_uniqueness_relationships_and_job_lease_fields(db_sessi
     assert dlog.metadata_ == {"format": "pdf"}
 
 
-# ── 9. RLS Migration & Tenant Isolation Verification ─────────────────────────
+# 9. RLS Migration & Tenant Isolation Verification
 
 
 def test_migration_009_defines_rls_constraints_and_indexes():
@@ -561,7 +562,7 @@ async def test_org_scoped_report_isolation_in_queries(db_session: AsyncSession):
     assert res_a[0].instance_id == inst_a
 
 
-# ── 10. Backward Compatibility with Legacy Callers ───────────────────────────
+# 10. Backward Compatibility with Legacy Callers
 
 
 @pytest.mark.asyncio
@@ -613,7 +614,7 @@ async def test_legacy_create_workflow_instance_backward_compatibility(db_session
     assert inst_wh.initiation_source == "system"
 
 
-# ── 11. Security & Schema Hardening Corrections ──────────────────────────────
+# 11. Security & Schema Hardening Corrections
 
 
 @pytest.mark.asyncio
@@ -971,6 +972,7 @@ async def test_untrusted_request_payload_cannot_set_initiated_by_email_verified(
                     },
                 ),
             ),
+            patch.dict("os.environ", {"ALLOW_SYNTHETIC_EMAIL_DEMO": "true"}),
             patch("api.crud.check_org_workflow_access", return_value={"allowed": True}),
             patch("api.crud.get_budget_settings", return_value={}),
             patch("api.crud.log_event"),

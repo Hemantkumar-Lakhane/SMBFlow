@@ -516,7 +516,7 @@ async def generate_workflow_from_prompt(
     3. Assigns 2-D canvas positions via topological sort.
     4. Falls back to the deterministic keyword generator only if every LLM call fails.
     """
-    # ── Try LLM path ──────────────────────────────────────────────────────────
+    # Try LLM path
     try:
         dag = await _call_llm_for_dag(prompt, industry)
         result = _build_final_response(dag, prompt, requested_industry=industry, requested_category=category)
@@ -534,7 +534,7 @@ async def generate_workflow_from_prompt(
             error=str(llm_err)[:300],
         )
 
-    # ── Keyword fallback (original implementation, unchanged) ─────────────────
+    # Keyword fallback (original implementation, unchanged)
     return await _keyword_based_generator(prompt, industry, category)
 
 
