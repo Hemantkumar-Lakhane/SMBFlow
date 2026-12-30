@@ -146,7 +146,8 @@ def build_report_email_message(
     safe_wf_name = redact_string(
         strip_xml_control_chars(str(meta.workflow_name or "SMBFlow Workflow").replace("\r", " ").replace("\n", " ").strip())
     )
-    subject = f"[SMBFlow] Execution Report: {safe_wf_name} ({status_label})"
+    is_no_attachment = bool(text_only or pdf_bytes is None or meta.workflow_key == "email_summarizer" or structured.template_id == "email_summarizer")
+    subject = f"Your Inbox Summary — {safe_wf_name}" if is_no_attachment else f"[Isolate] Execution Report: {safe_wf_name} ({status_label})"
 
     concise = redact_string(strip_xml_control_chars(str(summary.concise_summary or "Execution completed.")))
     attachment_name = safe_pdf_attachment_filename(meta.workflow_key, meta.instance_id)
@@ -170,24 +171,35 @@ def build_report_email_message(
     total_categories = int(structured.metadata.get("total_categories") or len(top_categories) or 0)
     view_more_url = safe_http_url(structured.metadata.get("view_more_url"))
 
-    is_no_attachment = bool(text_only or pdf_bytes is None or meta.workflow_key == "email_summarizer" or structured.template_id == "email_summarizer")
-    text_lines = [
-        "SMBFlow Email Categorization Summary" if is_no_attachment else "SMBFlow Automated Execution Report",
-        "=" * 50,
-        "Workflow Identification",
-        f"  Workflow         : {safe_wf_name} ({meta.workflow_key})",
-        f"  Status           : {status_label} ({structured.report_kind})",
-        f"  Instance ID      : {meta.instance_id}",
-        f"  Report Cycle     : {meta.report_cycle}",
-        f"  Created At       : {started_str}",
-        f"  Completed At     : {completed_str}",
-        f"  Duration         : {duration_str}",
-        f"  Nodes Executed   : {summary.nodes_executed} (Succeeded: {summary.nodes_succeeded}, Failed: {summary.nodes_failed}, Skipped: {summary.nodes_skipped})",
-        "",
-        "Executive Summary",
-        "-" * 50,
-        concise,
-    ]
+    if is_no_attachment:
+        text_lines = [
+            "Your Inbox Summary — Isolate",
+            "=" * 50,
+            f"Status : {status_label.title()}",
+            f"Time   : {completed_str} ({duration_str})",
+            "",
+            "Summary",
+            "-" * 50,
+            concise,
+        ]
+    else:
+        text_lines = [
+            "Isolate Execution Report",
+            "=" * 50,
+            "Report Details",
+            f"  Workflow         : {safe_wf_name} ({meta.workflow_key})",
+            f"  Status           : {status_label} ({structured.report_kind})",
+            f"  Instance ID      : {meta.instance_id}",
+            f"  Report Cycle     : {meta.report_cycle}",
+            f"  Created At       : {started_str}",
+            f"  Completed At     : {completed_str}",
+            f"  Duration         : {duration_str}",
+            f"  Nodes Executed   : {summary.nodes_executed} (Succeeded: {summary.nodes_succeeded}, Failed: {summary.nodes_failed}, Skipped: {summary.nodes_skipped})",
+            "",
+            "Executive Summary",
+            "-" * 50,
+            concise,
+        ]
     if top_categories:
         text_lines.extend(["", "Top Email Categories", "-" * 50])
         for cat in top_categories:
@@ -256,33 +268,18 @@ def build_report_email_message(
     )
 
     subtitle_html = (
-        "Email Categorization Summary"
+        "Your Daily Inbox Summary &amp; Priority Follow-Ups"
         if is_no_attachment
-        else f"Automated Execution Report &middot; {esc(structured.report_kind.title())}"
+        else f"Execution Report &middot; {esc(structured.report_kind.title())}"
     )
     footer_html = (
         f'<p style="margin:18px 0 0;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;padding-top:12px;">'
-        f'The full PDF execution report is attached as <strong>{esc(attachment_name)}</strong>.</p>'
+        f'The full PDF report is attached as <strong>{esc(attachment_name)}</strong>.</p>'
         if (pdf_bytes is not None and not is_no_attachment)
-        else '<p style="margin:18px 0 0;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;padding-top:12px;">Sent automatically by SMBFlow Email Summarizer.</p>'
+        else '<p style="margin:18px 0 0;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;padding-top:12px;">Isolate &middot; Open your dashboard to review or approve drafted replies.</p>'
     )
 
-    html_body = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>{esc(subject)}</title>
-</head>
-<body style="margin:0;padding:28px 16px;background-color:#eef2ff;background:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;font-size:14px;line-height:1.55;">
-  <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.06);">
-    <div style="background-color:#1e3a8a;background:linear-gradient(135deg,#1e3a8a 0%,#1d4ed8 100%);padding:22px 24px;color:#ffffff;">
-      <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:{bg_col};color:{fg_col};letter-spacing:0.04em;">{esc(status_label)}</span>
-      <h1 style="margin:10px 0 4px;font-size:20px;color:#ffffff;font-weight:700;">{esc(safe_wf_name)}</h1>
-      <p style="margin:0;color:#dbeafe;font-size:13px;">{subtitle_html}</p>
-    </div>
-
-    <div style="padding:22px 24px;">
+    identification_html = "" if is_no_attachment else f"""
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#475569;margin:0 0 8px;">Workflow Identification</div>
       <table style="width:100%;border-collapse:collapse;margin:0 0 18px;font-size:13px;border:1px solid #e2e8f0;">
         <tr>
@@ -309,10 +306,28 @@ def build_report_email_message(
           <td style="padding:8px 12px;background:#f8fafc;color:#475569;"><strong>Nodes Summary</strong></td>
           <td style="padding:8px 12px;">Executed: {esc(summary.nodes_executed)} &middot; Succeeded: {esc(summary.nodes_succeeded)} &middot; Failed: {esc(summary.nodes_failed)} &middot; Skipped: {esc(summary.nodes_skipped)}</td>
         </tr>
-      </table>
+      </table>"""
+
+    html_body = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{esc(subject)}</title>
+</head>
+<body style="margin:0;padding:28px 16px;background-color:#eef2ff;background:linear-gradient(180deg,#eef2ff 0%,#f8fafc 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;font-size:14px;line-height:1.55;">
+  <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.06);">
+    <div style="background-color:#1e3a8a;background:linear-gradient(135deg,#1e3a8a 0%,#1d4ed8 100%);padding:22px 24px;color:#ffffff;">
+      <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:{bg_col};color:{fg_col};letter-spacing:0.04em;">{esc(status_label)}</span>
+      <h1 style="margin:10px 0 4px;font-size:20px;color:#ffffff;font-weight:700;">{"Your Inbox Summary" if is_no_attachment else esc(safe_wf_name)}</h1>
+      <p style="margin:0;color:#dbeafe;font-size:13px;">{subtitle_html}</p>
+    </div>
+
+    <div style="padding:22px 24px;">
+      {identification_html}
 
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #1d4ed8;border-radius:6px;padding:14px 16px;margin-bottom:18px;">
-        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#475569;margin-bottom:6px;">Executive Summary</div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#475569;margin-bottom:6px;">{"Inbox Summary" if is_no_attachment else "Executive Summary"}</div>
         <p style="margin:0;color:#0f172a;white-space:pre-wrap;">{esc(concise)}</p>
       </div>
       {categories_html}
@@ -324,7 +339,7 @@ def build_report_email_message(
 </html>"""
 
     msg = EmailMessage()
-    msg["Subject"] = f"[SMBFlow] {safe_wf_name} ({status_label})" if is_no_attachment else subject
+    msg["Subject"] = subject
     msg["From"] = sender_email
     msg["To"] = recipient_email
     msg["Message-ID"] = message_id

@@ -28,6 +28,7 @@ export function normalizeToolKey(name) {
   if (s.includes('meet') || s.includes('google_meet') || s.includes('google meet')) return 'google_meet'
   if (s.includes('gmail') || s.includes('inbound email') || s.includes('email') || s.includes('mail')) return 'gmail'
   if (s.includes('slack')) return 'slack'
+  if (s.includes('teams') || s === 'ms_teams' || s === 'msteams') return 'ms_teams'
   if (s.includes('hubspot') || s.includes('crm')) return 'hubspot'
   if (s.includes('stripe') || s.includes('billing')) return 'stripe'
   if (s.includes('recall')) return 'recall_ai'
@@ -51,9 +52,11 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
   const toolKey = useMemo(() => normalizeToolKey(name), [name])
   const [useFallback, setUseFallback] = useState(false)
 
-  // Map known tool keys to public png assets if they exist
+  // Map known tool keys to public png/svg assets if they exist
   const imgSrc = useMemo(() => {
     if (!toolKey) return null
+    const assetsWithSvg = ['hubspot', 'ms_teams', 'google_drive', 'stripe']
+    if (assetsWithSvg.includes(toolKey)) return `/assets/tools/${toolKey}.svg`
     const assetsWithPng = [
       'aichatbot', 'calendar', 'claude', 'conversasionai', 'gmail',
       'instagram', 'openai', 'postgres', 'sheet', 'slack', 'telegram',
@@ -143,6 +146,14 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
       <svg className={className} viewBox="0 0 24 24" fill="none" aria-label="Slack">
         <rect x="3" y="3" width="18" height="18" rx="4" fill="#EC4899" fillOpacity="0.15" stroke="#EC4899" strokeWidth="1.6" />
         <path d="M8 12H16M12 8V16" stroke="#EC4899" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    ),
+    ms_teams: (
+      <svg className={className} viewBox="0 0 24 24" aria-label="Microsoft Teams">
+        <rect x="3" y="6" width="12" height="12" rx="2" fill="#4B53BC" />
+        <path d="M11 9.5H7V11h1.3v4h1.4v-4H11V9.5z" fill="#FFFFFF" />
+        <circle cx="17.5" cy="8.5" r="2" fill="#7B83EB" />
+        <path d="M15.5 11.5h4a1.5 1.5 0 0 1 1.5 1.5v3a2.5 2.5 0 0 1-2.5 2.5H16v-7z" fill="#5059C9" />
       </svg>
     ),
     hubspot: (
@@ -327,6 +338,8 @@ export default function ToolLogo({ name, className = 'w-4 h-4' }) {
       <img
         src={imgSrc}
         alt={name || 'Tool Logo'}
+        loading="lazy"
+        decoding="async"
         className={`${className} object-contain`}
         onError={() => setUseFallback(true)}
       />

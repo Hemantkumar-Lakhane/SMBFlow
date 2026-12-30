@@ -1024,6 +1024,19 @@ async def lifespan(app: FastAPI):
     else:
         log.info("EmailEventDetector disabled; real Gmail connection is required for inbox analysis")
 
+    global _daily_scheduler
+    _daily_scheduler = None
+    if os.getenv("DAILY_EMAIL_SUMMARY_ENABLED", "true").strip().lower() in {"1", "true", "yes"}:
+        try:
+            from core.daily_scheduler import DailyMorningScheduler
+            _daily_scheduler = DailyMorningScheduler(
+                execute_workflow_fn=_execute_workflow_background,
+                poll_interval_seconds=float(os.getenv("DAILY_SUMMARY_POLL_INTERVAL", "60.0")),
+            )
+            await _daily_scheduler.start()
+        except Exception as _sched_err:
+            log.warning("Failed to start DailyMorningScheduler (non-fatal)", error=str(_sched_err))
+
     # Start periodic AER missing-enqueue reconciliation task & runner lease heartbeat
     try:
         await start_aer_reconciler()
@@ -1072,6 +1085,8 @@ async def lifespan(app: FastAPI):
             pass
     if "_email_detector" in globals() and _email_detector:
         await _email_detector.stop()
+    if "_daily_scheduler" in globals() and _daily_scheduler:
+        await _daily_scheduler.stop()
     await redis_pubsub.stop()
     await redis_cache.close()
     log.info("SMBFlow API stopped")
@@ -2143,6 +2158,37 @@ async def startup_demo(
             "tenant_id": tenant_id,
         })
     return {"message": "Startup demo executed", "tenant_id": tenant_id, "triggered_workflows": triggered}
+
+
+@app.post("/api/v1/admin/scheduler/run-daily-summaries", tags=["Admin"])
+async def trigger_daily_email_summaries(
+    request: Request,
+    force: bool = Query(False),
+):
+    """
+    Trigger due daily morning `email_summarizer` runs (for Render Cron Jobs or manual admin run).
+    Requires either a platform_admin Bearer token OR `X-Cron-Secret` matching `CRON_SECRET`.
+    """
+    import hmac
+    from api.auth import decode_token_async
+
+    cron_secret = (os.getenv("CRON_SECRET") or "").strip()
+    provided_cron = (request.headers.get("x-cron-secret") or "").strip()
+    authorized = False
+    if cron_secret and provided_cron and hmac.compare_digest(provided_cron, cron_secret):
+        authorized = True
+    else:
+        auth_header = (request.headers.get("authorization") or "").strip()
+        if auth_header.lower().startswith("bearer "):
+            tok = await decode_token_async(auth_header[7:].strip())
+            if tok.role in ("platform_admin", "super_admin"):
+                authorized = True
+    if not authorized:
+        raise HTTPException(status_code=401, detail="Admin Bearer token or valid X-Cron-Secret required")
+
+    from core.daily_scheduler import DailyMorningScheduler
+    scheduler = DailyMorningScheduler(execute_workflow_fn=_execute_workflow_background)
+    return await scheduler.run_due_summaries(force=force)
 
 class PublicEnquiryRequest(BaseModel):
     name: str

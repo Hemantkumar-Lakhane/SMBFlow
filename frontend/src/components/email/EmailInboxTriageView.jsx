@@ -81,14 +81,29 @@ function isWithinTimeWindow(email, dateRange) {
 
   const diffHours = (now - emailTime) / (1000 * 60 * 60)
   if (dateRange === '24h') {
-    // 48h to accommodate timezone offsets comfortably
-    return diffHours <= 48
+    return diffHours <= 24
   }
   if (dateRange === '7d') {
     return diffHours <= 7 * 24
   }
   return true
 }
+
+function isBotOrAutomatedEmail(email) {
+  if (!email) return false
+  if (email.isAutomated || email.noReplyNeeded) return true
+  const sender = `${email.senderEmail || ''} ${email.senderName || ''}`.toLowerCase()
+  const subj = (email.subject || '').toLowerCase()
+  if (/(noreply|no-reply|donotreply|do-not-reply|notifications-noreply|mailer-daemon|bounce|automated|newsletter|digest@|updates@)/.test(sender)) {
+    return true
+  }
+  if (/(you have \d+ new messages|recently posted|job openings in|welcome to |verify your email|security alert|one-time password|otp|unsubscribe)/.test(subj)) {
+    return true
+  }
+  return false
+}
+
+const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, medium: 2, low: 3 }
 
 export default function EmailInboxTriageView({
   initialEmails = [],
@@ -100,6 +115,7 @@ export default function EmailInboxTriageView({
   const { api } = useAuth()
   const [emails, setEmails] = useState(initialEmails)
   const [listTab, setListTab] = useState('all') // 'all' | 'priority' | 'unread'
+  const [selectedCategory, setSelectedCategory] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [currentIndex, setCurrentIndex] = useState(0)
 
@@ -108,7 +124,7 @@ export default function EmailInboxTriageView({
   const [triggerConfig, setTriggerConfig] = useState({
     dateRange: 'all', // 'all' | '24h' | '7d'
     scope: 'inbox',   // 'inbox' | 'unread'
-    batchSize: 25,    // 10 | 25 | 50
+    batchSize: 40,    // 10 | 25 | 40 | 50
   })
   
   // Modals
@@ -123,7 +139,18 @@ export default function EmailInboxTriageView({
 
   useEffect(() => {
     if (initialEmails && initialEmails.length > 0) {
-      setEmails(initialEmails)
+      const normalized = initialEmails.map((em) => {
+        const bot = isBotOrAutomatedEmail(em)
+        return {
+          ...em,
+          isAutomated: bot,
+          noReplyNeeded: bot || Boolean(em.noReplyNeeded),
+          draftReply: bot ? '' : (em.draftReply || ''),
+          priority: bot && (em.priority === 'normal' || em.priority === 'medium') ? 'low' : em.priority,
+          category: bot ? 'Automated / Notifications' : (em.category || 'General'),
+        }
+      })
+      setEmails(normalized)
     }
   }, [initialEmails])
 
@@ -132,22 +159,28 @@ export default function EmailInboxTriageView({
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // Filtered Email Computation (Instant In-Memory Cache)
+  const categoryCounts = useMemo(() => {
+    const counts = {}
+    for (const em of emails) {
+      const cat = em.category || 'General'
+      counts[cat] = (counts[cat] || 0) + 1
+    }
+    return counts
+  }, [emails])
+
+  // Filtered & Priority-First Sorted Email Computation
   const filteredEmails = useMemo(() => {
-    return emails.filter((email) => {
-      // 1. Time horizon / dateRange filtering from in-memory cache
+    const list = emails.filter((email) => {
       if (triggerConfig.dateRange === '24h') {
         if (!isWithinTimeWindow(email, '24h')) return false
       } else if (triggerConfig.dateRange === '7d') {
         if (!isWithinTimeWindow(email, '7d')) return false
       }
 
-      // 2. Scope filtering (Unread vs Inbox)
       if (triggerConfig.scope === 'unread' && email.isRead) {
         return false
       }
 
-      // 3. Tab filter
       if (listTab === 'priority' && email.priority !== 'urgent' && email.priority !== 'high') {
         return false
       }
@@ -155,7 +188,10 @@ export default function EmailInboxTriageView({
         return false
       }
 
-      // 4. Search Query
+      if (selectedCategory !== 'all' && (email.category || 'General') !== selectedCategory) {
+        return false
+      }
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase()
         return (
@@ -168,7 +204,17 @@ export default function EmailInboxTriageView({
 
       return true
     })
-  }, [emails, listTab, searchQuery, triggerConfig.dateRange, triggerConfig.scope])
+
+    // Sort: non-automated business emails first, then urgent -> high -> normal -> low
+    return [...list].sort((a, b) => {
+      const botA = a.isAutomated ? 1 : 0
+      const botB = b.isAutomated ? 1 : 0
+      if (botA !== botB) return botA - botB
+      const pA = PRIORITY_RANK[a.priority] ?? 2
+      const pB = PRIORITY_RANK[b.priority] ?? 2
+      return pA - pB
+    })
+  }, [emails, listTab, selectedCategory, searchQuery, triggerConfig.dateRange, triggerConfig.scope])
 
   // Keep currentIndex bounded
   useEffect(() => {
@@ -403,6 +449,7 @@ export default function EmailInboxTriageView({
                         : { ...triggerConfig, scope: 'inbox', dateRange: opt.id }
                       setTriggerConfig(newCfg)
                       setCurrentIndex(0)
+                      onScanInbox?.(newCfg)
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       isSelected
@@ -446,6 +493,39 @@ export default function EmailInboxTriageView({
             </button>
           </div>
         </div>
+
+        {/* Business Category Filter Bar */}
+        {Object.keys(categoryCounts).length > 0 && (
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-[#1e293b] flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => { setSelectedCategory('all'); setCurrentIndex(0) }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                selectedCategory === 'all'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-[#151c2a] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#1e293f]'
+              }`}
+            >
+              All Categories ({emails.length})
+            </button>
+            {Object.entries(categoryCounts)
+              .sort((a, b) => (a[0] === 'Automated / Notifications' ? 1 : b[0] === 'Automated / Notifications' ? -1 : b[1] - a[1]))
+              .map(([cat, cnt]) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => { setSelectedCategory(cat); setCurrentIndex(0) }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-100 dark:bg-[#151c2a] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#1e293f]'
+                  }`}
+                >
+                  {cat} ({cnt})
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       {/* ── Toast Notification Bar ── */}

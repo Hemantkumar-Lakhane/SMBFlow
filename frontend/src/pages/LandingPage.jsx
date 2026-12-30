@@ -125,7 +125,7 @@ const OPERATIONAL_WORKFLOWS = [
     }
   },
   {
-    id: 'product_launch',
+    id: 'campaign_coordinator',
     roleName: 'Campaign & Growth Coordinator',
     badge: 'Product & Marketing Ops',
     callout: 'Coordinate product launch campaign',
@@ -154,13 +154,13 @@ const OPERATIONAL_WORKFLOWS = [
 // Native Integrations
 const INTEGRATIONS_CATALOG = [
   { name: 'Gmail', id: 'gmail', desc: 'Inbox monitoring, parsing & draft dispatch' },
-  { name: 'Slack', id: 'slack', desc: 'Real-time alerts, HITL approval buttons' },
-  { name: 'Google Sheets', id: 'sheet', desc: 'Procurement logs & inventory databases' },
-  { name: 'Google Calendar', id: 'calendar', desc: 'Schedule payment & review reminders' },
-  { name: 'Claude 3.5 Sonnet', id: 'claude', desc: 'Deep document extraction & reasoning' },
-  { name: 'OpenAI GPT-4o', id: 'openai', desc: 'High-speed synthesis & visual pipelines' },
-  { name: 'PostgreSQL', id: 'postgres', desc: 'Quarantined transactional database access' },
-  { name: 'Custom Webhooks', id: 'webhook', desc: 'REST endpoints for external platforms' }
+  { name: 'Slack', id: 'slack', desc: 'Real-time alerts & 1-click approval buttons' },
+  { name: 'Microsoft Teams', id: 'ms_teams', desc: 'Channel updates, meeting recaps & team alerts' },
+  { name: 'HubSpot CRM', id: 'hubspot', desc: 'Sync leads, deals, contacts & follow-up notes' },
+  { name: 'Google Sheets', id: 'sheet', desc: 'Logs, customer trackers & team spreadsheets' },
+  { name: 'Google Calendar', id: 'calendar', desc: 'Schedule meetings, payment & review reminders' },
+  { name: 'Google Drive', id: 'google_drive', desc: 'Shared briefs, decks & team document storage' },
+  { name: 'Stripe', id: 'stripe', desc: 'Invoice alerts, payment status & billing updates' }
 ]
 
 // Enterprise Reliability Pillars
@@ -1369,7 +1369,7 @@ export default function LandingPage() {
                 isDark ? 'text-slate-400' : 'text-stone-600'
               }`}
             >
-              Native OAuth2 and webhook connectors configured in seconds.
+              Connect your team's email, chat, CRM, and spreadsheets in seconds.
             </p>
           </div>
 

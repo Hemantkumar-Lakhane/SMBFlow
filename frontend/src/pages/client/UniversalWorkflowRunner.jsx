@@ -3706,6 +3706,21 @@ export default function UniversalWorkflowRunner() {
     }
   }, [autoRunParam, workflow, targetKey, isMeetingIntelligence])
 
+  // Auto-progress directly when Gmail is already connected for Email Summarizer
+  useEffect(() => {
+    if (!isEmailSummarizer || hasAutoRunRef.current || synthesizing || executionResult) return
+    const gmailConnected = connections.some(
+      (c) => (c.tool_name === 'gmail' || c.tool_name === 'google_workspace') && (c.status === 'connected' || c.status === 'active')
+    )
+    if (gmailConnected) {
+      hasAutoRunRef.current = true
+      const timer = setTimeout(() => {
+        executeActivePipeline({ scope: 'inbox', dateRange: 'all', batchSize: 40 })
+      }, 200)
+      return () => clearTimeout(timer)
+    }
+  }, [isEmailSummarizer, connections, synthesizing, executionResult])
+
   // Auto-expand textarea
   useEffect(() => {
     if (textareaRef.current) {
@@ -4633,7 +4648,7 @@ export default function UniversalWorkflowRunner() {
         // Fetch trigger info with dynamic scope, date_range, and batch size
         const scope = currentData?.scope || 'inbox'
         const dateRange = currentData?.dateRange || 'all'
-        const batchSize = currentData?.batchSize || 25
+        const batchSize = currentData?.batchSize || 40
         const triggerInfo = await api.get(`/workflows/email_summarizer/trigger-info?scope=${scope}&batch_size=${batchSize}&date_range=${dateRange}`).catch(err => {
           throw new Error(err?.response?.data?.detail || err?.message || 'Failed to fetch Gmail trigger information')
         })
@@ -4697,11 +4712,18 @@ export default function UniversalWorkflowRunner() {
         const promptPayload = `You are an executive inbox intelligence system. Analyze these ${rawMessages.length} real incoming emails and return ONLY a valid JSON array of objects with keys: id, senderName, senderEmail, company, avatarBg, receivedAt, subject, body, priority ("urgent"|"high"|"normal"|"low"), priorityLabel, badgeColor ("rose"|"amber"|"blue"|"slate"), category, intent, confidence, keyInsight, summaryBullets (array of 2-3 strings), isAutomated (boolean), noReplyNeeded (boolean), draftReply (string), status ("needs_approval"|"ready_to_send"|"archived").
 
 CRITICAL RULES:
-1. Suggested reply (draftReply): ALWAYS generate a helpful, polished, context-specific reply for EVERY email. Never leave draftReply empty or blank!
-   - For direct client/colleague emails: write a comprehensive, tailored response directly addressing their inquiries or questions.
-   - For alerts, newsletters, or platform updates (e.g. LinkedIn job alerts, Reddit digests, Google AI Studio, Unstop): write an intelligent, polite professional acknowledgment or follow-up draft.
-2. Priority: "urgent" for critical SLA/outages/security; "high" for actionable requests with deadlines; "normal" for general updates; "low" for automated newsletters.
-3. Summary bullets: Provide 2-3 clear, executive-level takeaways summarizing what the email is about and key data points.
+1. Category: Classify EVERY email into one of these exact business categories:
+   - "Finance & Billing" (invoices, payments, receipts, Stripe, banking, budgets)
+   - "Sales & Revenue" (leads, deals, pricing, demos, client proposals, renewals)
+   - "Product & Engineering" (product feedback, bugs, outages, deploys, API/security alerts)
+   - "Marketing & Growth" (campaigns, partnerships, PR, events, analytics)
+   - "Customer & Support" (customer questions, tickets, onboarding, escalations)
+   - "Automated / Notifications" (noreply bots, LinkedIn digests, newsletters, welcome/greeting bots, OTPs, marketing blasts)
+2. Bot / Automated Email Rule (STRICT):
+   - If the sender is noreply/no-reply/notifications/automated/newsletter OR the email is a greeting, digest, job alert, or automated company notification, set isAutomated=true, noReplyNeeded=true, priority="low", category="Automated / Notifications", and set draftReply="" (EMPTY STRING). NEVER generate a reply to a bot or noreply address!
+   - ONLY generate draftReply for real human/business emails that genuinely require a response.
+3. Priority: "urgent" for critical SLA/outages/security/payment failures; "high" for actionable business/client/revenue requests; "normal" for general human updates; "low" for automated notifications/newsletters.
+4. Summary bullets: Provide 2-3 concise, plain-English takeaways summarizing what the email is about and any action needed.
 
 Raw emails:
 ${JSON.stringify(rawMessages.map((m, i) => ({
@@ -5682,15 +5704,57 @@ ${JSON.stringify(rawMessages.map((m, i) => ({
       {/* ── Section 1.5: Live Running Pipeline Progress & Telemetry Monitor ─────── */}
       {synthesizing && (
         <div className="max-w-5xl mx-auto w-full px-4 md:px-6 pt-5 animate-in fade-in duration-300">
-          <WorkflowLiveExecutionPanel
-            pipelineNodes={pipelineNodes}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={(node) => setSelectedNodeId(node.id)}
-            activePrompt={activePrompt}
-            isProductLaunch={isProductLaunch}
-            liveVisuals={liveVisuals}
-            progress={Math.min(100, Math.max(15, Math.round(((pipelineNodes.filter(n => n.status === 'completed').length) / pipelineNodes.length) * 100)))}
-          />
+          {isEmailSummarizer ? (
+            <div className="bg-white dark:bg-[#121826] border border-slate-200 dark:border-[#233048] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center">
+                    <RefreshCw className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Syncing your inbox...</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Highlighting priority emails and organizing by business category.</p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 animate-pulse">
+                <div className="md:col-span-5 space-y-2.5">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="p-3 rounded-xl border border-slate-100 dark:border-[#1e293b] bg-slate-50/70 dark:bg-[#0b0f17]/60 space-y-2">
+                      <div className="h-3 w-1/3 bg-slate-200 dark:bg-slate-800 rounded" />
+                      <div className="h-3.5 w-4/5 bg-slate-200 dark:bg-slate-800 rounded" />
+                      <div className="h-2.5 w-1/2 bg-slate-200 dark:bg-slate-800 rounded" />
+                    </div>
+                  ))}
+                </div>
+                <div className="md:col-span-7 p-5 rounded-2xl border border-slate-100 dark:border-[#1e293b] bg-slate-50/70 dark:bg-[#0b0f17]/60 space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800" />
+                    <div className="space-y-2 flex-1">
+                      <div className="h-3.5 w-1/3 bg-slate-200 dark:bg-slate-800 rounded" />
+                      <div className="h-3 w-1/4 bg-slate-200 dark:bg-slate-800 rounded" />
+                    </div>
+                  </div>
+                  <div className="h-4 w-3/4 bg-slate-200 dark:bg-slate-800 rounded" />
+                  <div className="space-y-2 pt-2">
+                    <div className="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded" />
+                    <div className="h-3 w-5/6 bg-slate-200 dark:bg-slate-800 rounded" />
+                    <div className="h-3 w-2/3 bg-slate-200 dark:bg-slate-800 rounded" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <WorkflowLiveExecutionPanel
+              pipelineNodes={pipelineNodes}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={(node) => setSelectedNodeId(node.id)}
+              activePrompt={activePrompt}
+              isProductLaunch={isProductLaunch}
+              liveVisuals={liveVisuals}
+              progress={Math.min(100, Math.max(15, Math.round(((pipelineNodes.filter(n => n.status === 'completed').length) / pipelineNodes.length) * 100)))}
+            />
+          )}
         </div>
       )}
 

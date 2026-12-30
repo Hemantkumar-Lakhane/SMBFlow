@@ -501,19 +501,21 @@ export default function EmailReviewDeck({
             </div>
           )}
 
-          {/* ── Card Bottom Action Buttons (Matching Reference Image) ── */}
+          {/* ── Card Bottom Action Buttons ── */}
           <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-[#233048] no-drag">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                onDraftReply?.(activeEmail)
-              }}
-              className="flex-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs hover:scale-[1.01]"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Draft Reply</span>
-            </button>
+            {!(activeEmail.isAutomated || activeEmail.noReplyNeeded) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDraftReply?.(activeEmail)
+                }}
+                className="flex-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs hover:scale-[1.01]"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Draft Reply</span>
+              </button>
+            )}
 
             <button
               type="button"

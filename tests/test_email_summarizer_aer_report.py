@@ -242,9 +242,9 @@ async def test_email_summarizer_complete_enqueues_aer_with_top_categories_and_mo
     plain_body = plain_part.get_content()
     html_body = html_part.get_content()
 
-    assert "Workflow Identification" in plain_body
-    assert "Created At" in plain_body
-    assert str(inst_uuid) in plain_body
+    assert "Your Inbox Summary — Isolate" in plain_body
+    assert "Workflow Identification" not in plain_body
+    assert "Nodes Executed" not in plain_body
     assert "Security & DevOps Alert (3 mail(s))" in plain_body
     assert "Order & Transaction (2 mail(s))" in plain_body
     assert "showing top 3 of 4" in plain_body
@@ -253,7 +253,9 @@ async def test_email_summarizer_complete_enqueues_aer_with_top_categories_and_mo
 
     assert "background-color:#eef2ff" in html_body
     assert "background-color:#1e3a8a" in html_body
-    assert "Workflow Identification" in html_body
+    assert "Nodes Summary" not in html_body
+    assert "SMBFlow" not in html_body
+    assert "Your Inbox Summary" in html_body
     assert "Security &amp; DevOps Alert" in html_body
     assert expected_more_url in html_body
     assert "More &rarr; View All Categorized Mails" in html_body
