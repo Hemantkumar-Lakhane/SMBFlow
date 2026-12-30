@@ -557,12 +557,24 @@ async def upload_audio_recording(
             detail=f"Invalid file type '{ext}'. Supported audio formats: .mp3, .wav, .m4a, .webm, .mpeg, .mpg, .mpga"
         )
 
-    # 3. Read content and validate size
+    # 3. Read content in bounded chunks and validate size
+    chunks: list[bytes] = []
+    size_bytes = 0
     try:
-        if hasattr(file, "file") and hasattr(file.file, "read"):
-            content = file.file.read()
-        else:
-            content = await file.read()
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            size_bytes += len(chunk)
+            if size_bytes > MAX_AUDIO_SIZE_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=f"Audio file exceeds maximum allowed limit (50 MB). Received > {MAX_AUDIO_SIZE_BYTES // (1024 * 1024)} MB.",
+                )
+            chunks.append(chunk)
+        content = b"".join(chunks)
+    except HTTPException:
+        raise
     except Exception as read_err:
         log.error("Failed to read uploaded audio file", error=str(read_err))
         raise HTTPException(
@@ -570,17 +582,10 @@ async def upload_audio_recording(
             detail="Failed to read uploaded audio file."
         )
 
-    size_bytes = len(content)
     if size_bytes == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Empty audio recording received (0 bytes)."
-        )
-
-    if size_bytes > MAX_AUDIO_SIZE_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Audio file exceeds maximum allowed limit (50 MB). Received: {round(size_bytes / (1024 * 1024), 2)} MB."
         )
 
     # 4. Check magic bytes to reject executables masquerading as audio
@@ -6573,29 +6578,58 @@ async def ingest_conversation(
 @router.post("/webhook/{tenant_id}", response_model=ConversationIngestResponse)
 async def ingest_conversation_webhook(
     tenant_id: str,
-    req: ConversationIngestRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """
     Inbound Webhook Endpoint for external meeting recorders and platforms.
-    Resolves tenant, validates payload, and executes automatic ingestion pipeline.
+    Requires valid UUID tenant_id and HMAC-SHA256 / shared-secret verification.
     """
-    org = None
+    import hmac
+    import hashlib
+    raw_body = await request.body()
     try:
         t_uuid = uuid.UUID(tenant_id)
-        stmt = select(Organization).where(Organization.id == t_uuid)
-        r = await db.execute(stmt)
-        org = r.scalars().first()
     except (ValueError, TypeError):
-        pass
+        raise HTTPException(status_code=400, detail="Invalid tenant UUID.")
 
-    if not org:
-        stmt = select(Organization).where(Organization.name == tenant_id)
-        r = await db.execute(stmt)
-        org = r.scalars().first()
-
+    stmt = select(Organization).where(Organization.id == t_uuid)
+    r = await db.execute(stmt)
+    org = r.scalars().first()
     if not org:
         raise HTTPException(status_code=404, detail=f"Organization / tenant '{tenant_id}' not found.")
+
+    org_cfg = org.config if isinstance(org.config, dict) else {}
+    webhook_secret = (
+        org_cfg.get("meeting_webhook_secret")
+        or org_cfg.get("webhook_secret")
+        or ""
+    ).strip()
+    if not webhook_secret:
+        raise HTTPException(status_code=401, detail="Webhook secret not configured for this organization.")
+
+    provided_sig = (
+        request.headers.get("x-webhook-signature")
+        or request.headers.get("x-hub-signature-256")
+        or ""
+    ).strip()
+    provided_secret = (request.headers.get("x-webhook-secret") or "").strip()
+
+    sig_valid = False
+    if provided_sig:
+        expected_hex = hmac.new(webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        clean_sig = provided_sig[7:] if provided_sig.startswith("sha256=") else provided_sig
+        sig_valid = hmac.compare_digest(clean_sig, expected_hex)
+    elif provided_secret:
+        sig_valid = hmac.compare_digest(provided_secret, webhook_secret)
+
+    if not sig_valid:
+        raise HTTPException(status_code=401, detail="Invalid or missing webhook signature.")
+
+    try:
+        req = ConversationIngestRequest.model_validate_json(raw_body)
+    except Exception as parse_err:
+        raise HTTPException(status_code=422, detail=f"Invalid webhook payload: {parse_err}")
 
     webhook_user = TokenData(
         user_id="webhook",
@@ -7622,13 +7656,14 @@ async def recall_webhook_handler(
         except ValueError:
             pass
 
-    # Webhook authenticity verification using official Recall Svix signature
+    # Webhook authenticity verification using official Recall Svix signature (fail closed)
     org_uuid = record.organization_id if record else None
     secret = await _resolve_recall_webhook_secret(org_uuid, db)
-    if secret:
-        is_valid = verify_recall_webhook_signature(raw_body, dict(request.headers), secret)
-        if not is_valid:
-            raise HTTPException(status_code=401, detail="Invalid Recall.ai webhook signature.")
+    if not secret:
+        raise HTTPException(status_code=401, detail="Recall.ai webhook secret is not configured.")
+    is_valid = verify_recall_webhook_signature(raw_body, dict(request.headers), secret)
+    if not is_valid:
+        raise HTTPException(status_code=401, detail="Invalid Recall.ai webhook signature.")
 
     if not record:
         log.warning("Recall webhook received for unknown bot", bot_id=bot_id)

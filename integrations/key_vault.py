@@ -45,11 +45,17 @@ def _build_multi_fernet() -> MultiFernet:
     """
     keys_str = os.getenv(_VAULT_KEY_ENV, "").strip()
     if not keys_str:
+        import sys
+        env_name = os.getenv("ENVIRONMENT", "development").strip().lower()
+        is_test = ("pytest" in sys.modules) or bool(os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING") == "1")
+        if env_name != "development" and not is_test:
+            raise RuntimeError(
+                "VAULT_ENCRYPTION_KEY must be set in non-development environments."
+            )
         new_key = Fernet.generate_key()
         log.warning(
-            "VAULT_ENCRYPTION_KEY not set — generated ephemeral key. "
-            "Set this in .env to persist encrypted credentials across restarts.",
-            key=new_key.decode(),
+            "VAULT_ENCRYPTION_KEY not set — generated ephemeral key for local dev. "
+            "Set this in .env to persist encrypted credentials across restarts."
         )
         return MultiFernet([Fernet(new_key)])
 

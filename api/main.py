@@ -1101,16 +1101,20 @@ app.include_router(notifications.router)
 app.include_router(industry_workflows.router)
 
 
+_ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "ALLOWED_ORIGINS",
+        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173,https://smb-flow.vercel.app",
+    ).split(",")
+    if o.strip()
+]
+_IS_DEV_ENV = os.getenv("ENVIRONMENT", "development").strip().lower() == "development"
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-        "https://smb-flow.vercel.app",
-    ],
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|.*\.vercel\.app)(:\d+)?",
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?" if _IS_DEV_ENV else None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -1135,6 +1139,10 @@ async def system_integrity_check(request: Request, call_next):
         missing.append("DATABASE_URL")
     if not os.getenv("VAULT_ENCRYPTION_KEY"):
         missing.append("VAULT_ENCRYPTION_KEY")
+    env_name = os.getenv("ENVIRONMENT", "development").strip().lower()
+    sec_key = os.getenv("SECRET_KEY", "").strip()
+    if env_name != "development" and sec_key in ("", "isolate-dev-secret-change-in-production", "dev_secret_key_change_in_production"):
+        missing.append("SECRET_KEY")
 
     if missing:
         return JSONResponse(
@@ -1152,37 +1160,47 @@ async def system_integrity_check(request: Request, call_next):
     return await call_next(request)
 
 
+_TRUSTED_PROXIES = {
+    p.strip() for p in os.getenv("TRUSTED_PROXIES", "127.0.0.1,::1").split(",") if p.strip()
+}
+
 @app.middleware("http")
 async def security_and_rate_limiting_middleware(request: Request, call_next):
     """
     Enterprise Security & Resilience Guard:
       1. Enforces standard HTTP security headers (nosniff, frameguard, XSS protection, HSTS).
-      2. Rejects payloads exceeding 15MB before parsing to prevent memory exhaustion & ReDoS.
+      2. Rejects payloads exceeding 15MB (55MB for audio uploads) before parsing.
       3. Implements atomic Redis/memory sliding-window rate limiting:
          - Auth routes: 20 req/minute per IP (prevents credential stuffing & brute-force)
          - General API: 300 req/minute per IP (mitigates traffic spikes & scraper floods)
     """
     path = request.url.path
 
-    # Extract client IP supporting reverse proxies
+    # Only trust X-Forwarded-For when the immediate peer is a configured trusted proxy
+    peer_ip = request.client.host if request.client else "127.0.0.1"
     forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
+    if forwarded_for and peer_ip in _TRUSTED_PROXIES:
         client_ip = forwarded_for.split(",")[0].strip()
     else:
-        client_ip = request.client.host if request.client else "127.0.0.1"
+        client_ip = peer_ip
 
     # Bypass rate limits for health checks and static docs
     if path not in _BYPASS_PATHS and not path.startswith("/ws"):
         # 1. Payload size guard (Anti-ReDoS and memory protection)
+        max_body_bytes = (
+            55 * 1024 * 1024
+            if path.endswith("/upload-audio")
+            else 15 * 1024 * 1024
+        )
         content_length = request.headers.get("content-length")
         if content_length:
             try:
-                if int(content_length) > 15 * 1024 * 1024:  # 15MB limit
+                if int(content_length) > max_body_bytes:
                     return JSONResponse(
                         status_code=413,
                         content={
                             "detail": "Payload Too Large",
-                            "message": "Request payload exceeds the maximum 15MB security limit.",
+                            "message": "Request payload exceeds the maximum security limit.",
                         },
                     )
             except ValueError:
@@ -1236,40 +1254,73 @@ async def broadcast_event(event_type: str, data: dict) -> None:
  
 # Add separate local-only broadcast (used by Redis subscriber callback):
 async def _local_broadcast(event_type: str, data: dict) -> None:
-    """In-process broadcast with tenant-aware filtering."""
+    """In-process broadcast with strict tenant-aware filtering."""
     msg = json.dumps({"type": event_type, "data": data, "ts": datetime.utcnow().isoformat()})
     event_tenant = data.get("tenant_id")
     dead = []
-    for sid, (ws, user_tenant) in _ws_connections.items():
+    for conn_key, entry in _ws_connections.items():
+        ws = entry[0]
+        user_tenant = entry[1]
+        user_role = entry[2] if len(entry) > 2 else "org_user"
         try:
-            # Deliver if: global event, admin (no tenant), or tenant match
-            if not event_tenant or not user_tenant or str(event_tenant) == str(user_tenant):
+            is_admin = user_role in ("platform_admin", "super_admin")
+            if not event_tenant or is_admin or (user_tenant and str(event_tenant) == str(user_tenant)):
                 await ws.send_text(msg)
         except Exception:
-            dead.append(sid)
-    for sid in dead:
-        _ws_connections.pop(sid, None)
+            dead.append(conn_key)
+    for conn_key in dead:
+        _ws_connections.pop(conn_key, None)
+
+
+@app.post("/api/v1/auth/ws-ticket", tags=["Auth"])
+async def create_ws_ticket(current_user: TokenData = Depends(require_any_auth)):
+    """Issue a short-lived (30s) single-use WebSocket ticket so JWTs are not placed in URLs."""
+    ticket = secrets.token_urlsafe(32)
+    await redis_cache.set(
+        f"ws_ticket:{ticket}",
+        current_user.model_dump(),
+        ttl=30,
+    )
+    return {"ticket": ticket, "expires_in": 30}
 
 
 @app.websocket("/ws/{session_id}")
 async def websocket_endpoint(websocket: WebSocket, session_id: str):
     await websocket.accept()
+    ticket = websocket.query_params.get("ticket")
     token = websocket.query_params.get("token")
-    if not token:
+    token_data: Optional[TokenData] = None
+
+    if ticket:
+        cached = await redis_cache.get(f"ws_ticket:{ticket}")
+        if cached and isinstance(cached, dict):
+            await redis_cache.delete(f"ws_ticket:{ticket}")
+            try:
+                token_data = TokenData(**cached)
+            except Exception:
+                token_data = None
+        if token_data is None:
+            await websocket.send_text(json.dumps({"type": "error", "message": "Invalid or expired WebSocket ticket"}))
+            await websocket.close(code=4001)
+            return
+    elif token:
+        try:
+            from api.deps.auth import get_current_user_from_token
+            token_data = await get_current_user_from_token(token)
+        except Exception as e:
+            log.warning("WebSocket authentication failed", error=str(e), session_id=session_id)
+            await websocket.send_text(json.dumps({"type": "error", "message": f"Authentication failed: {str(e)}"}))
+            await websocket.close(code=4001)
+            return
+    else:
         await websocket.send_text(json.dumps({"type": "error", "message": "Missing authentication token"}))
         await websocket.close(code=4001)
         return
-    try:
-        from api.deps.auth import get_current_user_from_token
-        token_data = await get_current_user_from_token(token)
-    except Exception as e:
-        log.warning("WebSocket authentication failed", error=str(e), session_id=session_id)
-        await websocket.send_text(json.dumps({"type": "error", "message": f"Authentication failed: {str(e)}"}))
-        await websocket.close(code=4001)
-        return
+
     user_tenant = getattr(token_data, "tenant_id", None) or getattr(token_data, "organization_id", None)
     user_role   = getattr(token_data, "role", "anon")
-    _ws_connections[session_id] = (websocket, user_tenant)
+    conn_key = f"{token_data.user_id}:{session_id}"
+    _ws_connections[conn_key] = (websocket, user_tenant, user_role)
  
     # BUG-004 FIX: Subscribe this worker to the tenant-scoped Redis channel.
     # Without this, events from OTHER uvicorn workers never reach this connection.
@@ -1277,7 +1328,7 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
     if redis_pubsub.available and user_tenant:
         tenant_ch = f"isolate:events:tenant:{user_tenant}"
         _tenant_sub_task = asyncio.create_task(
-            _redis_channel_relay(session_id, tenant_ch)
+            _redis_channel_relay(conn_key, tenant_ch)
         )
  
     try:
@@ -1298,7 +1349,7 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
     except WebSocketDisconnect:
         pass
     finally:
-        _ws_connections.pop(session_id, None)
+        _ws_connections.pop(conn_key, None)
         if _tenant_sub_task and not _tenant_sub_task.done():
             _tenant_sub_task.cancel()
             
@@ -1467,6 +1518,11 @@ async def signup(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
+    if len(body.password or "") < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters.",
+        )
     if await crud.get_user_by_email(db, body.email):
         raise HTTPException(status_code=409, detail="Email already registered")
 
@@ -1497,7 +1553,6 @@ async def signup(
     if tenant_id and body.website:
         from api.routers.enrichment import index_company_website
         background_tasks.add_task(index_company_website, tenant_id, body.website)
-    await broadcast_event("user_created", {"user_id": str(user.id), "email": user.email})
     return TokenResponse(
         access_token=token,
         user={
@@ -2014,12 +2069,14 @@ async def reset_password(
 
 
 @app.post("/internal/startup-demo", tags=["System"])
-async def startup_demo(background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
-    """One‑time demo that triggers each enabled workflow after server start.
-
-    An idempotent lock file ``startup_demo.lock`` in the project root ensures the demo runs only once per process.
-    The demo uses the first tenant (or aborts if none) and triggers all workflows where ``_meta.trigger.enabled`` is true.
-    """
+async def startup_demo(
+    background_tasks: BackgroundTasks,
+    _: TokenData = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """One‑time demo that triggers each enabled workflow after server start (admin-only, non-production)."""
+    if os.getenv("ENVIRONMENT", "development").strip().lower() == "production":
+        raise HTTPException(status_code=404, detail="Not available in production")
     from pathlib import Path
     import uuid
     import json
@@ -4910,7 +4967,12 @@ async def get_available_models(current_user: TokenData = Depends(require_any_aut
 
 
 @app.get("/api/v1/config/dag/{workflow_name}", tags=["Config"])
-async def get_workflow_dag(workflow_name: str):
+async def get_workflow_dag(
+    workflow_name: str,
+    _: TokenData = Depends(require_any_auth),
+):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", workflow_name):
+        raise HTTPException(status_code=400, detail="Invalid workflow name")
     from core.workflow_catalog_sync import _DEPRECATED_OR_DUPLICATE_KEYS
     target_key = workflow_name
     if workflow_name in _DEPRECATED_OR_DUPLICATE_KEYS:
@@ -4920,8 +4982,11 @@ async def get_workflow_dag(workflow_name: str):
         elif dep.get("action") == "delete":
             raise HTTPException(status_code=410, detail=f"Workflow '{workflow_name}' has been deleted: {dep.get('reason')}")
 
-    dag_path = Path("workflows/dags") / f"{target_key}.json"
-    if not dag_path.exists():
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", target_key):
+        raise HTTPException(status_code=400, detail="Invalid target workflow name")
+    dags_root = Path("workflows/dags").resolve()
+    dag_path = (dags_root / f"{target_key}.json").resolve()
+    if dag_path.parent != dags_root or not dag_path.is_file():
         raise HTTPException(status_code=404, detail=f"DAG not found: {workflow_name}")
     async with aiofiles.open(dag_path) as f:
         return json.loads(await f.read())
@@ -5815,9 +5880,11 @@ async def get_seed_data_status(current_user: TokenData = Depends(require_any_aut
 @app.post("/api/v1/seed-data/generate", tags=["SeedData"])
 async def generate_seed_data(
     industry: Optional[str] = Query(None, description="saas|retail|healthcare|finance|real_estate"),
-    current_user: TokenData = Depends(require_any_auth),
+    current_user: TokenData = Depends(require_admin),
 ):
-    import subprocess, sys
+    if os.getenv("ENVIRONMENT", "development").strip().lower() == "production":
+        raise HTTPException(status_code=403, detail="Seed data generation is disabled in production")
+    import sys
     seeders = {
         "saas":         "db/seed/saas_seed.py",
         "retail":       "db/seed/retail_seed.py",
@@ -5832,9 +5899,16 @@ async def generate_seed_data(
             results[ind] = {"status": "error", "message": f"Seeder not found: {script}"}
             continue
         try:
-            r = subprocess.run([sys.executable, script], capture_output=True, text=True, timeout=60)
-            results[ind] = {"status": "ok", "output": r.stdout.strip()} if r.returncode == 0 \
-                else {"status": "error", "output": r.stderr.strip()}
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, script,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=60)
+            stdout_s = (stdout_b or b"").decode("utf-8", errors="replace").strip()
+            stderr_s = (stderr_b or b"").decode("utf-8", errors="replace").strip()
+            results[ind] = {"status": "ok", "output": stdout_s} if proc.returncode == 0 \
+                else {"status": "error", "output": stderr_s}
         except Exception as e:
             results[ind] = {"status": "error", "message": str(e)}
     return {"results": results, "all_ok": all(v["status"] == "ok" for v in results.values())}
@@ -5843,21 +5917,51 @@ async def generate_seed_data(
 @app.post("/api/v1/webhooks/{tenant_id}", tags=["Webhooks"])
 async def receive_webhook(
     tenant_id: str,
-    payload: dict,
+    request: Request,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """
     Receive a webhook and route it to a workflow.
-    
-    FIX: Original was hardcoded for only Stripe and HubSpot.
-    Now supports dynamic routing via webhook_configurations in tenant config.
+    Requires HMAC-SHA256 signature (X-Webhook-Signature / X-Hub-Signature-256)
+    or shared secret header (X-Webhook-Secret) configured per tenant.
     """
+    import hmac
+    raw_body = await request.body()
     tenant = await crud.get_tenant(db, tenant_id)
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
-    
+
     cfg = tenant.config or {}
+    webhook_secret = (cfg.get("webhook_secret") or "").strip()
+    if not webhook_secret:
+        raise HTTPException(
+            status_code=401,
+            detail="Webhook secret not configured for this tenant",
+        )
+
+    provided_sig = (
+        request.headers.get("x-webhook-signature")
+        or request.headers.get("x-hub-signature-256")
+        or ""
+    ).strip()
+    provided_secret = (request.headers.get("x-webhook-secret") or "").strip()
+
+    sig_valid = False
+    if provided_sig:
+        expected_hex = hmac.new(webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        clean_sig = provided_sig[7:] if provided_sig.startswith("sha256=") else provided_sig
+        sig_valid = hmac.compare_digest(clean_sig, expected_hex)
+    elif provided_secret:
+        sig_valid = hmac.compare_digest(provided_secret, webhook_secret)
+
+    if not sig_valid:
+        raise HTTPException(status_code=401, detail="Invalid or missing webhook signature")
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON webhook payload")
     wf = None
     signal_data = payload
     

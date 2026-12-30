@@ -7,7 +7,7 @@ import {
   useState, useCallback
 } from 'react';
 import { useAuth } from './AuthContext';
-import { WS_BASE, invalidateClientCache } from '../api/client';
+import { WS_BASE, API_BASE, invalidateClientCache } from '../api/client';
 
 const WSContext = createContext(null);
 
@@ -34,7 +34,7 @@ export function WSProvider({ children }) {
     listenersRef.current.get('*')?.forEach(fn => { try { fn(event); } catch (_) {} });
   }, []);
 
-  const connect = useCallback(() => {
+  const connect = useCallback(async () => {
     if (!token) return;
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
@@ -42,7 +42,20 @@ export function WSProvider({ children }) {
     clearInterval(pingTimer.current);
 
     const sid = Math.random().toString(36).slice(2, 10);
-    const ws  = new WebSocket(`${WS_BASE}/${sid}?token=${encodeURIComponent(token)}`);
+    let wsUrl = `${WS_BASE}/${sid}?token=${encodeURIComponent(token)}`;
+    try {
+      const res = await fetch(`${API_BASE}/auth/ws-ticket`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ticket) {
+          wsUrl = `${WS_BASE}/${sid}?ticket=${encodeURIComponent(data.ticket)}`;
+        }
+      }
+    } catch (_) {}
+    const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onopen = () => {

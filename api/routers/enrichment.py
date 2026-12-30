@@ -12,7 +12,7 @@ import ipaddress
 import urllib.parse
 from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 import httpx
 try:
@@ -156,10 +156,15 @@ def is_safe_public_url(url: str) -> Tuple[bool, Optional[str], Optional[str]]:
             for item in addr_info:
                 ip_str = item[4][0]
                 ip_obj = ipaddress.ip_address(ip_str)
+                if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
+                    ip_obj = ip_obj.ipv4_mapped
                 if (
                     ip_obj.is_private
                     or ip_obj.is_loopback
                     or ip_obj.is_link_local
+                    or ip_obj.is_reserved
+                    or ip_obj.is_multicast
+                    or ip_obj.is_unspecified
                     or str(ip_obj) in ("169.254.169.254", "0.0.0.0")
                 ):
                     return False, None, f"Prohibited private/internal IP address ({ip_str})."
@@ -282,11 +287,25 @@ async def extract_company_profile_from_url(raw_input_url: str) -> EnrichCompanyR
         async with httpx.AsyncClient(
             headers=headers,
             timeout=5.5,
-            follow_redirects=True,
+            follow_redirects=False,
             limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
         ) as client:
-            resp = await client.get(sanitized_url)
-            if resp.status_code < 400 and resp.text:
+            current_url = sanitized_url
+            resp = None
+            for _ in range(3):
+                resp = await client.get(current_url)
+                if resp.status_code in (301, 302, 303, 307, 308):
+                    loc = resp.headers.get("location")
+                    if not loc:
+                        break
+                    next_url = urllib.parse.urljoin(current_url, loc)
+                    ok_next, safe_next, _ = is_safe_public_url(next_url)
+                    if not ok_next or not safe_next:
+                        raise HTTPException(status_code=400, detail="Blocked unsafe redirect target")
+                    current_url = safe_next
+                    continue
+                break
+            if resp is not None and resp.status_code < 400 and resp.text:
                 raw_html = resp.text[:250000]
 
                 if BeautifulSoup is not None:
@@ -490,12 +509,21 @@ async def index_company_website(org_id: str, website_url: str) -> dict[str, Any]
 # ROUTE HANDLERS
 
 @router.post("/company", response_model=EnrichCompanyResponse)
-async def enrich_company_details(req: EnrichCompanyRequest):
+async def enrich_company_details(req: EnrichCompanyRequest, request: Request):
     """
     Extract structured company details from a website URL.
-    Returns clean company name, industry, tagline, description, logo, and estimated size.
-    Publicly accessible to power frictionless onboarding & workflow brief intake.
+    Rate-limited per IP (10 req/min) to prevent unauthenticated scraping abuse during signup.
     """
+    from core.redis_cache import cache as redis_cache
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    try:
+        cnt = await redis_cache.incr(f"ratelimit:enrich:{client_ip}", ttl=60)
+        if cnt > 10:
+            raise HTTPException(status_code=429, detail="Rate limit exceeded for company enrichment.")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
     if not req.url or not req.url.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -505,8 +533,12 @@ async def enrich_company_details(req: EnrichCompanyRequest):
 
 
 @router.get("/company", response_model=EnrichCompanyResponse)
-async def enrich_company_details_get(url: str = Query(..., description="Website URL or domain to enrich")):
-    """GET convenience endpoint for browser client lookups and quick validations."""
+async def enrich_company_details_get(
+    url: str = Query(..., description="Website URL or domain to enrich"),
+    current_user: TokenData = Depends(require_any_auth),
+):
+    """GET convenience endpoint for authenticated client lookups."""
+    _ = current_user
     if not url or not url.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

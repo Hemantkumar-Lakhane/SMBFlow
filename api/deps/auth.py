@@ -68,41 +68,23 @@ def get_supabase_jwt_secret() -> str:
 
 SUPABASE_JWT_SECRET = get_supabase_jwt_secret()
 
-async def _resolve_org_context(user_id: Optional[str], email: Optional[str]) -> tuple[Optional[str], Optional[str]]:
-    """Resolve organization_id and role from organization_users DB table if not in JWT."""
+async def _resolve_org_context(user_id: Optional[str], email: Optional[str] = None) -> tuple[Optional[str], Optional[str]]:
+    """Resolve organization_id and role strictly by user_id from organization_users."""
+    _ = email  # Never match organization membership by unverified email alone
+    if not user_id:
+        return None, None
     try:
         import uuid
         from sqlalchemy import text
         from core.database import AsyncSessionLocal
+        uid_val = uuid.UUID(str(user_id))
         async with AsyncSessionLocal() as db:
-            uid_val = None
-            if user_id:
-                try:
-                    uid_val = uuid.UUID(str(user_id))
-                except Exception:
-                    pass
-
-            if uid_val and email:
-                stmt = text(
-                    "SELECT organization_id, role FROM organization_users "
-                    "WHERE user_id = :uid OR email = :email LIMIT 1"
-                )
-                res = await db.execute(stmt, {"uid": uid_val, "email": email})
-            elif uid_val:
-                stmt = text(
-                    "SELECT organization_id, role FROM organization_users "
-                    "WHERE user_id = :uid LIMIT 1"
-                )
-                res = await db.execute(stmt, {"uid": uid_val})
-            elif email:
-                stmt = text(
-                    "SELECT organization_id, role FROM organization_users "
-                    "WHERE email = :email LIMIT 1"
-                )
-                res = await db.execute(stmt, {"email": email})
-            else:
-                return None, None
-
+            stmt = text(
+                "SELECT organization_id, role FROM organization_users "
+                "WHERE user_id = :uid "
+                "ORDER BY created_at ASC LIMIT 1"
+            )
+            res = await db.execute(stmt, {"uid": uid_val})
             row = res.fetchone()
             if row:
                 return str(row[0]), str(row[1])
@@ -112,11 +94,11 @@ async def _resolve_org_context(user_id: Optional[str], email: Optional[str]) -> 
 
 
 async def get_current_user_from_token(token: str) -> TokenData:
-    """Validate token using api.auth.decode_token and resolve DB organization context."""
-    from api.auth import decode_token
-    user = decode_token(token)
-    if user.user_id or user.email:
-        db_org_id, db_role = await _resolve_org_context(user.user_id, user.email)
+    """Validate token using api.auth.decode_token_async and resolve DB organization context."""
+    from api.auth import decode_token_async
+    user = await decode_token_async(token)
+    if user.user_id:
+        db_org_id, db_role = await _resolve_org_context(user.user_id)
         if db_org_id:
             user.organization_id = db_org_id
             user.tenant_id = db_org_id

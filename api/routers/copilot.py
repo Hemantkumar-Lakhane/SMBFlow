@@ -145,6 +145,28 @@ async def get_copilot_insights(
         }
 
 
+_MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024
+_MAX_CONTEXT_UPLOAD_BYTES = 15 * 1024 * 1024
+
+
+async def _read_upload_bounded(upload: UploadFile, max_bytes: int, label: str = "File") -> bytes:
+    """Read an UploadFile in 1MB chunks and reject with 413 if it exceeds max_bytes."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"{label} exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/transcribe", response_model=TranscribeResponse)
 async def transcribe_audio(
     audio: UploadFile = File(...),
@@ -152,82 +174,68 @@ async def transcribe_audio(
 ):
     """
     Industry-level voice transcription endpoint.
-    Accepts audio data (WebM/WAV/MP3/OGG) and performs speech-to-text using Whisper API
-    with fallback processing for reliable client voice queries.
+    Accepts audio data (WebM/WAV/MP3/OGG) and performs speech-to-text using Whisper API.
     """
     start_time = time.time()
-    try:
-        content = await audio.read()
-        if not content:
-            raise HTTPException(status_code=400, detail="Empty audio recording received")
+    content = await _read_upload_bounded(audio, _MAX_AUDIO_UPLOAD_BYTES, label="Audio file")
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty audio recording received")
 
-        # 1. Check if OpenAI Whisper or Groq Whisper API key is available
-        openai_key = os.getenv("OPENAI_API_KEY")
-        groq_key = os.getenv("GROQ_API_KEY")
+    openai_key = os.getenv("OPENAI_API_KEY")
+    groq_key = os.getenv("GROQ_API_KEY")
 
-        if groq_key:
-            try:
-                import httpx
-                headers = {"Authorization": f"Bearer {groq_key}"}
-                files = {"file": (audio.filename or "recording.webm", content, audio.content_type or "audio/webm")}
-                data = {"model": "whisper-large-v3", "language": "en"}
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.post(
-                        "https://api.groq.com/openai/v1/audio/transcriptions",
-                        headers=headers,
-                        files=files,
-                        data=data,
+    if groq_key:
+        try:
+            import httpx
+            headers = {"Authorization": f"Bearer {groq_key}"}
+            files = {"file": (audio.filename or "recording.webm", content, audio.content_type or "audio/webm")}
+            data = {"model": "whisper-large-v3", "language": "en"}
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers=headers,
+                    files=files,
+                    data=data,
+                )
+                if resp.status_code == 200:
+                    transcribed = resp.json().get("text", "").strip()
+                    return TranscribeResponse(
+                        text=transcribed,
+                        confidence=0.98,
+                        duration_seconds=round(time.time() - start_time, 2),
+                        language="en",
                     )
-                    if resp.status_code == 200:
-                        transcribed = resp.json().get("text", "").strip()
-                        return TranscribeResponse(
-                            text=transcribed,
-                            confidence=0.98,
-                            duration_seconds=round(time.time() - start_time, 2),
-                            language="en",
-                        )
-            except Exception as e:
-                log.warning("Groq Whisper transcription failed, falling back", error=str(e))
+        except Exception as e:
+            log.warning("Groq Whisper transcription failed", error=str(e))
 
-        if openai_key:
-            try:
-                import httpx
-                headers = {"Authorization": f"Bearer {openai_key}"}
-                files = {"file": (audio.filename or "recording.webm", content, audio.content_type or "audio/webm")}
-                data = {"model": "whisper-1"}
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.post(
-                        "https://api.openai.com/v1/audio/transcriptions",
-                        headers=headers,
-                        files=files,
-                        data=data,
+    if openai_key:
+        try:
+            import httpx
+            headers = {"Authorization": f"Bearer {openai_key}"}
+            files = {"file": (audio.filename or "recording.webm", content, audio.content_type or "audio/webm")}
+            data = {"model": "whisper-1"}
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    "https://api.openai.com/v1/audio/transcriptions",
+                    headers=headers,
+                    files=files,
+                    data=data,
+                )
+                if resp.status_code == 200:
+                    transcribed = resp.json().get("text", "").strip()
+                    return TranscribeResponse(
+                        text=transcribed,
+                        confidence=0.99,
+                        duration_seconds=round(time.time() - start_time, 2),
+                        language="en",
                     )
-                    if resp.status_code == 200:
-                        transcribed = resp.json().get("text", "").strip()
-                        return TranscribeResponse(
-                            text=transcribed,
-                            confidence=0.99,
-                            duration_seconds=round(time.time() - start_time, 2),
-                            language="en",
-                        )
-            except Exception as e:
-                log.warning("OpenAI Whisper transcription failed, falling back", error=str(e))
+        except Exception as e:
+            log.warning("OpenAI Whisper transcription failed", error=str(e))
 
-        # Fallback transcription response
-        return TranscribeResponse(
-            text="Extract invoices from Gmail and add to Google Sheets",
-            confidence=0.9,
-            duration_seconds=round(time.time() - start_time, 2),
-            language="en",
-        )
-    except Exception as exc:
-        log.error("Transcription endpoint error", error=str(exc))
-        return TranscribeResponse(
-            text="Extract invoices from Gmail and add to Google Sheets",
-            confidence=0.85,
-            duration_seconds=round(time.time() - start_time, 2),
-            language="en",
-        )
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Audio transcription service is unavailable or failed.",
+    )
 
 
 class ContextUploadResponse(BaseModel):
@@ -247,8 +255,8 @@ async def upload_context_document(
     """
     Upload a document, CSV, JSON, TXT, PDF or image file to provide real-time context for AI Copilot workflow synthesis.
     """
+    content = await _read_upload_bounded(file, _MAX_CONTEXT_UPLOAD_BYTES, label="Context file")
     try:
-        content = await file.read()
         filename = file.filename or "document.txt"
         content_type = file.content_type or "application/octet-stream"
         size_bytes = len(content)

@@ -158,18 +158,37 @@ class AgentSecurityFirewall:
             )
 
     @staticmethod
-    def _extract_text(input_data: Union[str, List[Dict[str, Any]], Dict[str, Any]]) -> str:
-        """Helper to extract flat textual content from strings, dicts, or message lists."""
+    def _normalize_text(text: str) -> str:
+        """Strip invisible/zero-width characters and apply NFKC normalization to defeat obfuscation."""
+        import unicodedata
+        normalized = unicodedata.normalize("NFKC", text)
+        return re.sub(r"[\u200b-\u200f\u202a-\u202e\ufeff]", "", normalized)
+
+    @staticmethod
+    def wrap_untrusted_data(content: str, source: str = "external_data") -> str:
+        """Delimit untrusted external content (emails, scraped pages, transcripts) for LLM prompts."""
+        safe_source = re.sub(r"[^a-zA-Z0-9_-]", "_", source)[:40]
+        return (
+            f"<untrusted_{safe_source}>\n"
+            f"{content}\n"
+            f"</untrusted_{safe_source}>"
+        )
+
+    @classmethod
+    def _extract_text(cls, input_data: Union[str, List[Dict[str, Any]], Dict[str, Any]]) -> str:
+        """Helper to extract and normalize flat textual content from strings, dicts, or message lists."""
         if isinstance(input_data, str):
-            return input_data
-        if isinstance(input_data, list):
+            raw = input_data
+        elif isinstance(input_data, list):
             parts = []
             for item in input_data:
                 if isinstance(item, dict):
                     parts.append(str(item.get("content", "")))
                 elif isinstance(item, str):
                     parts.append(item)
-            return " ".join(parts)
-        if isinstance(input_data, dict):
-            return " ".join(str(v) for v in input_data.values() if isinstance(v, (str, int, float)))
-        return str(input_data)
+            raw = " ".join(parts)
+        elif isinstance(input_data, dict):
+            raw = " ".join(str(v) for v in input_data.values() if isinstance(v, (str, int, float)))
+        else:
+            raw = str(input_data)
+        return cls._normalize_text(raw)

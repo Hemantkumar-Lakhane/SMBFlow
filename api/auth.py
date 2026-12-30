@@ -34,7 +34,22 @@ log = structlog.get_logger()
 
 # Config
 
-SECRET_KEY = os.getenv("SECRET_KEY", "isolate-dev-secret-change-in-production")
+_DEV_SECRET_DEFAULTS = {
+    "",
+    "isolate-dev-secret-change-in-production",
+    "dev_secret_key_change_in_production",
+    "changeme",
+    "secret",
+}
+_RAW_SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+_ENV_NAME = os.getenv("ENVIRONMENT", "development").strip().lower()
+import sys as _sys
+_IS_TEST_ENV = ("pytest" in _sys.modules) or bool(os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING") == "1")
+if _ENV_NAME != "development" and not _IS_TEST_ENV and _RAW_SECRET_KEY in _DEV_SECRET_DEFAULTS:
+    raise RuntimeError(
+        "SECRET_KEY must be set to a strong, non-default secret in non-development environments."
+    )
+SECRET_KEY = _RAW_SECRET_KEY or "isolate-dev-secret-change-in-production"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24h
 
@@ -403,6 +418,149 @@ def _verify_supabase_token_online(token: str) -> Optional[dict]:
     return None
 
 
+def _build_token_data_from_claims(
+    payload: dict,
+    user_id: str,
+    online_user: bool = False,
+) -> TokenData:
+    """
+    Build TokenData from verified JWT or /auth/v1/user claims.
+    Never trusts user-editable `user_metadata` for `role` or `organization_id`/`tenant_id`.
+    """
+    email, email_verified, verified_email = _extract_email_claims(
+        payload, str(user_id), online_user=online_user
+    )
+    app_meta = payload.get("app_metadata") if isinstance(payload.get("app_metadata"), dict) else {}
+    user_meta = payload.get("user_metadata") if isinstance(payload.get("user_metadata"), dict) else {}
+
+    role = payload.get("role") or app_meta.get("role") or "org_user"
+    if role == "super_admin":
+        role = "platform_admin"
+    elif role in ("tenant_user", "authenticated"):
+        role = "org_user"
+
+    org_id = (
+        payload.get("organization_id")
+        or payload.get("tenant_id")
+        or app_meta.get("organization_id")
+        or app_meta.get("tenant_id")
+    )
+    full_name = payload.get("full_name") or user_meta.get("full_name") or user_meta.get("name")
+    return TokenData(
+        user_id=str(user_id),
+        email=email,
+        role=role,
+        organization_id=str(org_id) if org_id else None,
+        tenant_id=str(org_id) if org_id else None,
+        full_name=full_name,
+        email_verified=email_verified,
+        verified_email=verified_email,
+    )
+
+
+async def _verify_supabase_token_online_async(token: str) -> Optional[dict]:
+    """Non-blocking async validation against Supabase /auth/v1/user."""
+    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL")
+    supabase_key = (
+        os.getenv("SUPABASE_ANON_KEY")
+        or os.getenv("VITE_SUPABASE_ANON_KEY")
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    )
+    if not supabase_url or not supabase_key:
+        return None
+    url = f"{supabase_url.rstrip('/')}/auth/v1/user"
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(
+                url,
+                headers={"Authorization": f"Bearer {token}", "apikey": supabase_key},
+            )
+            if resp.status_code == 200:
+                return resp.json()
+    except Exception:
+        pass
+    return None
+
+
+async def get_supabase_jwks_async(force_refresh: bool = False) -> Optional[dict]:
+    """Non-blocking async JWKS fetch with 1h cache."""
+    import time
+    now = time.time()
+    if not force_refresh and _jwks_cache["keys"] and (now - _jwks_cache["fetched_at"] < 3600):
+        return _jwks_cache["keys"]
+
+    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL")
+    if not supabase_url:
+        return None
+    url = f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(url, headers={"User-Agent": "SMBFlow-Auth"})
+            if resp.status_code == 200:
+                data = resp.json()
+                _jwks_cache["keys"] = data
+                _jwks_cache["fetched_at"] = now
+                return data
+    except Exception as e:
+        log.warning("Failed to fetch Supabase JWKS (async)", error=str(e))
+    return _jwks_cache.get("keys")
+
+
+async def decode_token_async(token: str) -> TokenData:
+    """Async version of decode_token that avoids blocking the event loop on JWKS/online checks."""
+    try:
+        header = jwt.get_unverified_header(token)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Malformed or invalid token header",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    alg = header.get("alg")
+    if not alg:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing algorithm in token header",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if alg in ASYMMETRIC_ALGORITHMS:
+        await get_supabase_jwks_async()
+        payload = _verify_supabase_jwks(token, header)
+        if payload:
+            user_id = payload.get("sub") or payload.get("user_id")
+            if not user_id:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token subject missing", headers={"WWW-Authenticate": "Bearer"})
+            tok = _build_token_data_from_claims(payload, str(user_id), online_user=False)
+            if not tok.email_verified and payload.get("email_verified") is not False:
+                online_user_data = await _verify_supabase_token_online_async(token)
+                if online_user_data and str(online_user_data.get("id") or "") == str(user_id):
+                    tok = _build_token_data_from_claims(online_user_data, str(user_id), online_user=True)
+            return tok
+
+        user_data = await _verify_supabase_token_online_async(token)
+        if user_data and user_data.get("id"):
+            return _build_token_data_from_claims(user_data, str(user_data["id"]), online_user=True)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid asymmetric token or signature", headers={"WWW-Authenticate": "Bearer"})
+
+    if alg in SYMMETRIC_ALGORITHMS:
+        # Try local/Supabase HMAC verification first (pure CPU, non-blocking)
+        try:
+            return decode_token(token)
+        except HTTPException:
+            user_data = await _verify_supabase_token_online_async(token)
+            if user_data and user_data.get("id"):
+                return _build_token_data_from_claims(user_data, str(user_data["id"]), online_user=True)
+            raise
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=f"Unsupported token signing algorithm: {alg}",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 def decode_token(token: str) -> TokenData:
     """
     Strictly verifies and decodes a Bearer JWT access token.
@@ -443,62 +601,18 @@ def decode_token(token: str) -> TokenData:
                     detail="Token subject missing",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            email, email_verified, verified_email = _extract_email_claims(payload, str(user_id), online_user=False)
-            # Standard Supabase Auth ES256/RS256 access tokens omit top-level
-            # `email_verified`/`email_confirmed_at`, placing provider flags in
-            # user-editable `user_metadata`. Consult Supabase `/auth/v1/user`
-            # for authoritative `email_confirmed_at` confirmation unless explicitly False.
-            if not email_verified and payload.get("email_verified") is not False:
+            tok = _build_token_data_from_claims(payload, str(user_id), online_user=False)
+            if not tok.email_verified and payload.get("email_verified") is not False:
                 online_user_data = _verify_supabase_token_online(token)
                 if online_user_data and str(online_user_data.get("id") or "") == str(user_id):
-                    email, email_verified, verified_email = _extract_email_claims(
-                        online_user_data,
-                        str(user_id),
-                        online_user=True,
-                    )
-            user_meta = payload.get("user_metadata") or {}
-            role = payload.get("role") or user_meta.get("role", "org_user")
-            if role == "super_admin":
-                role = "platform_admin"
-            elif role in ("tenant_user", "authenticated"):
-                role = "org_user"
-            org_id = payload.get("organization_id") or payload.get("tenant_id") or user_meta.get("organization_id") or user_meta.get("tenant_id")
-            full_name = payload.get("full_name") or user_meta.get("full_name") or user_meta.get("name")
-            return TokenData(
-                user_id=str(user_id),
-                email=email,
-                role=role,
-                organization_id=str(org_id) if org_id else None,
-                tenant_id=str(org_id) if org_id else None,
-                full_name=full_name,
-                email_verified=email_verified,
-                verified_email=verified_email,
-            )
+                    tok = _build_token_data_from_claims(online_user_data, str(user_id), online_user=True)
+            return tok
 
 
         # Online validation fallback for asymmetric token
         user_data = _verify_supabase_token_online(token)
         if user_data and user_data.get("id"):
-            user_id = user_data["id"]
-            email, email_verified, verified_email = _extract_email_claims(user_data, str(user_id), online_user=True)
-            user_meta = user_data.get("user_metadata") or {}
-            role = user_data.get("role") or user_meta.get("role", "org_user")
-            if role == "super_admin":
-                role = "platform_admin"
-            elif role in ("tenant_user", "authenticated"):
-                role = "org_user"
-            org_id = user_meta.get("organization_id") or user_meta.get("tenant_id")
-            full_name = user_meta.get("full_name") or user_meta.get("name")
-            return TokenData(
-                user_id=str(user_id),
-                email=email,
-                role=role,
-                organization_id=str(org_id) if org_id else None,
-                tenant_id=str(org_id) if org_id else None,
-                full_name=full_name,
-                email_verified=email_verified,
-                verified_email=verified_email,
-            )
+            return _build_token_data_from_claims(user_data, str(user_data["id"]), online_user=True)
 
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -561,49 +675,12 @@ def decode_token(token: str) -> TokenData:
                     detail="Token subject missing",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            email, email_verified, verified_email = _extract_email_claims(payload, str(user_id), online_user=False)
-            user_meta = payload.get("user_metadata") or {}
-            role = payload.get("role") or user_meta.get("role", "org_user")
-            if role == "super_admin":
-                role = "platform_admin"
-            elif role in ("tenant_user", "authenticated"):
-                role = "org_user"
-            org_id = payload.get("organization_id") or payload.get("tenant_id") or user_meta.get("organization_id") or user_meta.get("tenant_id")
-            full_name = payload.get("full_name") or user_meta.get("full_name") or user_meta.get("name")
-            return TokenData(
-                user_id=str(user_id),
-                email=email,
-                role=role,
-                organization_id=str(org_id) if org_id else None,
-                tenant_id=str(org_id) if org_id else None,
-                full_name=full_name,
-                email_verified=email_verified,
-                verified_email=verified_email,
-            )
+            return _build_token_data_from_claims(payload, str(user_id), online_user=False)
 
         # Attempt 4: Online validation fallback against Supabase Auth API
         user_data = _verify_supabase_token_online(token)
         if user_data and user_data.get("id"):
-            user_id = user_data["id"]
-            email, email_verified, verified_email = _extract_email_claims(user_data, str(user_id), online_user=True)
-            user_meta = user_data.get("user_metadata") or {}
-            role = user_data.get("role") or user_meta.get("role", "org_user")
-            if role == "super_admin":
-                role = "platform_admin"
-            elif role in ("tenant_user", "authenticated"):
-                role = "org_user"
-            org_id = user_meta.get("organization_id") or user_meta.get("tenant_id")
-            full_name = user_meta.get("full_name") or user_meta.get("name")
-            return TokenData(
-                user_id=str(user_id),
-                email=email,
-                role=role,
-                organization_id=str(org_id) if org_id else None,
-                tenant_id=str(org_id) if org_id else None,
-                full_name=full_name,
-                email_verified=email_verified,
-                verified_email=verified_email,
-            )
+            return _build_token_data_from_claims(user_data, str(user_data["id"]), online_user=True)
 
         # All symmetric checks failed
         raise HTTPException(
@@ -626,8 +703,8 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> TokenData:
     """Extract and validate JWT from Authorization header and resolve canonical organization context."""
-    user = decode_token(credentials.credentials)
-    if not user.organization_id and (user.user_id or user.email):
+    user = await decode_token_async(credentials.credentials)
+    if not user.organization_id and user.user_id:
         from api.deps.auth import _resolve_org_context
         db_org_id, db_role = await _resolve_org_context(user.user_id, user.email)
         if db_org_id:
@@ -669,12 +746,23 @@ def assert_tenant_access(current_user: TokenData, tenant_id: str) -> None:
     """Raise 403 if a tenant_user tries to access another tenant's data."""
     if current_user.role in ("platform_admin", "super_admin"):
         return
-    if not tenant_id or str(tenant_id).lower() in ("me", "null", "undefined"):
-        return
+    clean_tid = str(tenant_id).strip() if tenant_id is not None else ""
+    if not clean_tid or clean_tid.lower() in ("null", "undefined"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Missing or invalid tenant identifier",
+        )
     user_org = current_user.organization_id or current_user.tenant_id
+    if clean_tid.lower() == "me":
+        if not user_org:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No organization associated with authenticated user",
+            )
+        return
     # Allow if tenant_id matches the user's organization_id, tenant_id, or user_id
     allowed_ids = {str(i) for i in (user_org, current_user.user_id, current_user.tenant_id) if i}
-    if allowed_ids and str(tenant_id) not in allowed_ids:
+    if not allowed_ids or clean_tid not in allowed_ids:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this tenant's data",
